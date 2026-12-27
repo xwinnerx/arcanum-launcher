@@ -59,14 +59,16 @@ title = { ru = "…", en = "Arcanum · 27 December" }
 lines = [{ ru = "…", en = "…" }]
 ```
 
-The archive holds what lies in the folder of the version: `game.toml`, the program, the licences. A pack is unpacked into the same folder
-and may not write over anything there. The folder `packs` in it is the launcher's own: what came out of each pack. A version with packs
+The archive holds what lies in the folder of the version and is small: `game.toml`, the program, the licences, and the lists of what the
+pictures were made of (`hd/art/made-of.txt`, `hd/art/menu.txt`, `hd/world/made-of.txt`), without which the game shows none of them. A pack is unpacked into the same folder
+and may not write over anything there. The folder `packs` in it is the launcher's own: what came out of each pack. All that `args` and `env` name as `{app}/…` has to be
+there when it is unpacked, or the version is not installed. A version with packs
 needs launcher 0.1.4: one that does not know them would install the game without its pictures. A field the launcher does not know is
 passed by in this list, so that an old launcher still sees there is something newer.
 
 `cargo xtask pack <version>` makes all of it: it builds the game from the last commit of its project and packs `../arcanum/hd-assets` and
 `ext/ffmpeg` ([testing.md](testing.md#the-program-that-plays-the-movies)); `cargo xtask sign arcanum <folder>` signs the list for the
-internet.
+internet, when every file it names lies there whole and no version in it names the user of this computer.
 
 ## What the game must be able to do
 

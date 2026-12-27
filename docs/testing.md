@@ -12,7 +12,7 @@
 | `cargo xtask update [version]` | the launcher as that version (without one, as that of the sources) in `dist/home/releases/launcher`: the launcher in `dist/` offers to update itself when it is newer |
 | `cargo xtask release [tag]` | `target/release-files/`: the launcher and its list as they are given out. A tag that is not that of the version in `Cargo.toml` is an error |
 | `cargo xtask key` | the key versions are signed with, made once: the secret half goes to a file in the owner's own folder, the public one to `crates/core/release.pub`. Only the owner runs it |
-| `cargo xtask sign <whose> <folder>` | signs `versions.toml` in that folder as the list of `launcher` or of `arcanum` with the key in that file |
+| `cargo xtask sign <whose> <folder>` | signs `versions.toml` in that folder as the list of `launcher` or of `arcanum` with the key in that file; not when a file it names is not there whole, or names the user of this computer |
 | `cargo xtask live-update <file.png>` | the whole update with real windows, in `target/live`: the launcher of the sources brings a version 99.0.0 from an address on this computer, with a key for this trial alone, and that one takes the picture. Three windows open and close by themselves: tell the owner first |
 | `cargo xtask icon` | draws `crates/app/launcher.ico` anew, and `shots/icon.png` to look at |
 | `cargo xtask dist` | the folder `dist/` with the game, ready to be started |

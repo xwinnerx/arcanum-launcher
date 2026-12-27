@@ -21,12 +21,12 @@ use launcher_core::build::{Build, Places, Version};
 use launcher_core::card::{Listed, NotAsked, NotLoaded};
 use launcher_core::model::{Attached, Event, Place as Shown, Task};
 use launcher_core::port::Port;
-use launcher_core::release::{Release, Releases};
+use launcher_core::release::{Release, Releases, Stock};
 use launcher_core::settings::Settings;
 use launcher_platform::installed::Place;
 use launcher_platform::{Home, original, run, system};
 
-use crate::install::{Failed, Source};
+use crate::install::{Failed, Source, lies_in};
 use crate::patience::shortly;
 use crate::setup::Beside;
 pub use crate::web::Online;
@@ -62,15 +62,7 @@ impl Engine {
         online: Online,
         say: impl Fn(Event) + Send + Sync + 'static,
     ) -> Engine {
-        // what a launcher closed halfway has left
-        for port in &ports {
-            let rest = home.loading(&port.id);
-            if rest.exists()
-                && let Err(e) = fs::remove_dir_all(&rest)
-            {
-                log::warn!("{}: {e}", rest.display());
-            }
-        }
+        sweep(&home, &ports);
         forget_old(&home.parts());
         Engine(Arc::new(Inside {
             web: Web::new(online.keys.clone(), launcher),
@@ -139,13 +131,16 @@ impl Engine {
                 self.say(Event::Searched(at, found));
             }
             Task::LookAtDisk(at) => {
+                self.tell_stock(at);
                 self.say(Event::Installed(at, self.builds(at)));
             }
             Task::LookForNewer(at) => {
                 let id = &ports[at].id;
+                self.tell_stock(at);
                 self.say(Event::Listed(at, self.known(id)));
                 let answer = self.ask(id, self.address(at));
                 if answer == Ok(true) {
+                    self.tell_stock(at);
                     self.say(Event::Listed(at, self.known(id)));
                 }
                 self.say(Event::Asked(at, answer.map(drop)));
@@ -295,6 +290,7 @@ impl Engine {
                 web: &self.0.web,
                 address: address?,
                 parts: self.0.home.parts(),
+                beside: folder.clone(),
             };
             Some((self.kept(id)?.of(version)?.clone(), source))
         };
@@ -335,6 +331,29 @@ impl Engine {
         None
     }
 
+    /// Tells what of the versions there are is on the disk already: before what changes the size on the card.
+    fn tell_stock(&self, at: usize) {
+        let (home, id) = (&self.0.home, &self.0.ports[at].id);
+        let mut stock = Stock::new();
+        for part in fs::read_dir(home.parts()).into_iter().flatten().flatten() {
+            if let (Ok(name), Ok(about)) = (part.file_name().into_string(), part.metadata()) {
+                stock.insert(name, about.len());
+            }
+        }
+        let folder = home.releases(id);
+        if let Listed::List(list) = self.known(id) {
+            let pieces = (list.all.iter())
+                .flat_map(|it| [it.own()].into_iter().chain(it.packs.iter().cloned()));
+            for piece in pieces.filter(|piece| lies_in(&folder, piece)) {
+                stock.insert(piece.sha256.to_ascii_lowercase(), u64::MAX);
+            }
+        }
+        for pack in packs::all(&home.versions(id)) {
+            stock.insert(pack, u64::MAX);
+        }
+        self.say(Event::Stock(at, stock));
+    }
+
     /// The versions on the disk that can be started.
     fn builds(&self, at: usize) -> Vec<Build> {
         let all = versions(&self.0.home.versions(&self.0.ports[at].id));
@@ -355,13 +374,17 @@ impl Engine {
         let (to, aside) = (home.versions(id), home.loading(id));
         let tell = |percent| self.say(Event::Loading(at, percent));
         let done = self.with_version(id, self.address(at), version, &tell, |release, source| {
-            install::install(release, source, &to, &aside, stop, &tell)
+            install::install(release, source, &to, &aside, stop, &tell)?;
+            self.free(id, release);
+            Ok(())
         });
         let Some(done) = done else {
             log::warn!("{id}: version {version} is not in the list any more");
             let gone = system::why(&io::ErrorKind::NotFound.into());
             return self.say(Event::NotLoaded(at, NotLoaded::System(gone)));
         };
+        // what came of it before it was stopped is not brought again
+        self.tell_stock(at);
         self.say(match done {
             Ok(()) => {
                 log::info!("{id}: {version} is installed");
@@ -375,6 +398,23 @@ impl Engine {
                 }
             },
         });
+    }
+
+    /// The packs that came with the file that installed the launcher are in the version now, and would take their room twice. A launcher that
+    /// is carried about whole keeps them: they may be given on from there.
+    fn free(&self, id: &str, release: &Release) {
+        let home = &self.0.home;
+        if std::env::current_exe().is_ok_and(|exe| home.is_beside(&exe)) {
+            return;
+        }
+        for pack in &release.packs {
+            let file = home.releases(id).join(&pack.archive);
+            if let Err(e) = shortly(|| fs::remove_file(&file))
+                && e.kind() != io::ErrorKind::NotFound
+            {
+                log::warn!("{}: {e}", file.display());
+            }
+        }
     }
 
     fn log(&self, at: usize) -> PathBuf {
@@ -610,6 +650,31 @@ fn put(file: &Path, text: &str) -> io::Result<()> {
     fs::rename(aside, file)
 }
 
+/// Clears away what a launcher closed halfway has left. It may be thousands of files, and the window waits: they are moved away at once
+/// and deleted meanwhile.
+fn sweep(home: &Home, ports: &[Port]) {
+    let old = home.leavings();
+    let now = SystemTime::UNIX_EPOCH.elapsed().unwrap_or_default();
+    for port in ports {
+        let rest = home.loading(&port.id);
+        if !rest.exists() {
+            continue;
+        }
+        let aside = old.join(format!("{}-{}", port.id, now.as_nanos()));
+        let moved = fs::create_dir_all(&old).and_then(|()| fs::rename(&rest, aside));
+        if let Err(e) = moved.or_else(|_| fs::remove_dir_all(&rest)) {
+            log::warn!("{}: {e}", rest.display());
+        }
+    }
+    if old.exists() {
+        std::thread::spawn(move || {
+            if let Err(e) = install::clear(&old) {
+                log::warn!("{}: {e}", old.display());
+            }
+        });
+    }
+}
+
 /// Files that were begun and not asked for again since.
 fn forget_old(parts: &Path) {
     const LONG: Duration = Duration::from_secs(14 * 24 * 60 * 60);
@@ -629,10 +694,9 @@ fn versions(folder: &Path) -> Vec<(Build, PathBuf)> {
     (entries.map(|entry| entry.path()))
         .filter_map(|app| {
             let text = fs::read_to_string(app.join("game.toml")).ok()?;
-            let mut build = Build::read(&text)
+            let build = Build::read(&text)
                 .inspect_err(|e| log::warn!("{}: {e}", app.display()))
                 .ok()?;
-            build.packs = packs::of(&app);
             let named = app.file_name()? == build.version.to_string().as_str();
             (named && app.join(&build.run.exe).is_file()).then_some((build, app))
         })

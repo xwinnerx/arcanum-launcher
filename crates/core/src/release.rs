@@ -1,8 +1,10 @@
 //! The versions of a game there are to be had: `versions.toml` in the place they come from, each with its archive.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
-use crate::build::{Build, Version};
+use crate::build::Version;
 use crate::port::{self, News};
 
 /// The list. What a newer launcher writes there besides is passed by: this one has to see at least that there is something newer.
@@ -44,6 +46,9 @@ pub struct Piece {
     pub sha256: String,
 }
 
+/// What of the files of versions is on the disk already: how many bytes, by the SHA-256 in small letters. `u64::MAX` is all of it.
+pub type Stock = BTreeMap<String, u64>;
+
 impl Release {
     /// The archive with the program itself.
     pub fn own(&self) -> Piece {
@@ -54,11 +59,14 @@ impl Release {
         }
     }
 
-    /// How much has to be brought to install it beside those versions.
-    pub fn to_bring(&self, builds: &[Build]) -> u64 {
-        let is_here = |pack: &&Piece| builds.iter().any(|build| build.has(pack));
-        let packs = self.packs.iter().filter(|pack| !is_here(pack));
-        packs.fold(self.size, |all, pack| all.saturating_add(pack.size))
+    /// How much of it has still to be brought.
+    pub fn to_bring(&self, stock: &Stock) -> u64 {
+        let rest = |piece: &Piece| {
+            let have = stock.get(&piece.sha256.to_ascii_lowercase());
+            piece.size.saturating_sub(have.copied().unwrap_or(0))
+        };
+        let packs = self.packs.iter().map(rest);
+        packs.fold(rest(&self.own()), u64::saturating_add)
     }
 }
 
@@ -211,19 +219,22 @@ mod tests {
     }
 
     #[test]
-    fn a_pack_that_another_version_has_is_not_brought_again() {
+    fn what_is_on_the_disk_is_not_brought_again() {
         let mut release = list("").unwrap().all.remove(0);
         let pack = |size: u64, sum: &str| Piece {
             archive: format!("{sum}.zip"),
             size,
             sha256: sum.repeat(32),
         };
-        release.packs = vec![pack(100, "b2"), pack(1000, "c3")];
-        let mut build = crate::card::tests::build("0.1.0");
-        assert_eq!(release.to_bring(&[build.clone()]), 1107);
         // the digits are the same in either letters
-        build.packs = vec!["C3".repeat(32)];
-        assert_eq!(release.to_bring(&[build]), 107);
+        release.packs = vec![pack(100, "b2"), pack(1000, "C3")];
+        let mut stock = Stock::new();
+        assert_eq!(release.to_bring(&stock), 1107);
+        stock.insert("c3".repeat(32), u64::MAX);
+        assert_eq!(release.to_bring(&stock), 107);
+        // a part of it came before the player stopped it
+        stock.insert("b2".repeat(32), 60);
+        assert_eq!(release.to_bring(&stock), 47);
     }
 
     #[test]

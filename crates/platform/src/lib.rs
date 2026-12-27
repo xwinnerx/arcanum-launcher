@@ -97,6 +97,11 @@ impl Home {
         self.0.join("loading").join(game)
     }
 
+    /// What a launcher that was closed halfway has left there, until it is deleted.
+    pub fn leavings(&self) -> PathBuf {
+        self.0.join("loading").join("old")
+    }
+
     /// The files that come from the internet, each under its SHA-256 until all of it is here.
     pub fn parts(&self) -> PathBuf {
         self.0.join("loading").join("parts")

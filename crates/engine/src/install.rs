@@ -16,7 +16,7 @@ use sha2::{Digest as _, Sha256};
 use zip::ZipArchive;
 use zip::result::ZipError;
 
-use crate::packs::{self, LISTS, List};
+use crate::packs::{self, Here, LISTS, List};
 use crate::patience::{LONG, patiently, shortly};
 use crate::web::{Web, forget};
 
@@ -30,15 +30,55 @@ pub(crate) enum Source<'a> {
         address: &'a str,
         /// The folder for what is not whole yet.
         parts: PathBuf,
+        /// This folder may have it all the same: it came with another version, or with the file that installed the launcher.
+        beside: PathBuf,
     },
 }
 
 impl Source<'_> {
-    /// How much of the way is behind, in per cent, when the files are here and are only to be unpacked.
-    fn share(&self) -> u8 {
+    /// How long it takes to bring a byte of that file, when to unpack it takes 1.
+    fn pace(&self, piece: &Piece) -> u64 {
         match self {
-            Source::Folder(_) => 50,
-            Source::Web { .. } => 90,
+            Source::Web { beside, .. } if !lies_in(beside, piece) => 10,
+            _ => 1,
+        }
+    }
+
+    /// Brings an archive, whole and compared, into the launcher's own folder: to `to`, or where what comes from the internet is kept.
+    fn take(&self, piece: &Piece, to: &Path, way: &mut Way<'_>) -> Result<PathBuf, Failed> {
+        let folder = match self {
+            Source::Folder(folder) => folder,
+            Source::Web { beside, .. } if lies_in(beside, piece) => beside,
+            Source::Web { .. } => return self.bring(piece, way),
+        };
+        let done = way.done;
+        match linked(piece, &folder.join(&piece.archive), to, way) {
+            Err(e @ (Failed::Damaged(_) | Failed::Unread(_)))
+                if matches!(self, Source::Web { .. }) =>
+            {
+                log::warn!("{}: {e}; it is brought", piece.archive);
+                way.done = done;
+                self.bring(piece, way)
+            }
+            done => done.map(|()| to.to_owned()),
+        }
+    }
+
+    /// The file from the internet, or that of the folder.
+    fn bring(&self, piece: &Piece, way: &mut Way<'_>) -> Result<PathBuf, Failed> {
+        match self {
+            Source::Folder(folder) => Ok(folder.join(&piece.archive)),
+            Source::Web {
+                web,
+                address,
+                parts,
+                ..
+            } => {
+                let part = part(parts, piece);
+                let address = format!("{address}{}", piece.archive);
+                web.bring(&address, piece, &part, way)?;
+                Ok(part)
+            }
         }
     }
 
@@ -194,17 +234,12 @@ pub(crate) fn install(
     clear(aside)?;
     fs::create_dir_all(aside)?;
     let done = unpacked(release, source, versions, aside, stop, tell).and_then(|folder| {
-        fs::create_dir_all(versions)?;
-        let place = versions.join(release.version.to_string());
-        // what is there is no whole version: a whole one is not installed again
-        if place.exists() {
-            moved(&place, &aside.join("before"), stop)?;
-        }
         // stopped at the last moment is stopped too
         if stop.load(Ordering::Relaxed) {
             return Err(Failed::Stopped);
         }
-        moved(&folder, &place, stop)
+        fs::create_dir_all(versions)?;
+        put(&folder, versions, &release.version.to_string(), stop)
     });
     if let Err(e) = clear(aside) {
         log::warn!("{}: {e}", aside.display());
@@ -235,11 +270,11 @@ pub(crate) fn program(
         fs::create_dir_all(aside)?;
         let never = AtomicBool::new(false);
         let mut way = Way::new(&never, tell, release.size);
-        let file = take(&program, source, to, &mut way)?;
-        if file != to {
-            shortly(|| fs::rename(&file, to))?;
+        let file = source.bring(&program, &mut way)?;
+        match source {
+            Source::Folder(_) => copy(&program, &file, to, &mut way),
+            Source::Web { .. } => Ok(shortly(|| fs::rename(&file, to))?),
         }
-        Ok(())
     };
     let done = brought().and_then(|()| {
         // one of another version would be offered again and again
@@ -261,6 +296,31 @@ pub(crate) fn clear(folder: &Path) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         done => done,
     }
+}
+
+/// Puts a version into its place. What is there is no whole version, for a whole one is not installed again, but it may have the only copy
+/// of a pack: until the new one is there it lies beside, where `packs::find` sees it, and it comes back when the new one does not come.
+pub(crate) fn put(
+    folder: &Path,
+    versions: &Path,
+    name: &str,
+    stop: &AtomicBool,
+) -> Result<(), Failed> {
+    let (place, before) = (versions.join(name), versions.join(format!("{name}.before")));
+    if place.exists() {
+        clear(&before)?;
+        moved(&place, &before, stop)?;
+    }
+    let done = moved(folder, &place, stop);
+    let after = match &done {
+        Ok(()) => clear(&before),
+        Err(_) if before.exists() => shortly(|| fs::rename(&before, &place)),
+        Err(_) => Ok(()),
+    };
+    if let Err(e) = after {
+        log::warn!("{}: {e}", before.display());
+    }
+    done
 }
 
 /// Moves a folder that was written a moment ago. All its files could be written, so what stands in the way is another program.
@@ -285,7 +345,7 @@ fn unpacked(
     tell: &dyn Fn(u8),
 ) -> Result<PathBuf, Failed> {
     let own = release.own();
-    let (mut here, mut coming) = (vec![], vec![(&own, false)]);
+    let (mut here, mut coming): (Vec<(&Piece, Here)>, _) = (vec![], vec![(&own, false)]);
     for pack in &release.packs {
         match packs::find(versions, pack) {
             Some(it) => here.push((pack, it)),
@@ -293,11 +353,16 @@ fn unpacked(
         }
     }
 
-    let all = (coming.iter()).fold(0_u64, |all, (piece, _)| all.saturating_add(piece.size));
-    let mut way = Way::up_to(source.share(), stop, tell, all);
+    let all = |sizes: &mut dyn Iterator<Item = u64>| sizes.fold(0, u64::saturating_add);
+    let links = LINK * here.iter().map(|(_, it)| it.list.len() as u64).sum::<u64>();
+    let size = all(&mut coming.iter().map(|(piece, _)| piece.size));
+    let bring = all(&mut (coming.iter()).map(|(it, _)| it.size.saturating_mul(source.pace(it))));
+    let whole = u128::from(bring) + u128::from(size) + u128::from(links);
+    let share = (u128::from(bring) * 100 / whole.max(1)).clamp(10, 90);
+    let mut way = Way::up_to(share as u8, stop, tell, size);
     let mut archives = vec![];
     for (n, (piece, is_pack)) in coming.into_iter().enumerate() {
-        let archive = take(piece, source, &aside.join(format!("{n}.zip")), &mut way)?;
+        let archive = source.take(piece, &aside.join(format!("{n}.zip")), &mut way)?;
         archives.push((piece, is_pack, archive));
     }
 
@@ -316,21 +381,28 @@ fn unpacked(
         zips.push((*piece, *is_pack, zip));
         inside += size;
     }
-    way.rest(inside);
-    let mut program = List::default();
+    way.rest(inside.saturating_add(links));
+    let mut lists = vec![];
     for (piece, is_pack, mut zip) in zips {
         let list = poured(&mut zip, &folder, &mut way).map_err(|e| spoiled(piece, e))?;
-        match is_pack {
-            true => list.write(&folder, piece)?,
-            false => program = list,
+        if is_pack {
+            list.write(&folder, piece)?;
         }
+        lists.push(list);
     }
     for (pack, it) in &here {
-        it.share(pack, &folder, || way.on(0))?;
+        it.share(pack, &folder, || way.on(LINK))?;
     }
-    check(release, &folder, |name| program.has(name)).map_err(|e| spoiled(&own, e))?;
+    let had = |name: &str| {
+        let mut lists = lists.iter().chain(here.iter().map(|(_, it)| &it.list));
+        lists.any(|list| list.has(name))
+    };
+    check(release, &folder, had).map_err(|e| spoiled(&own, e))?;
     Ok(folder)
 }
+
+/// To give a file a second name takes as long as to unpack so many bytes.
+const LINK: u64 = 64 * 1024;
 
 type Zip = ZipArchive<BufReader<File>>;
 
@@ -369,42 +441,18 @@ fn poured(zip: &mut Zip, folder: &Path, way: &mut Way<'_>) -> Result<List, Faile
             return Err(Failed::Damaged(format!("{name:?} is no file")));
         }
         fs::create_dir_all(place.parent().unwrap_or(folder))?;
-        // names that differ only in their capitals are one file on Windows
-        let mut out = File::create_new(&place).map_err(|e| match e.kind() {
-            io::ErrorKind::AlreadyExists => Failed::Damaged(format!("{name:?} is there twice")),
-            _ => Failed::System(e),
-        })?;
+        let mut out = packs::new(&place, &name)?;
         let mut size = 0;
         pour(&mut file, &mut out, way, |bytes| size += bytes.len() as u64)?;
         out.sync_all()?;
-        list.add(size, &name);
+        list.add(size, name);
     }
     Ok(list)
 }
 
-/// A file of a version, whole and compared, in the launcher's own folder: at `to`, or where it was brought from the internet.
-fn take(
-    piece: &Piece,
-    source: &Source<'_>,
-    to: &Path,
-    way: &mut Way<'_>,
-) -> Result<PathBuf, Failed> {
-    match source {
-        Source::Folder(folder) => {
-            copy(piece, &folder.join(&piece.archive), to, way)?;
-            Ok(to.to_owned())
-        }
-        Source::Web {
-            web,
-            address,
-            parts,
-        } => {
-            let part = part(parts, piece);
-            let address = format!("{address}{}", piece.archive);
-            web.bring(&address, piece, &part, way)?;
-            Ok(part)
-        }
-    }
+/// Is there a file of that name and length in the folder? Its sum is looked at when it is taken.
+pub(crate) fn lies_in(folder: &Path, piece: &Piece) -> bool {
+    (folder.join(&piece.archive).metadata()).is_ok_and(|it| it.is_file() && it.len() == piece.size)
 }
 
 /// By its sum and not by its name: a part of one file is never gone on with as another.
@@ -412,8 +460,28 @@ fn part(parts: &Path, piece: &Piece) -> PathBuf {
     parts.join(piece.sha256.to_ascii_lowercase())
 }
 
-/// The archive, copied to the launcher's own folder and compared on the way: what is unpacked is what was compared.
+/// The archive in the launcher's own folder, compared there. It is the same file under another name, which takes no room; only where that
+/// cannot be, it is copied.
+fn linked(piece: &Piece, from: &Path, to: &Path, way: &mut Way<'_>) -> Result<(), Failed> {
+    match fs::hard_link(from, to) {
+        Ok(()) => compared(piece, to, &mut io::sink(), way),
+        Err(_) => copy(piece, from, to, way),
+    }
+}
+
+/// A file copied to the launcher's own folder and compared on the way.
 fn copy(piece: &Piece, from: &Path, to: &Path, way: &mut Way<'_>) -> Result<(), Failed> {
+    // what is there may be another name of a file that is not the launcher's
+    let _ = fs::remove_file(to);
+    compared(piece, from, &mut File::create(to)?, way)
+}
+
+fn compared(
+    piece: &Piece,
+    from: &Path,
+    to: &mut impl Write,
+    way: &mut Way<'_>,
+) -> Result<(), Failed> {
     let mut from = shortly(|| File::open(from)).map_err(Failed::Unread)?;
     let size = from.metadata().map_err(Failed::Unread)?.len();
     if size != piece.size {
@@ -421,9 +489,7 @@ fn copy(piece: &Piece, from: &Path, to: &Path, way: &mut Way<'_>) -> Result<(), 
         return Err(Failed::Damaged(format!("{size} bytes and not {wanted}")));
     }
     let mut sum = Sha256::new();
-    pour(&mut from, &mut File::create(to)?, way, |bytes| {
-        sum.update(bytes);
-    })?;
+    pour(&mut from, to, way, |bytes| sum.update(bytes))?;
     let sum = hex(&sum.finalize());
     if !sum.eq_ignore_ascii_case(&piece.sha256) {
         return Err(Failed::Damaged(format!("SHA-256 is {sum}")));
@@ -488,8 +554,12 @@ fn check(release: &Release, folder: &Path, has: impl Fn(&str) -> bool) -> Result
         return Err(Failed::Damaged(format!("{exe:?} is not in it")));
     }
     let file = shortly(|| fs::metadata(folder.join(exe))).map_err(|e| lacks(exe, e))?;
-    match file.is_file() {
-        true => Ok(()),
-        false => Err(Failed::Damaged(format!("{exe:?} is no program"))),
+    if !file.is_file() {
+        return Err(Failed::Damaged(format!("{exe:?} is no program")));
     }
+    // what the game is told of has to be there too: without its pictures it would start, and look as if they had never been
+    for name in build.run.parts() {
+        shortly(|| fs::metadata(folder.join(name))).map_err(|e| lacks(name, e))?;
+    }
+    Ok(())
 }

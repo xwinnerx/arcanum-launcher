@@ -86,6 +86,17 @@ fn out(model: &mut Model) {
     game.newer = Newer::Out(version);
 }
 
+/// The player went back from the newer version: it is on the disk.
+fn gone_back(model: &mut Model) {
+    out(model);
+    let game = game(model);
+    let newer = game.builds.first().cloned().map(|build| Build {
+        version: version("0.3.1"),
+        ..build
+    });
+    game.builds.extend(newer);
+}
+
 fn version(text: &str) -> Version {
     text.parse().expect("written here")
 }
@@ -266,11 +277,11 @@ const SHOTS: &[Shot] = &[
         v.open_menu(0);
     }),
     shot("back", |m, _| {
-        out(m);
+        gone_back(m);
         m.note = Some(Note::Back(version("0.3.0"), 0));
     }),
     shot("back_small_en", |m, _| {
-        out(m);
+        gone_back(m);
         m.note = Some(Note::Back(version("0.3.0"), 0));
     })
     .sized(SMALL)
@@ -423,7 +434,6 @@ fn build(number: &str) -> Build {
             args: vec![],
             env: Default::default(),
         },
-        packs: vec![],
     }
 }
 

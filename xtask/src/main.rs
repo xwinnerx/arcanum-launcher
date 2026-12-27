@@ -29,14 +29,15 @@ cargo xtask setup [version]   dist/setup/: the one file that installs the launch
                               with a version, the launcher as that one too, to try how it updates itself
 cargo xtask licences          licences/launcher.txt: those of the libraries the launcher is built with
 cargo xtask dist [game.exe]   dist/: the launcher with the game built beside it, ready to be started
-cargo xtask pack <version> [game.exe]
+cargo xtask pack <version>
                               the game as that version, as it can be given out: built from its last commit, with the enlarged pictures;
                               it is put where the launcher in dist/ finds it as an update
 cargo xtask update [version]  the launcher as that version, or as that of the sources, where the one in dist/ finds it as an update
 cargo xtask release [tag]     target/release-files/: the launcher and its list as they are given out; the tag has to be that of the version
 cargo xtask key               makes the key versions are signed with: the secret half in your own folder, the public one for the launcher
 cargo xtask sign <whose> <folder>
-                              signs versions.toml in that folder as the list of the launcher (launcher) or of a game (arcanum)
+                              signs versions.toml in that folder as the list of the launcher (launcher) or of a game (arcanum), when all
+                              it names lies beside it whole and does not name this computer
 cargo xtask live-update <file.png>
                               a launcher in target/live brings a newer one from an address on this computer and updates itself to it,
                               and that one writes what is on the screen;
@@ -60,8 +61,7 @@ fn main() -> ExitCode {
             let file = root().join("licences/launcher.txt");
             licences::write(&root(), "launcher", &file)
         }
-        ["pack", version] => pack::make(&root(), version, None),
-        ["pack", version, game] => pack::make(&root(), version, Some(PathBuf::from(game))),
+        ["pack", version] => pack::make(&root(), version),
         ["update"] => pack::launcher(&root(), None),
         ["update", version] => pack::launcher(&root(), Some(version)),
         ["key"] => sign::key(&root()),

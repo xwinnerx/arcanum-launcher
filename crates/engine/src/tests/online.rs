@@ -890,3 +890,110 @@ fn of_many_files_only_the_wrong_one_is_brought_again() {
     assert_eq!(server.asked_for("arcanum/people.zip").len(), 1);
     assert_eq!(server.asked_for("arcanum/walls.zip").len(), 2);
 }
+
+/// The packs that came with the file that installed the launcher are of use for a newer version too, and when one of them is damaged.
+#[test]
+fn what_lies_on_the_disk_is_not_asked_for() {
+    let server = Server::new();
+    let stage = stage("web-packs-beside", &server);
+    let people = zipped(&[("hd/a.art", "a")]);
+    let walls = zipped(&[("hd/b.art", "b")]);
+    let packs = [("people.zip", people.clone()), ("walls.zip", walls.clone())];
+    let release = publish_with(&server, "0.2.0", &packs);
+    let folder = stage.engine.0.home.releases("arcanum");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("arcanum-0.2.0.zip"), archive("0.2.0")).unwrap();
+    fs::write(folder.join("people.zip"), people).unwrap();
+    let mut damaged = walls;
+    damaged[40] ^= 1;
+    fs::write(folder.join("walls.zip"), damaged).unwrap();
+    list(&stage, &release);
+    assert_eq!(stage.look().2, Ok(()));
+    let (event, _) = stage.load("0.2.0");
+    assert!(matches!(event, Event::Loaded(0, _)), "{event:?}");
+    assert!(server.asked_for(NAME).is_empty());
+    assert!(server.asked_for("arcanum/people.zip").is_empty());
+    assert_eq!(server.asked_for("arcanum/walls.zip"), [0]);
+}
+
+/// When the power goes, what was written last may be there as zeros only.
+#[test]
+fn zeros_at_the_end_of_a_part_are_not_gone_on_with() {
+    let server = Server::new();
+    let stage = stage("web-zeros", &server);
+    let bytes = archive("0.2.0");
+    server.publish("arcanum", "0.2.0", "arcanum-0.2.0.zip", &bytes);
+    assert_eq!(stage.look().2, Ok(()));
+    let parts = stage.engine.0.home.parts();
+    fs::create_dir_all(&parts).unwrap();
+    let mut part = bytes[..150_000].to_vec();
+    part.resize(250_000, 0);
+    fs::write(parts.join(sum(&bytes)), part).unwrap();
+    let (event, _) = stage.load("0.2.0");
+    assert!(matches!(event, Event::Loaded(0, _)), "{event:?}");
+    let asked = server.asked_for(NAME);
+    assert!(
+        matches!(asked[..], [from] if (149_000..=150_000).contains(&from)),
+        "{asked:?}"
+    );
+}
+
+#[test]
+fn a_part_that_was_asked_for_again_is_not_old() {
+    let server = Server::new();
+    let stage = stage("web-packs-old", &server);
+    let packs = [("people.zip", zipped(&[("hd/a.art", "a")]))];
+    publish_with(&server, "0.2.0", &packs);
+    assert_eq!(stage.look().2, Ok(()));
+    server.site().files.remove("arcanum/people.zip");
+    stage.load("0.2.0");
+    let parts = stage.engine.0.home.parts();
+    let program = parts.join(sum(&archive("0.2.0")));
+    let long_ago = SystemTime::now() - Duration::from_secs(15 * 24 * 60 * 60);
+    let file = File::options().write(true).open(&program).unwrap();
+    file.set_modified(long_ago).unwrap();
+    drop(file);
+    stage.load("0.2.0");
+    forget_old(&parts);
+    assert!(program.is_file());
+    let file = File::options().write(true).open(&program).unwrap();
+    file.set_modified(long_ago).unwrap();
+    drop(file);
+    forget_old(&parts);
+    assert!(!program.exists());
+}
+
+/// The size on the card is of what is still to be brought, whatever happened before.
+#[test]
+fn it_is_told_what_is_on_the_disk() {
+    let server = Server::new();
+    let stage = stage("web-stock", &server);
+    let people = zipped(&[("hd/a.art", "a")]);
+    let packs = [
+        ("people.zip", people.clone()),
+        ("walls.zip", zipped(&[("hd/b.art", "b")])),
+    ];
+    let release = publish_with(&server, "0.2.0", &packs);
+    assert_eq!(stage.look().2, Ok(()));
+    let all = release.to_bring(&Stock::new());
+    assert_eq!(release.to_bring(&stage.stock.borrow()), all);
+    // two of the three files came
+    server.site().files.remove("arcanum/walls.zip").unwrap();
+    stage.load("0.2.0");
+    let last = release.packs[1].size;
+    assert_eq!(release.to_bring(&stage.stock.borrow()), last);
+    // the last one is put beside
+    let folder = stage.engine.0.home.releases("arcanum");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("walls.zip"), &packs[1].1).unwrap();
+    assert!(matches!(stage.load("0.2.0").0, Event::Loaded(0, _)));
+    // the program is in no pack, and what it came in is gone
+    let program = release.size;
+    assert_eq!(release.to_bring(&stage.stock.borrow()), program);
+    // the same when the version cannot be started any more
+    let app = stage.engine.0.home.versions("arcanum").join("0.2.0");
+    fs::remove_file(app.join("game.exe")).unwrap();
+    stage.engine.run(Task::LookAtDisk(0));
+    assert!(matches!(stage.next(), Event::Installed(0, builds) if builds.is_empty()));
+    assert_eq!(release.to_bring(&stage.stock.borrow()), program);
+}

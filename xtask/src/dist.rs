@@ -11,8 +11,9 @@ use launcher_core::{NAME, OWN};
 use crate::{Done, cargo_with, licences, pack};
 
 /// The game built beside this project, and the enlarged pictures and movies it takes from there.
-pub const GAME: &str = "../arcanum/arc-dat/target/release/arc-dat.exe";
-const PICTURES: &str = "../arcanum/hd-assets";
+pub const PROJECT: &str = "../arcanum/arc-dat";
+pub const GAME: &str = "target/release/arc-dat.exe";
+pub const PICTURES: &str = "../arcanum/hd-assets";
 
 pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
     release(&["build"], &[])?;
@@ -26,7 +27,7 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
 
     licences::write(root, "launcher", &dist.join("licences.txt"))?;
 
-    let exe = game.unwrap_or_else(|| root.join(GAME));
+    let exe = game.unwrap_or_else(|| root.join(PROJECT).join(GAME));
     let version: Version = version_of(&project_of(&exe)?)?.parse()?;
     let app = home.join("games/arcanum").join(version.to_string());
     lay_out(&exe, &project_of(&exe)?, version, pictures(root), &app)?;
@@ -119,15 +120,20 @@ pub fn user() -> Result<String, String> {
     std::env::var("USERPROFILE").map_err(|e| format!("USERPROFILE: {e}"))
 }
 
-pub fn says_nothing_of_this_computer(program: &Path) -> Done {
+pub fn says_nothing_of_this_computer(file: &Path) -> Done {
+    let bytes = fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    say_nothing(&file.display().to_string(), &bytes)
+}
+
+/// The same of what is in a file called `name`.
+pub fn say_nothing(name: &str, bytes: &[u8]) -> Done {
     let user = user()?;
-    let bytes = fs::read(program).map_err(|e| format!("{}: {e}", program.display()))?;
     let is_there =
         |text: &[u8]| (bytes.windows(text.len())).any(|it| it.eq_ignore_ascii_case(text));
     let wide: Vec<u8> = user.encode_utf16().flat_map(u16::to_le_bytes).collect();
     if is_there(user.as_bytes()) || is_there(user.replace('\\', "/").as_bytes()) || is_there(&wide)
     {
-        return Err(format!("{}: it names {user}", program.display()));
+        return Err(format!("{name}: it names {user}"));
     }
     Ok(())
 }
@@ -150,13 +156,13 @@ pub fn lay_out(
                 .to_vec(),
             env,
         },
-        packs: vec![],
     };
     fs::create_dir_all(app).map_err(|e| format!("{}: {e}", app.display()))?;
+    licences::write(project, "arc-dat", &app.join("licences.txt"))?;
     copy(exe, &app.join("arc-dat.exe"))?;
+    // the last: with it the launcher takes the folder for a version
     let text = toml::to_string(&build).map_err(|e| e.to_string())?;
     fs::write(app.join("game.toml"), text).map_err(|e| e.to_string())?;
-    licences::write(project, "arc-dat", &app.join("licences.txt"))?;
     Ok(build)
 }
 
@@ -180,9 +186,9 @@ pub fn copy(from: &Path, to: &Path) -> Done {
 /// The project of the game the program was built from.
 pub fn project_of(exe: &Path) -> Result<PathBuf, String> {
     (exe.ancestors())
-        .find(|folder| folder.join("Cargo.toml").is_file())
+        .find(|folder| folder.join("crates/arc-dat/Cargo.toml").is_file())
         .map(Path::to_owned)
-        .ok_or_else(|| format!("{}: no Cargo.toml above it", exe.display()))
+        .ok_or_else(|| format!("{}: it is in no project of the game", exe.display()))
 }
 
 /// The version the sources of the launcher are of.

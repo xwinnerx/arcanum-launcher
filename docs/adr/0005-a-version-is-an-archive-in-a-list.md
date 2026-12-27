@@ -7,8 +7,8 @@ archives of its own, the packs, which a version names. Beside the archives lies 
 its length and SHA-256, its packs, the oldest launcher that can start it and what is new in it ([the format](../port.md#versions-to-be-had)). Both lie
 in `home/releases/<id>` on the disk, or on the internet ([0008](0008-versions-come-from-github-signed.md)).
 
-The archives are copied to the launcher's own folder and compared on the way, unpacked aside into one folder, which is moved into its
-place whole. What came out of a pack is written down there, and a version that needs the same pack takes the files from the folder of
+Each archive is compared with its sum in the launcher's own folder, and all of them are unpacked aside into one folder, which is moved
+into its place whole. One that lies on the disk already is not copied for it: the same file gets a second name there. What came out of a pack is written down there, and a version that needs the same pack takes the files from the folder of
 another one: they are the same files under two names, and take no room twice. The version
 before stays, and the player can go back to it. The saves are copied when another version is about to be started than the last time.
 
@@ -20,4 +20,6 @@ saved while the new version was being installed, and works for the way back too.
 **What follows.** The sum guards against damage, not against a stranger: whoever can change the archive can change the list. That is
 why a list from the internet is signed. Old versions and copies of the saves are not removed by the launcher.
 Each version has the names of all its files in its own folder, so any other may be thrown away. While the first one is installed the
-archives and what comes out of them are on the disk together, about 8 GB.
+archives and what comes out of them are on the disk together, about 8 GB; installed it takes 4.5 GB. Packs that came with the file that
+installs the launcher are deleted once they are in a version; a launcher carried about with its `home` keeps them. On a disk that cannot
+give a file two names (exFAT) everything is copied, and it takes that much more.

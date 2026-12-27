@@ -14,8 +14,8 @@ use launcher_platform::installed::{Files, Place};
 
 use crate::install::{clear, is_whole};
 use crate::patience::shortly;
-use crate::versions;
 use crate::web::LIST;
+use crate::{packs, versions};
 
 /// What is installed beside the program.
 #[derive(Clone, Copy, Default)]
@@ -83,14 +83,44 @@ pub(crate) fn bring_games(home: &Home, exe: &Path) -> io::Result<()> {
         let game = game.file_name();
         let from = beside.join(&game);
         if from.join(LIST).is_file() {
-            bring(&from, &home.releases(&game.to_string_lossy()))?;
+            let id = game.to_string_lossy();
+            bring(&from, &home.releases(&id), &home.versions(&id))?;
+        }
+    }
+    Ok(())
+}
+
+/// The files of those versions, but for what is there or in a version that is installed. Those that are `made` are told of when it fails too.
+fn bring_files(
+    coming: &Releases,
+    from: &Path,
+    to: &Path,
+    versions: &Path,
+    made: &mut Vec<PathBuf>,
+) -> io::Result<()> {
+    let installed = packs::all(versions);
+    for release in &coming.all {
+        let packs = (release.packs.iter())
+            .filter(|pack| !installed.contains(&pack.sha256.to_ascii_lowercase()));
+        for piece in [release.own()].iter().chain(packs) {
+            let (file, copy) = (from.join(&piece.archive), to.join(&piece.archive));
+            // another version may have brought a pack already
+            if is_whole(&copy, piece) {
+                continue;
+            }
+            // it may be another name of the file it was copied from, which is not to be written over
+            gone(&copy)?;
+            made.push(copy.clone());
+            if fs::hard_link(&file, &copy).is_err() {
+                shortly(|| fs::copy(&file, &copy))?;
+            }
         }
     }
     Ok(())
 }
 
 /// What is there already stays in the list: the file may be older than what the player has.
-fn bring(from: &Path, to: &Path) -> io::Result<()> {
+fn bring(from: &Path, to: &Path, versions: &Path) -> io::Result<()> {
     let coming = Releases::read(&fs::read_to_string(from.join(LIST))?).map_err(io::Error::other)?;
     let mut have = match shortly(|| fs::read_to_string(to.join(LIST))) {
         // one that cannot be understood is of no use to the launcher either
@@ -106,16 +136,16 @@ fn bring(from: &Path, to: &Path) -> io::Result<()> {
         Err(e) => return Err(e),
     };
     fs::create_dir_all(to)?;
-    for release in coming.all {
-        let is_known = have.of(release.version) == Some(&release);
-        for piece in [release.own()].iter().chain(&release.packs) {
-            let (file, copy) = (from.join(&piece.archive), to.join(&piece.archive));
-            // another version may have brought a pack already
-            if !is_whole(&copy, piece) {
-                shortly(|| fs::copy(&file, &copy))?;
-            }
+    let mut made = vec![];
+    if let Err(e) = bring_files(&coming, from, to, versions, &mut made) {
+        // gigabytes that nothing would tell of
+        for file in made {
+            let _ = fs::remove_file(file);
         }
-        if !is_known {
+        return Err(e);
+    }
+    for release in coming.all {
+        if have.of(release.version) != Some(&release) {
             have.all.retain(|it| it.version != release.version);
             have.all.push(release);
         }
@@ -158,6 +188,7 @@ pub(crate) fn remove<'a>(
         clear(&aside)?;
     }
     clear(&home.parts())?;
+    clear(&home.leavings())?;
     for id in ids.clone().chain([OWN]) {
         // the other is one that was being written
         for list in [home.list(id), home.list(id).with_extension("new")] {

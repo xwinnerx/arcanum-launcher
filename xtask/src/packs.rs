@@ -5,19 +5,18 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::{self, File};
-use std::io::{self, Read as _, Seek as _, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use launcher_core::release::{Piece, is_inside};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipWriter};
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::Done;
+use crate::{Done, dist};
 
-const PICTURES: &str = "../arcanum/hd-assets";
 /// `ffmpeg` as it is unpacked: a build under the LGPL, whose libraries are files of their own. It is not kept in the project.
 const PLAYER: &str = "ext/ffmpeg";
 /// GitHub takes no larger file into a release.
@@ -39,7 +38,7 @@ pub struct Parts {
 /// All there is on this computer.
 pub fn find(root: &Path) -> Result<Parts, String> {
     let mut parts = Parts::default();
-    let pictures = root.join(PICTURES);
+    let pictures = root.join(dist::PICTURES);
     let mut windows = vec![];
     walk(&pictures.join("art"), "hd/art", &mut windows)?;
     parts.add("windows", windows);
@@ -113,6 +112,17 @@ impl Parts {
         }
     }
 
+    /// The files written after that moment: what the pictures were made of is in no history, and unfinished work may be among them.
+    pub fn after(&self, moment: SystemTime) -> Vec<&str> {
+        let files = self.packs.values().flatten().chain(&self.lists);
+        let is_after = |file: &Path| {
+            let written = fs::metadata(file).and_then(|it| it.modified());
+            written.is_ok_and(|written| written > moment)
+        };
+        let all = files.filter(|(file, name)| name.starts_with("hd/") && is_after(file));
+        all.map(|(_, name)| name.as_str()).collect()
+    }
+
     /// Puts the archives into the folder `place`; what is there already is left as it is.
     pub fn put(self, root: &Path, place: &Path) -> Result<Vec<Piece>, String> {
         let kept = root.join("target/packs");
@@ -129,9 +139,11 @@ impl Parts {
         })?;
         for piece in &made {
             let (from, to) = (kept.join(&piece.archive), place.join(&piece.archive));
-            if fs::metadata(&to).is_ok_and(|it| it.len() == piece.size) {
+            if is_whole(&to, piece) {
                 continue;
             }
+            // not written over: it may be a file of another folder too
+            let _ = fs::remove_file(&to);
             fs::hard_link(&from, &to)
                 .or_else(|_| fs::copy(&from, &to).map(drop))
                 .map_err(|e| format!("{}: {e}", to.display()))?;
@@ -153,10 +165,8 @@ fn made(name: &str, mut files: Files, kept: &Path) -> Result<Piece, String> {
     let about = kept.join(format!("{name}.toml"));
     let before = fs::read_to_string(&about).ok();
     let before = before.and_then(|text| toml::from_str::<Made>(&text).ok());
-    let is_there = |made: &Made| {
-        let archive = fs::metadata(kept.join(&made.piece.archive));
-        made.print == print && archive.is_ok_and(|it| it.len() == made.piece.size)
-    };
+    let is_there =
+        |made: &Made| made.print == print && is_whole(&kept.join(&made.piece.archive), &made.piece);
     if let Some(made) = before.filter(is_there) {
         return Ok(made.piece);
     }
@@ -198,6 +208,12 @@ fn print(files: &Files) -> Result<String, String> {
     Ok(launcher_core::signed::hex(&Sha256::digest(all)))
 }
 
+/// Is this file what is said of it?
+pub fn is_whole(file: &Path, piece: &Piece) -> bool {
+    fs::metadata(file).is_ok_and(|it| it.len() == piece.size)
+        && sum(file).is_ok_and(|(_, sha256)| sha256 == piece.sha256)
+}
+
 /// How long a file is, and its SHA-256.
 pub fn sum(file: &Path) -> io::Result<(u64, String)> {
     let (mut from, mut sum, mut size) = (File::open(file)?, Sha256::new(), 0);
@@ -213,8 +229,10 @@ pub fn sum(file: &Path) -> io::Result<(u64, String)> {
     }
 }
 
-/// The order and the times in it do not depend on this computer.
+/// The order and the times in it do not depend on this computer, and nothing in it names its user.
 pub fn zip(files: &Files, archive: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    // not written over: it may be a file of another folder too
+    let _ = fs::remove_file(archive);
     let mut zip = ZipWriter::new(io::BufWriter::new(File::create(archive)?));
     for (file, name) in files {
         // the launcher of the player would refuse the whole archive
@@ -228,11 +246,30 @@ pub fn zip(files: &Files, archive: &Path) -> Result<(), Box<dyn std::error::Erro
         };
         let options = SimpleFileOptions::DEFAULT.compression_method(how);
         zip.start_file(name.as_str(), options)?;
-        io::copy(&mut File::open(file)?, &mut zip)?;
+        let bytes = fs::read(file)?;
+        dist::say_nothing(name, &bytes)?;
+        zip.write_all(&bytes)?;
     }
-    let mut out = zip.finish()?;
-    out.flush()?;
-    out.rewind()?;
+    // its sum is written down next: what it is of has to be on the disk
+    Ok(zip.finish()?.into_inner()?.sync_all()?)
+}
+
+/// Does a file that is given out name the user of this computer? Of an archive all that is in it is looked at.
+pub fn say_nothing(file: &Path) -> Done {
+    let name = file.display().to_string();
+    if !name.ends_with(".zip") {
+        return dist::says_nothing_of_this_computer(file);
+    }
+    let say = |e: &dyn std::fmt::Display| format!("{name}: {e}");
+    let mut zip = File::open(file)
+        .map_err(|e| say(&e))
+        .and_then(|file| ZipArchive::new(file).map_err(|e| say(&e)))?;
+    for at in 0..zip.len() {
+        let mut inside = zip.by_index(at).map_err(|e| say(&e))?;
+        let mut bytes = vec![];
+        inside.read_to_end(&mut bytes).map_err(|e| say(&e))?;
+        dist::say_nothing(&name, &bytes)?;
+    }
     Ok(())
 }
 
@@ -278,15 +315,24 @@ mod tests {
             })
             .collect();
         let first = made("test", files.clone(), &kept).unwrap();
-        // it is not made anew: what lies there is taken as it is
-        fs::write(kept.join(&first.archive), vec![0; first.size as usize]).unwrap();
+        let archive = kept.join(&first.archive);
+        let written = || fs::metadata(&archive).unwrap().modified().unwrap();
+        let then = written();
         assert_eq!(made("test", files.clone(), &kept).unwrap(), first);
-        // and made anew it is the same, in whatever order the disk gives the files
-        fs::remove_file(kept.join(&first.archive)).unwrap();
+        assert_eq!(written(), then);
+        // a damaged one is made anew, and is the same in whatever order the disk gives the files
+        fs::write(&archive, vec![0; first.size as usize]).unwrap();
         let turned = files.iter().rev().cloned().collect();
         assert_eq!(made("test", turned, &kept).unwrap(), first);
+        assert!(is_whole(&archive, &first));
         fs::write(folder.join("b.art"), "another").unwrap();
-        assert_ne!(made("test", files, &kept).unwrap().sha256, first.sha256);
+        assert_ne!(
+            made("test", files.clone(), &kept).unwrap().sha256,
+            first.sha256
+        );
+        // the name of the user of this computer is not given out
+        fs::write(folder.join("b.art"), dist::user().unwrap()).unwrap();
+        assert!(made("test", files, &kept).is_err());
         fs::remove_dir_all(folder).unwrap();
     }
 }

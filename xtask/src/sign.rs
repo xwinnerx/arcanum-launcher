@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use launcher_core::release::Releases;
 use launcher_core::signed;
 
-use crate::Done;
+use crate::{Done, packs};
 
 /// What the secret of the repository is called.
 const SECRET: &str = "RELEASE_KEY";
@@ -56,16 +56,30 @@ pub fn sign(of: &str, folder: &Path) -> Done {
         .map_err(|e| format!("{}: {e}\nThere is no key: cargo xtask key", file.display()))?;
     let list = folder.join("versions.toml");
     let say = |e: std::io::Error| format!("{}: {e}", list.display());
-    let text = signed_by(
-        &fs::read_to_string(&list).map_err(say)?,
-        of,
-        &read(&secret)?,
-    )?;
+    let text = fs::read_to_string(&list).map_err(say)?;
+    look_through(&Releases::read(&text)?, folder)?;
+    let text = signed_by(&text, of, &read(&secret)?)?;
     // the launcher would refuse it, and no one would learn why
     signed::read(&text, of, &signed::keys())
         .map_err(|e| format!("{e}: the key is not the one in {PUBLIC}"))?;
     fs::write(&list, text).map_err(say)?;
     println!("{}: signed", list.display());
+    Ok(())
+}
+
+/// What is signed is given out next: each file has to lie beside the list and be as it says, and no version may name this computer.
+fn look_through(list: &Releases, folder: &Path) -> Done {
+    for release in &list.all {
+        for piece in [release.own()].iter().chain(&release.packs) {
+            let file = folder.join(&piece.archive);
+            if !packs::is_whole(&file, piece) {
+                let file = file.display();
+                return Err(format!("{file}: it is not there as the list says"));
+            }
+        }
+        packs::say_nothing(&folder.join(&release.archive))
+            .map_err(|e| format!("{e}\n{} is not to be given out", release.version))?;
+    }
     Ok(())
 }
 
@@ -85,6 +99,39 @@ mod tests {
     use std::process::Command;
 
     use super::*;
+
+    #[test]
+    fn what_names_this_computer_is_not_signed() {
+        let folder = std::env::temp_dir().join(format!("launcher-look-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let of = |text: &str| {
+            fs::write(folder.join("game.toml"), text).unwrap();
+            let files = vec![(folder.join("game.toml"), "game.toml".to_owned())];
+            // as it was packed before anyone looked at this
+            let mut zip = zip::ZipWriter::new(File::create(folder.join("a.zip")).unwrap());
+            for (file, name) in files {
+                let how = zip::write::SimpleFileOptions::DEFAULT;
+                zip.start_file(name, how).unwrap();
+                zip.write_all(&fs::read(file).unwrap()).unwrap();
+            }
+            zip.finish().unwrap();
+            let (size, sha256) = packs::sum(&folder.join("a.zip")).unwrap();
+            let list = format!(
+                "[[version]]\nversion = \"0.2.0\"\narchive = \"a.zip\"\nsize = {size}\nsha256 = \"{sha256}\"\n"
+            );
+            Releases::read(&list).unwrap()
+        };
+        let named = of(&crate::dist::user().unwrap());
+        assert!(look_through(&named, &folder).is_err());
+        let right = of("nothing of it");
+        assert_eq!(look_through(&right, &folder), Ok(()));
+        // it is another file by now
+        of("something else");
+        assert!(look_through(&right, &folder).is_err());
+        fs::remove_file(folder.join("a.zip")).unwrap();
+        assert!(look_through(&right, &folder).is_err());
+        fs::remove_dir_all(folder).unwrap();
+    }
 
     /// At GitHub the list is signed by a script: the libraries this program is built with are kept away from the key there.
     #[test]

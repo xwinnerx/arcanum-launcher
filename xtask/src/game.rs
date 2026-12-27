@@ -4,24 +4,29 @@
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, SystemTime};
 
 use zip::ZipArchive;
 
 use crate::{Done, dist};
 
-const PROJECT: &str = "../arcanum/arc-dat";
-
 pub struct Game {
     pub exe: PathBuf,
     /// Where it was built from.
     pub sources: PathBuf,
+    /// When that was committed.
+    pub committed: SystemTime,
 }
 
 /// Unlike the build of every day it has the C library inside, to start on a clean Windows, and names no folder of this computer.
 pub fn build(root: &Path) -> Result<Game, String> {
     let sources = root.join("target/game-source");
-    let commit = take_sources(&root.join(PROJECT), &sources)?;
+    let project = root.join(dist::PROJECT);
+    let commit = take_sources(&project, &sources)?;
     println!("the game of commit {commit}");
+    let seconds = git(&project, &["show", "-s", "--format=%ct", &commit])?;
+    let seconds = seconds.parse().map_err(|e| format!("{seconds}: {e}"))?;
+    let committed = SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
     let user = dist::user()?;
     let flags = format!(
         "target.x86_64-pc-windows-msvc.rustflags=['-Ctarget-feature=+crt-static','--remap-path-prefix={user}=~']"
@@ -43,21 +48,16 @@ pub fn build(root: &Path) -> Result<Game, String> {
     let exe = folder.join("release/arc-dat.exe");
     dist::says_nothing_of_this_computer(&exe)?;
     starts_on_a_clean_windows(&exe)?;
-    Ok(Game { exe, sources })
+    Ok(Game {
+        exe,
+        sources,
+        committed,
+    })
 }
 
 /// The files of the last commit, not those that are changed and not committed yet.
 fn take_sources(project: &Path, to: &Path) -> Result<String, String> {
-    let git = |args: &[&str]| -> Result<String, String> {
-        let mut git = Command::new("git");
-        git.arg("-C").arg(project).args(args);
-        let done = git.output().map_err(|e| format!("git: {e}"))?;
-        match done.status.success() {
-            true => Ok(String::from_utf8_lossy(&done.stdout).trim().to_owned()),
-            false => Err(String::from_utf8_lossy(&done.stderr).into_owned()),
-        }
-    };
-    let commit = git(&["rev-parse", "HEAD"])?;
+    let commit = git(project, &["rev-parse", "HEAD"])?;
     // written last: without it the sources are not all there
     let mark = to.join("commit.txt");
     if fs::read_to_string(&mark).is_ok_and(|here| here == commit) {
@@ -70,7 +70,8 @@ fn take_sources(project: &Path, to: &Path) -> Result<String, String> {
     let archive = to.with_extension("zip");
     let file = std::path::absolute(&archive).map_err(|e| e.to_string())?;
     let file = file.display().to_string();
-    git(&["archive", "--format=zip", "--output", &file, &commit])?;
+    let how = ["archive", "--format=zip", "--output", &file, &commit];
+    git(project, &how)?;
     let zip = File::open(&archive).map_err(|e| say(&archive, &e))?;
     ZipArchive::new(zip)
         .and_then(|mut zip| zip.extract(to))
@@ -78,6 +79,16 @@ fn take_sources(project: &Path, to: &Path) -> Result<String, String> {
     fs::remove_file(&archive).map_err(|e| say(&archive, &e))?;
     fs::write(&mark, &commit).map_err(|e| say(&mark, &e))?;
     Ok(commit)
+}
+
+fn git(project: &Path, args: &[&str]) -> Result<String, String> {
+    let mut git = Command::new("git");
+    git.arg("-C").arg(project).args(args);
+    let done = git.output().map_err(|e| format!("git: {e}"))?;
+    match done.status.success() {
+        true => Ok(String::from_utf8_lossy(&done.stdout).trim().to_owned()),
+        false => Err(String::from_utf8_lossy(&done.stderr).into_owned()),
+    }
 }
 
 /// Does it do without the package of Visual C++?

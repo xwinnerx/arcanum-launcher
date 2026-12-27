@@ -50,11 +50,11 @@ player ─► ui ──Msg──► core::Model::update ──Task──► engi
 | `Asking` | "Searching…", off | nothing is installed, and the internet is being asked what versions there are |
 | `Unasked` | "Check again" | the same, and there was no answer: no connection, no list signed by the owner, or it could not be written to the disk |
 | `NotInstalled` | "Install", off | why: no version is out, the list on the disk could not be read, or it needs a newer launcher |
-| `Installable` | "Install" | the version, and where the original is from |
+| `Installable` | "Install" | the version, how much is still to be brought, and where the original is from |
 | `Loading` | "Cancel" | a bar and per cent |
 | `Updating` | "Cancel" and "Play" | the same, while the version there is can be played |
 | `Ready` | "Play" | the version |
-| `Newer` | "Play" and "Update to …" | which version is out |
+| `Newer` | "Play" and "Update to …" | which version is out, and how much is still to be brought |
 | `Unchecked` | "Play" | updates not checked: no answer from the internet, or the list could not be read |
 | `Running` | "Running", off | the version that runs; one installed meanwhile takes its turn when the game ends |
 
@@ -93,6 +93,7 @@ home/
 ├─ lists/arcanum.toml            the list the internet gave last, with its signature; launcher.toml is that of the launcher
 ├─ loading/arcanum/              a version being installed; gone when it is done
 ├─ loading/launcher/             a new launcher that was brought: it waits until the player is ready, and is gone when it took its place
+├─ loading/old/                  what a launcher closed halfway has left, being deleted
 ├─ loading/parts/                files on their way from the internet, each under its SHA-256
 ├─ data/arcanum/saves/           saves and settings of the game
 ├─ data/arcanum/backups/         copies of the saves, 0001-0.1.0: those of version 0.1.0

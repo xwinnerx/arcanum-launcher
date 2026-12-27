@@ -45,6 +45,9 @@ sending. It never turns a protection off by itself.
   release at GitHub. Over them a later one is installed by hand, once.
 - Launcher 0.1.3 does not know packs: for such a version of the game it says that a newer launcher is needed.
 - Room on the disk is not looked at before a download: when there is too little, it stops and says so, and what came is kept.
+- When the file that installs the launcher lies on another disk than the player's folder, the packs beside it are copied for a minute or two
+  and the window only says "Installing…". On the same disk it takes no time.
+- When a picture of an installed version was deleted by hand, the size on the card is told without the pack it was in.
 
 ## Next, in this order
 
@@ -78,7 +81,10 @@ Later: mods as add-ons, a site, multiplayer.
 ## Before anything is public
 
 - The enlarged movies of the story: which of them go out with the game is for the owner to say.
+- The libraries built into `ffmpeg` ask for their notices to go with it: the build brings only the licence of `ffmpeg` itself. They are to be
+  collected, or a build with fewer of them taken.
 - The game packed by `pack` is to be tried on a second computer, without Visual C++ and `ffmpeg`.
+- Version 0.1.1 in `dist/home/releases` names the user of this computer. `sign` refuses it: it is taken out of the list before that.
 - What else the game owes before it is given away (the tables of names) is in its own project.
 - The icon is our own drawing, but of the sign of the original (a red gear with a blue swirl), as the owner wished: to be thought of
   before it is given out.

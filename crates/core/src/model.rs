@@ -9,6 +9,7 @@ use crate::card::{
     Trouble,
 };
 use crate::port::Lang;
+use crate::release::Stock;
 use crate::report::Draft;
 use crate::settings::Settings;
 use crate::setup::{Left, Next, Setup, Stage, Step, What};
@@ -166,6 +167,8 @@ pub enum Event {
     /// The versions of a game there are on the disk.
     Installed(usize, Vec<Build>),
     /// What versions there are to be had: those known on the disk at first, then those of the internet too.
+    /// What of the versions in the list is on the disk already. It is told before what may change the size on the card.
+    Stock(usize, Stock),
     Listed(usize, Listed),
     /// The internet has answered, or has not.
     Asked(usize, Result<(), NotAsked>),
@@ -532,6 +535,7 @@ impl Model {
                 });
                 self.choose(at);
             }
+            Event::Stock(at, stock) => self.with(at, |game| game.stock = stock),
             Event::Listed(at, listed) => {
                 self.with(at, |game| game.listed = listed);
                 self.choose(at);

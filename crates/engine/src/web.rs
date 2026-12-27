@@ -1,10 +1,10 @@
 //! Brings lists and files of versions from the internet. Nothing of the player or of the computer is sent: the launcher only asks for files.
 
 use std::fs::{self, File};
-use std::io::{self, Read, Seek as _, Write as _};
+use std::io::{self, Read, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use launcher_core::build::Version;
 use launcher_core::card::NotAsked;
@@ -143,6 +143,14 @@ impl Web {
         if have > piece.size {
             file.set_len(0)?;
             have = 0;
+        } else if have < piece.size {
+            have = sure_end(&mut file, have)?;
+            file.set_len(have)?;
+            file.rewind()?;
+        }
+        // it is asked for again: see `forget_old`
+        if let Err(e) = file.set_modified(SystemTime::now()) {
+            log::warn!("{}: {e}", part.display());
         }
         pour(&mut file, &mut io::sink(), way, |bytes| sum.update(bytes))?;
 
@@ -228,6 +236,23 @@ impl Web {
         };
         Ok((begins, answer.into_body().into_reader()))
     }
+}
+
+/// Where a file that was being written ends for sure. After a power cut it may be as long as it was and have only zeros at its end.
+fn sure_end(file: &mut File, long: u64) -> io::Result<u64> {
+    let mut bytes = vec![0; 64 * 1024];
+    let mut end = long;
+    while end > 0 {
+        let from = end.saturating_sub(bytes.len() as u64);
+        let last = &mut bytes[..(end - from) as usize];
+        file.seek(SeekFrom::Start(from))?;
+        file.read_exact(last)?;
+        if let Some(at) = last.iter().rposition(|byte| *byte != 0) {
+            return Ok(from + at as u64 + 1);
+        }
+        end = from;
+    }
+    Ok(0)
 }
 
 pub(crate) enum Lost {

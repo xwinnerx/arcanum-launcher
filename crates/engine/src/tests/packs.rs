@@ -35,7 +35,8 @@ impl Stage {
 
     fn take_away(&self, archive: &Piece) {
         let releases = self.engine.0.home.releases("arcanum");
-        fs::remove_file(releases.join(&archive.archive)).unwrap();
+        // it goes by itself when it is installed
+        let _ = fs::remove_file(releases.join(&archive.archive));
     }
 }
 
@@ -58,8 +59,7 @@ fn the_packs_are_put_into_the_folder_of_the_version() {
     stage.with_packs("0.2.0", &[&people, &walls]);
     let (event, told) = stage.load("0.2.0");
     let builds = installed(event);
-    // what is there is known, for the size on the card to be right
-    assert!(builds[0].has(&people) && builds[0].has(&walls));
+    assert_eq!(builds.len(), 1);
     assert!(told.is_sorted() && told.last() == Some(&100), "{told:?}");
     assert_eq!(stage.text_in("0.2.0", "hd/world/critter/а.art"), "a");
     assert_eq!(stage.text_in("0.2.0", "hd/world/wall/b.art"), "b");
@@ -77,8 +77,7 @@ fn a_pack_that_is_here_already_is_not_asked_for() {
     let walls = stage.pack("walls.zip", &[("hd/c.art", "c")]);
     stage.with_packs("0.3.0", &[&people, &walls]);
     let builds = installed(stage.load("0.3.0").0);
-    let newest = builds.iter().max_by_key(|build| build.version).unwrap();
-    assert!(newest.has(&people) && newest.has(&walls));
+    assert_eq!(builds.len(), 2);
     for (file, text) in [("hd/a.art", "a"), ("hd/b.art", "b"), ("hd/c.art", "c")] {
         assert_eq!(stage.text_in("0.3.0", file), text);
     }
@@ -93,11 +92,13 @@ fn a_pack_that_is_here_already_is_not_asked_for() {
 #[test]
 fn a_pack_with_a_file_missing_is_brought_again() {
     let stage = Stage::new("packs-holes");
-    let people = stage.pack("people.zip", &[("hd/a.art", "a"), ("hd/b.art", "bb")]);
+    let there = || stage.pack("people.zip", &[("hd/a.art", "a"), ("hd/b.art", "bb")]);
+    let people = there();
     for (version, next, spoil) in [
         ("0.2.0", "0.3.0", None),
         ("0.3.0", "0.4.0", Some("another length")),
     ] {
+        there();
         stage.with_packs(version, &[&people]);
         installed(stage.load(version).0);
         let file = stage.in_version(version, "hd/b.art");
@@ -110,6 +111,7 @@ fn a_pack_with_a_file_missing_is_brought_again() {
         if version != "0.2.0" {
             fs::remove_dir_all(before).unwrap();
         }
+        there();
         stage.with_packs(next, &[&people]);
         installed(stage.load(next).0);
         assert_eq!(stage.text_in(next, "hd/b.art"), "bb", "{next}");
@@ -163,4 +165,140 @@ fn the_packs_beside_the_file_that_installs_go_with_it() {
     setup::bring_games(home, &stage.folder.join("download/setup.exe")).unwrap();
     installed(stage.load("0.2.0").0);
     assert_eq!(stage.text_in("0.2.0", "hd/a.art"), "a");
+}
+
+/// The launcher was closed at the moment the old folder was moved away and the new one was not there yet.
+#[test]
+fn what_was_put_aside_still_gives_its_packs() {
+    let stage = Stage::new("packs-aside");
+    let people = stage.pack("people.zip", &[("hd/a.art", "a")]);
+    stage.with_packs("0.2.0", &[&people]);
+    installed(stage.load("0.2.0").0);
+    let place = stage.in_version("0.2.0", "");
+    fs::rename(&place, place.with_file_name("0.2.0.before")).unwrap();
+    stage.take_away(&people);
+    assert_eq!(installed(stage.load("0.2.0").0).len(), 1);
+    assert_eq!(stage.text_in("0.2.0", "hd/a.art"), "a");
+    assert_eq!(stage.folders(), ["0.2.0"]);
+}
+
+#[test]
+fn files_taken_from_another_version_are_on_the_way_too() {
+    let stage = Stage::new("packs-way");
+    let names: Vec<String> = (0..300).map(|n| format!("hd/{n}.art")).collect();
+    let files: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "a")).collect();
+    let people = stage.pack("people.zip", &files);
+    stage.with_packs("0.2.0", &[&people]);
+    installed(stage.load("0.2.0").0);
+    stage.with_packs("0.3.0", &[&people]);
+    let (event, told) = stage.load("0.3.0");
+    installed(event);
+    assert!(told.is_sorted() && told.last() == Some(&100), "{told:?}");
+    assert!(told.len() > 50, "{told:?}");
+}
+
+/// After a power cut the list of a pack may be there and have nothing, or not all, in it.
+#[test]
+fn a_list_that_is_cut_short_is_not_believed() {
+    let stage = Stage::new("packs-list");
+    let people = stage.pack("people.zip", &[("hd/a.art", "a"), ("hd/b.art", "b")]);
+    let list = format!("packs/{}.txt", people.sha256);
+    for (version, next, lines) in [("0.2.0", "0.3.0", 0), ("0.4.0", "0.5.0", 1)] {
+        stage.pack("people.zip", &[("hd/a.art", "a"), ("hd/b.art", "b")]);
+        stage.with_packs(version, &[&people]);
+        installed(stage.load(version).0);
+        let folder = stage.engine.0.home.versions("arcanum");
+        for other in stage.folders().iter().filter(|it| *it != version) {
+            fs::remove_dir_all(folder.join(other)).unwrap();
+        }
+        let list = stage.in_version(version, &list);
+        let text = fs::read_to_string(&list).unwrap();
+        let text: String = text.split_inclusive('\n').take(lines).collect();
+        fs::write(&list, text).unwrap();
+        stage.pack("people.zip", &[("hd/a.art", "a"), ("hd/b.art", "b")]);
+        stage.with_packs(next, &[&people]);
+        installed(stage.load(next).0);
+        assert_eq!(stage.text_in(next, "hd/b.art"), "b", "{next}");
+    }
+}
+
+#[test]
+fn a_pack_of_another_version_writes_over_nothing() {
+    let stage = Stage::new("packs-over");
+    let people = stage.pack("people.zip", &[("hd/a.art", "a")]);
+    stage.with_packs("0.2.0", &[&people]);
+    installed(stage.load("0.2.0").0);
+    let text = about("0.3.0");
+    let files = [
+        ("game.toml", text.as_str()),
+        ("game.exe", "MZ"),
+        ("hd/a.art", "b"),
+    ];
+    let packs = vec![people];
+    let release = publish(&stage, "0.3.0", &files);
+    list(&stage, &Release { packs, ..release });
+    let (event, _) = stage.load("0.3.0");
+    assert!(is_damaged(&event), "{event:?}");
+    assert_eq!(stage.folders(), ["0.2.0"]);
+    assert_eq!(stage.text_in("0.2.0", "hd/a.art"), "a");
+}
+
+/// The list of an older launcher names no packs: without the pictures the game would start and look like the original.
+#[test]
+fn a_version_without_what_it_names_is_not_installed() {
+    let stage = Stage::new("packs-named");
+    let text = about("0.2.0") + "env = { HD = \"{app}/hd/art\", NONE = \"\" }\n";
+    let files = [("game.toml", text.as_str()), ("game.exe", "MZ")];
+    let release = publish(&stage, "0.2.0", &files);
+    let (event, _) = stage.load("0.2.0");
+    assert!(is_damaged(&event), "{event:?}");
+    let packs = vec![stage.pack("art.zip", &[("hd/art/a.art", "a")])];
+    list(&stage, &Release { packs, ..release });
+    installed(stage.load("0.2.0").0);
+}
+
+/// They are in the version then, and would take their room twice.
+#[test]
+fn packs_that_came_with_the_launcher_go_when_they_are_installed() {
+    let stage = Stage::new("packs-go");
+    let people = stage.pack("people.zip", &[("hd/a.art", "a")]);
+    let release = stage.with_packs("0.2.0", &[&people]);
+    installed(stage.load("0.2.0").0);
+    let releases = stage.engine.0.home.releases("arcanum");
+    assert!(!releases.join(&people.archive).exists());
+    assert!(releases.join(&release.archive).is_file());
+}
+
+#[test]
+fn what_was_copied_before_the_disk_was_full_does_not_stay() {
+    let stage = Stage::new("packs-half");
+    let people = stage.pack("people.zip", &[("hd/a.art", "a")]);
+    let walls = stage.pack("walls.zip", &[("hd/b.art", "b")]);
+    stage.with_packs("0.2.0", &[&people, &walls]);
+    // the last of them cannot be copied
+    stage.take_away(&walls);
+    let home = &stage.engine.0.home;
+    let beside = stage.folder.join("download/releases");
+    fs::create_dir_all(&beside).unwrap();
+    fs::rename(home.releases("arcanum"), beside.join("arcanum")).unwrap();
+    assert!(setup::bring_games(home, &stage.folder.join("download/setup.exe")).is_err());
+    let left = fs::read_dir(home.releases("arcanum")).into_iter().flatten();
+    assert_eq!(left.count(), 0);
+    // and what was to be copied is as it was
+    assert!(beside.join("arcanum/people.zip").is_file());
+}
+
+#[test]
+fn the_folder_that_was_there_comes_back_when_the_new_one_does_not_come() {
+    let stage = Stage::new("packs-back");
+    let versions = stage.engine.0.home.versions("arcanum");
+    let place = versions.join("0.2.0");
+    fs::create_dir_all(&place).unwrap();
+    fs::write(place.join("a.art"), "a").unwrap();
+    let never = AtomicBool::new(false);
+    // there is nothing to be moved there
+    let nothing = stage.folder.join("nothing");
+    assert!(install::put(&nothing, &versions, "0.2.0", &never).is_err());
+    assert_eq!(stage.folders(), ["0.2.0"]);
+    assert_eq!(fs::read_to_string(place.join("a.art")).unwrap(), "a");
 }

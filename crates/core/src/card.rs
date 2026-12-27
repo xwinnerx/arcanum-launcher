@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crate::build::{Build, Version};
 use crate::model::Why;
 use crate::port::{News, Port};
-use crate::release::Releases;
+use crate::release::{Releases, Stock};
 
 /// Where the player's own copy of the original was found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,6 +121,8 @@ pub struct Game {
     /// The disk was looked at for a version: until then there is nothing to say of it.
     pub looked: bool,
     pub listed: Listed,
+    /// What of the versions in the list is on the disk already.
+    pub stock: Stock,
     pub asked: Asked,
     /// The player wants to be told what the internet says, whatever it is.
     pub by_hand: bool,
@@ -186,6 +188,7 @@ impl Game {
             build: None,
             looked: false,
             listed: Listed::Nothing,
+            stock: Stock::new(),
             asked: Asked::Asking,
             by_hand: false,
             newer: Newer::No,
@@ -240,12 +243,15 @@ impl Game {
         self.looked && self.build.is_none() && self.newer == Newer::No && self.asked == Asked::Yes
     }
 
-    /// How much has to be brought for that version, as far as the list tells.
+    /// How much has to be brought for that version, as far as the list tells; none when it is all here.
     pub fn to_bring(&self, version: Version) -> Option<u64> {
-        match &self.listed {
-            Listed::List(list) => Some(list.of(version)?.to_bring(&self.builds)),
-            _ => None,
-        }
+        let Listed::List(list) = &self.listed else {
+            return None;
+        };
+        // the player went back from it
+        let is_here = self.builds.iter().any(|build| build.version == version);
+        let size = list.of(version)?.to_bring(&self.stock);
+        (!is_here && size > 0).then_some(size)
     }
 
     /// Can the internet be asked now for what there is?
@@ -336,7 +342,6 @@ pub(crate) mod tests {
                 args: vec![],
                 env: Default::default(),
             },
-            packs: vec![],
         }
     }
 
@@ -489,5 +494,33 @@ pub(crate) mod tests {
             ..ready()
         };
         assert!(game.card().offers(Deed::Play));
+    }
+
+    #[test]
+    fn the_size_is_of_what_is_still_to_be_brought() {
+        let mut game = ready();
+        let version = version("0.3.1");
+        let release = crate::release::Release {
+            version,
+            built: None,
+            archive: "a.zip".to_owned(),
+            size: 10,
+            sha256: "a1".repeat(32),
+            launcher: None,
+            news: None,
+            packs: vec![],
+        };
+        assert_eq!(game.to_bring(version), None);
+        game.listed = Listed::List(Releases { all: vec![release] });
+        assert_eq!(game.to_bring(version), Some(10));
+        game.stock.insert("a1".repeat(32), 4);
+        assert_eq!(game.to_bring(version), Some(6));
+        // only the unpacking is left
+        game.stock.insert("a1".repeat(32), 10);
+        assert_eq!(game.to_bring(version), None);
+        // the player went back from it: it is here
+        game.stock.clear();
+        game.builds = vec![build("0.3.1")];
+        assert_eq!(game.to_bring(version), None);
     }
 }

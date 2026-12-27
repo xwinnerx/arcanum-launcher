@@ -8,5 +8,6 @@ FFmpeg in their place.
 The build:    ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip of 2026-12-26, version n8.1.4-49-gaa9f7a5289
               SHA-256 80b01360293b119e015f3158e4534f9100e86371ac56b1e013077aa2cea2ded1
 Its sources:  https://github.com/FFmpeg/FFmpeg/tree/aa9f7a5289
-How it was built, and with which libraries and where from:
-              https://github.com/BtbN/FFmpeg-Builds
+How it was built, with which libraries inside and where from:
+              https://github.com/BtbN/FFmpeg-Builds/tree/a205323295fe2ab7b3b7c459c73cd5b025fdce48
+              "ffmpeg.exe -version" names those libraries; each is under a licence of its own.

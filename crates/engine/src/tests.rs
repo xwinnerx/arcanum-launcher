@@ -1,12 +1,13 @@
 //! The engine on a folder of its own: nothing here touches the files of the player or opens a window.
 
+use std::cell::RefCell;
 use std::sync::mpsc::{Receiver, channel};
 
 use launcher_core::OWN;
 use launcher_core::build::Run;
 use launcher_core::model::Why;
 use launcher_core::port::Lang;
-use launcher_core::release::{Piece, Release};
+use launcher_core::release::{Piece, Release, Stock};
 use launcher_core::report::Draft;
 use launcher_core::setup::Left;
 
@@ -19,6 +20,8 @@ struct Stage {
     folder: PathBuf,
     engine: Engine,
     events: Receiver<Event>,
+    /// What was told last of what is on the disk.
+    stock: RefCell<Stock>,
 }
 
 impl Drop for Stage {
@@ -56,6 +59,7 @@ impl Stage {
             folder,
             engine,
             events,
+            stock: RefCell::default(),
         }
     }
 
@@ -73,14 +77,19 @@ impl Stage {
                 args: ["/c", r".\game.cmd", "{saves}"].map(str::to_owned).to_vec(),
                 env: [("ORIGINAL".to_owned(), "{original}".to_owned())].into(),
             },
-            packs: vec![],
         };
         fs::write(app.join("game.toml"), toml_of(&build)).unwrap();
         build
     }
 
+    /// The next event but for what is told beside each: see `Stage::stock`.
     fn next(&self) -> Event {
-        self.events.recv_timeout(Duration::from_secs(20)).unwrap()
+        loop {
+            match self.events.recv_timeout(Duration::from_secs(20)).unwrap() {
+                Event::Stock(0, stock) => *self.stock.borrow_mut() = stock,
+                event => return event,
+            }
+        }
     }
 
     fn play(&self, build: &Build) -> Event {
@@ -694,6 +703,14 @@ fn what_a_closed_launcher_left_is_cleared_away() {
         |_| (),
     );
     assert!(!home.loading("arcanum").exists());
+    // it is deleted meanwhile
+    for _ in 0..100 {
+        if !home.leavings().exists() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("it is still there");
 }
 
 #[test]
@@ -858,6 +875,8 @@ fn an_older_file_does_not_hide_a_newer_game() {
     // a damaged copy of the same length is copied again
     let copy = releases.join(&list.of("0.1.0".parse().unwrap()).unwrap().archive);
     let whole = fs::read(&copy).unwrap();
+    // the copy is another name of the file it came from: only this one is damaged
+    fs::remove_file(&copy).unwrap();
     fs::write(&copy, vec![0; whole.len()]).unwrap();
     setup::bring_games(home, &exe).unwrap();
     assert_eq!(fs::read(&copy).unwrap(), whole);

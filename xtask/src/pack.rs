@@ -3,44 +3,45 @@
 
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use launcher_core::OWN;
 use launcher_core::build::Version;
 use launcher_core::port::News;
-use launcher_core::release::{Release, Releases};
+use launcher_core::release::{Release, Releases, Stock};
 use launcher_core::signed;
 
-use crate::game::{self, Game};
-use crate::{Done, dist, packs};
+use crate::{Done, dist, game, packs};
 
 /// The first launcher that knows of packs: an older one would install the game without them.
 const KNOWS_PACKS: &str = "0.1.4";
 
-/// Without a program to take, it is built anew from the last commit of its project.
-pub fn make(root: &Path, version: &str, game: Option<PathBuf>) -> Done {
+/// The game is built from the last commit of its project.
+pub fn make(root: &Path, version: &str) -> Done {
     let version: Version = version.parse()?;
     let place = root.join("dist/home/releases/arcanum");
-    raised(version, &list_in(&place)?)?;
+    let before = list_in(&place)?;
+    raised(version, &before)?;
 
-    let game = match game {
-        Some(exe) => Game {
-            sources: dist::project_of(&exe)?,
-            exe,
-        },
-        None => game::build(root)?,
-    };
+    let game = game::build(root)?;
     let parts = packs::find(root)?;
+    let after = parts.after(game.committed);
+    if !after.is_empty() {
+        println!(
+            "pictures newer than that commit go with it, {}:",
+            after.len()
+        );
+        after
+            .iter()
+            .take(10)
+            .for_each(|name| println!("    {name}"));
+    }
     let folder = root.join("target/pack");
     let _ = fs::remove_dir_all(&folder);
     let env = parts.env.clone();
     let build = dist::lay_out(&game.exe, &game.sources, version, env, &folder)?;
     let mut files = parts.lists.clone();
-    for (list, _) in &files {
-        dist::says_nothing_of_this_computer(list)?;
-    }
     for name in ["game.toml", "arc-dat.exe", "licences.txt"] {
-        dist::says_nothing_of_this_computer(&folder.join(name))?;
         files.push((folder.join(name), name.to_owned()));
     }
     fs::create_dir_all(&place).map_err(|e| format!("{}: {e}", place.display()))?;
@@ -56,10 +57,14 @@ pub fn make(root: &Path, version: &str, game: Option<PathBuf>) -> Done {
         packs,
         ..of(&place, version, archive)?
     };
-    let all = release.to_bring(&[]);
+    let all = release.to_bring(&Stock::new());
+    // who has the version before brings only what has changed
+    let had = before.newest().into_iter().flat_map(|it| &it.packs);
+    let had = had.map(|pack| (pack.sha256.clone(), u64::MAX)).collect();
+    let update = release.to_bring(&had);
     tell_of(&place, release)?;
     println!(
-        "{}: Arcanum {version}, {all} bytes",
+        "{}: Arcanum {version}, {all} bytes, {update} of them for who has the version before",
         place.join(LIST).display()
     );
     let games = root.join("dist/home/games/arcanum");

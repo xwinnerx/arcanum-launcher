@@ -1,41 +1,60 @@
 //! The large archives of a version, which seldom change. What came out of each is written down in the folder of the version, and the next
 //! version takes those files from there: they are the same files under two names, and take no room twice.
 
-use std::fmt::Write as _;
-use std::fs;
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use launcher_core::release::{Piece, is_inside};
 
+use crate::install::Failed;
+
 /// In the folder of a version: for each pack a list of its files, called by its SHA-256.
 pub(crate) const LISTS: &str = "packs";
 
-/// A pack that is on the disk whole.
-pub(crate) struct Here {
-    app: PathBuf,
-    /// The names of its files.
-    files: Vec<String>,
-}
-
 /// What came out of a pack: the length and the name of each file.
 #[derive(Default)]
-pub(crate) struct List(String);
+pub(crate) struct List(Vec<(u64, String)>);
 
 impl List {
-    pub(crate) fn add(&mut self, size: u64, name: &str) {
-        let _ = writeln!(self.0, "{size} {name}");
+    pub(crate) fn add(&mut self, size: u64, name: String) {
+        self.0.push((size, name));
     }
 
+    pub(crate) fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Is there a file, or a folder with files, of that name?
     pub(crate) fn has(&self, name: &str) -> bool {
-        let names = self.0.lines().filter_map(|line| line.split_once(' '));
-        names.map(|(_, it)| it).any(|it| it == name)
+        let names = self.0.iter().filter_map(|(_, it)| it.strip_prefix(name));
+        names
+            .into_iter()
+            .any(|rest| rest.is_empty() || rest.starts_with('/'))
     }
 
+    /// The last line says how many there are: a list cut short by a power cut is no list.
     pub(crate) fn write(&self, app: &Path, pack: &Piece) -> io::Result<()> {
+        let mut text = String::new();
+        for (size, name) in &self.0 {
+            text += &format!("{size} {name}\n");
+        }
+        text += &format!("all {}\n", self.0.len());
         let file = list_of(app, pack);
         fs::create_dir_all(file.parent().unwrap_or(app))?;
-        fs::write(file, &self.0)
+        let mut file = File::create(file)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()
+    }
+
+    fn read(text: &str) -> Option<List> {
+        let (files, last) = text.strip_suffix('\n')?.rsplit_once('\n')?;
+        let files = files.lines().map(|line| {
+            let (size, name) = line.split_once(' ')?;
+            is_inside(name).then_some((size.parse().ok()?, name.to_owned()))
+        });
+        let list = List(files.collect::<Option<_>>()?);
+        (last.strip_prefix("all ")?.parse() == Ok(list.len())).then_some(list)
     }
 }
 
@@ -44,15 +63,19 @@ fn list_of(app: &Path, pack: &Piece) -> PathBuf {
     app.join(LISTS).join(name)
 }
 
-/// The packs in the folder of a version, by their SHA-256.
-pub(crate) fn of(app: &Path) -> Vec<String> {
-    let lists = fs::read_dir(app.join(LISTS))
-        .into_iter()
-        .flatten()
-        .flatten();
-    lists
+/// The packs some version in `versions` has, by their SHA-256, as far as the names of the lists tell.
+pub(crate) fn all(versions: &Path) -> Vec<String> {
+    let apps = fs::read_dir(versions).into_iter().flatten().flatten();
+    apps.filter_map(|app| fs::read_dir(app.path().join(LISTS)).ok())
+        .flat_map(|lists| lists.flatten())
         .filter_map(|list| Some(list.file_name().to_str()?.strip_suffix(".txt")?.to_owned()))
         .collect()
+}
+
+/// A pack that is on the disk whole.
+pub(crate) struct Here {
+    app: PathBuf,
+    pub(crate) list: List,
 }
 
 /// Looks for a pack in all the folders of versions there are, in one that cannot be started too: the antivirus may have taken only its
@@ -60,35 +83,29 @@ pub(crate) fn of(app: &Path) -> Vec<String> {
 pub(crate) fn find(versions: &Path, pack: &Piece) -> Option<Here> {
     let folders = fs::read_dir(versions).ok()?.flatten();
     (folders.map(|folder| folder.path())).find_map(|app| {
-        let list = fs::read_to_string(list_of(&app, pack)).ok()?;
-        let files = list.lines().map(|line| {
-            let (size, name) = line.split_once(' ')?;
-            let is_whole = is_inside(name)
-                && fs::metadata(app.join(name))
-                    .is_ok_and(|it| it.is_file() && Ok(it.len()) == size.parse());
-            is_whole.then(|| name.to_owned())
-        });
-        match files.collect() {
-            Some(files) => Some(Here { app, files }),
-            None => {
-                log::warn!("{}: not all of {} is there", app.display(), pack.archive);
-                None
-            }
+        let text = fs::read_to_string(list_of(&app, pack)).ok()?;
+        let is_whole = |(size, name): &(u64, String)| {
+            fs::metadata(app.join(name)).is_ok_and(|it| it.is_file() && it.len() == *size)
+        };
+        let list = List::read(&text).filter(|list| list.0.iter().all(is_whole));
+        if list.is_none() {
+            log::warn!("{}: not all of {} is there", app.display(), pack.archive);
         }
+        Some(Here { list: list?, app })
     })
 }
 
 impl Here {
     /// Puts the files into another folder too. `on` is asked before each if it should go on.
-    pub(crate) fn share<E: From<io::Error>>(
+    pub(crate) fn share(
         &self,
         pack: &Piece,
         folder: &Path,
-        mut on: impl FnMut() -> Result<(), E>,
-    ) -> Result<(), E> {
+        mut on: impl FnMut() -> Result<(), Failed>,
+    ) -> Result<(), Failed> {
         // the files of one folder come one after another
         let mut last = PathBuf::new();
-        for name in &self.files {
+        for (_, name) in &self.list.0 {
             on()?;
             let (from, to) = (self.app.join(name), folder.join(name));
             let parent = to.parent().unwrap_or(folder);
@@ -96,12 +113,32 @@ impl Here {
                 fs::create_dir_all(parent)?;
                 last = parent.to_owned();
             }
-            // not every disk can give a file two names
-            fs::hard_link(&from, &to).or_else(|_| fs::copy(&from, &to).map(drop))?;
+            match fs::hard_link(&from, &to) {
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(twice(name)),
+                // not every disk can give a file two names
+                Err(_) => copy(&from, &to, name)?,
+                Ok(()) => {}
+            }
         }
-        let list = list_of(folder, pack);
-        fs::create_dir_all(list.parent().unwrap_or(folder))?;
-        fs::copy(list_of(&self.app, pack), list)?;
-        Ok(())
+        Ok(self.list.write(folder, pack)?)
     }
+}
+
+fn copy(from: &Path, to: &Path, name: &str) -> Result<(), Failed> {
+    let mut out = new(to, name)?;
+    io::copy(&mut File::open(from)?, &mut out)?;
+    Ok(out.sync_all()?)
+}
+
+/// A file of a version that nothing in it may have written before.
+pub(crate) fn new(place: &Path, name: &str) -> Result<File, Failed> {
+    File::create_new(place).map_err(|e| match e.kind() {
+        io::ErrorKind::AlreadyExists => twice(name),
+        _ => Failed::System(e),
+    })
+}
+
+/// Names that differ only in their capitals are one file on Windows.
+fn twice(name: &str) -> Failed {
+    Failed::Damaged(format!("{name:?} is there twice"))
 }
