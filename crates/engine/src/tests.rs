@@ -7,6 +7,7 @@ use launcher_core::model::Why;
 use launcher_core::port::Lang;
 use launcher_core::release::Release;
 use launcher_core::report::Draft;
+use launcher_core::setup::Left;
 
 use super::*;
 
@@ -729,7 +730,16 @@ impl<'a> Own<'a> {
     }
 
     fn remove(&self) -> io::Result<()> {
-        setup::remove(&self.1, &self.0.engine.0.home, ["arcanum"].into_iter())
+        self.remove_with(false).map(drop)
+    }
+
+    fn remove_with(&self, saves: bool) -> io::Result<Left> {
+        setup::remove(
+            &self.1,
+            &self.0.engine.0.home,
+            ["arcanum"].into_iter(),
+            saves,
+        )
     }
 }
 
@@ -851,6 +861,117 @@ fn removing_the_launcher_leaves_the_saves() {
     assert!(!home.versions("arcanum").exists() && !home.loading("arcanum").exists());
     assert_eq!(fs::read_to_string(save).unwrap(), "save");
     assert!(home.reports().join("0001").is_dir() && home.settings().is_file());
+    // and nothing else
+    assert!(!home.game_log("arcanum").exists());
+    let mut rest: Vec<_> = (fs::read_dir(home.path()).unwrap().flatten())
+        .map(|entry| entry.file_name())
+        .collect();
+    rest.sort();
+    assert_eq!(rest, ["data", "reports", "settings.toml"]);
+}
+
+#[test]
+#[cfg(windows)]
+fn removing_with_the_saves_leaves_nothing() {
+    let stage = Stage::new("own-all");
+    let own = Own::new(&stage, "all");
+    let text = about("0.2.0");
+    publish(&stage, "0.2.0", &[("game.toml", &text), ("game.exe", "MZ")]);
+    own.install();
+    let home = &stage.engine.0.home;
+    let build = stage.install("0.1.0", "");
+    stage.play(&build);
+    fs::write(home.saves("arcanum").join("1.json"), "save").unwrap();
+    fs::create_dir_all(home.reports().join("0001")).unwrap();
+    fs::write(home.settings(), "").unwrap();
+    // as in the launcher itself: both are open while it removes
+    let lock = home.take().unwrap().unwrap();
+    let log = File::create(home.log()).unwrap();
+    assert_eq!(own.remove_with(true).unwrap(), Left::Nothing);
+    assert!(!home.path().exists(), "{:?}", fs::read_dir(home.path()));
+    drop((lock, log));
+    // once more there is nothing to do
+    own.remove_with(true).unwrap();
+}
+
+#[test]
+#[cfg(windows)]
+fn what_the_launcher_does_not_know_stays() {
+    let stage = Stage::new("own-foreign");
+    let own = Own::new(&stage, "foreign");
+    let home = &stage.engine.0.home;
+    own.install();
+    // the player's own folders, beside the saves too, which are empty
+    fs::create_dir_all(home.saves("arcanum")).unwrap();
+    let foreign = ["foreign/file.txt", "data/arcanum/my saves/1.json"];
+    let foreign = foreign.map(|file| home.path().join(file));
+    for file in &foreign {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "").unwrap();
+    }
+    for with_saves in [false, true] {
+        assert_eq!(own.remove_with(with_saves).unwrap(), Left::Other);
+        assert!(foreign.iter().all(|file| file.is_file()));
+        assert!(!home.saves("arcanum").exists());
+    }
+}
+
+#[test]
+#[cfg(windows)]
+fn a_link_to_the_saves_stays_with_them() {
+    let stage = Stage::new("own-link");
+    let own = Own::new(&stage, "link");
+    let home = &stage.engine.0.home;
+    own.install();
+    let save = home.saves("arcanum").join("1.json");
+    fs::create_dir_all(save.parent().unwrap()).unwrap();
+    fs::write(&save, "save").unwrap();
+    // the player has moved the folder to another place
+    let (data, moved) = (
+        home.path().join("data"),
+        home.path().with_extension("moved"),
+    );
+    let _ = fs::remove_dir_all(&moved);
+    fs::rename(&data, &moved).unwrap();
+    let made = std::process::Command::new("cmd")
+        .args(["/d", "/c", "mklink", "/J"])
+        .args([&data, &moved])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    let left = own.remove_with(false);
+    let is_there = save.is_file();
+    fs::remove_dir(&data).unwrap();
+    fs::remove_dir_all(&moved).unwrap();
+    assert_eq!(left.unwrap(), Left::Saves);
+    assert!(is_there);
+}
+
+#[test]
+#[cfg(windows)]
+fn what_could_not_be_removed_can_be_removed_again() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const NOT_TO_BE_DELETED: u32 = 3;
+    let stage = Stage::new("own-held");
+    let own = Own::new(&stage, "held");
+    let home = &stage.engine.0.home;
+    own.install();
+    let save = home.saves("arcanum").join("1.json");
+    let letter = home.reports().join("0001/letter.txt");
+    for file in [&save, &letter] {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "").unwrap();
+    }
+    let held = File::options()
+        .read(true)
+        .share_mode(NOT_TO_BE_DELETED)
+        .open(&letter)
+        .unwrap();
+    own.remove_with(true).unwrap_err();
+    assert!(own.1.exe().is_file() && save.is_file());
+    drop(held);
+    assert_eq!(own.remove_with(true).unwrap(), Left::Nothing);
+    assert!(!own.1.exe().exists());
 }
 
 #[test]

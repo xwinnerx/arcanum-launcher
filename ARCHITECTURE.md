@@ -116,6 +116,6 @@ Of several versions the newest is started, unless the player went back to an old
 | an update never takes "Play" away | a test |
 | nothing of a version is unpacked before its SHA-256 is right, and it comes into its place whole | tests |
 | another version is not started before the saves are copied | a test |
-| removing the launcher leaves the saves, and does nothing while the game runs | tests |
+| removing the launcher leaves the saves unless the player ticks the box, and does nothing while the game runs | tests |
 
 Once there are downloads the list of versions has to be signed: nothing is taken from it before its signature is verified.

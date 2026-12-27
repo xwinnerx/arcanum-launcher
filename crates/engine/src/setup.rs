@@ -3,11 +3,11 @@
 use std::cmp::Reverse;
 use std::fs::{self, File};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use launcher_core::build::Version;
 use launcher_core::release::{Releases, is_inside};
-use launcher_core::setup::{Setup, Stage, What};
+use launcher_core::setup::{Left, Setup, Stage, What};
 use launcher_platform::Home;
 use launcher_platform::installed::{Files, Place};
 
@@ -29,7 +29,8 @@ pub fn to_install(place: &Place) -> Setup {
     Setup {
         what: What::Install(have),
         // the player may have thrown it away since the last time
-        desktop: have.is_none() || place.has_desktop_shortcut(),
+        ticked: have.is_none() || place.has_desktop_shortcut(),
+        left: Left::Other,
         stage: Stage::Asking,
     }
 }
@@ -37,7 +38,8 @@ pub fn to_install(place: &Place) -> Setup {
 pub fn to_remove() -> Setup {
     Setup {
         what: What::Remove,
-        desktop: false,
+        ticked: false,
+        left: Left::Other,
         stage: Stage::Asking,
     }
 }
@@ -110,12 +112,14 @@ fn bring(from: &Path, to: &Path) -> io::Result<()> {
     shortly(|| fs::rename(&aside, &list))
 }
 
-/// Takes the launcher away with the versions of the games `ids`. Saves, settings and feedback stay. While a game runs nothing is touched.
+/// Takes the launcher away with the versions of the games `ids`, their archives and the logs; the saves, settings and feedback only
+/// `with_saves`. While a game runs nothing is touched. What the launcher does not know of stays.
 pub(crate) fn remove<'a>(
     place: &Place,
     home: &Home,
     ids: impl Iterator<Item = &'a str> + Clone,
-) -> io::Result<()> {
+    with_saves: bool,
+) -> io::Result<Left> {
     for (build, app) in ids.clone().flat_map(|id| versions(&home.versions(id))) {
         // a program that runs cannot be written to; its folder could be moved, but not deleted
         if !is_inside(&build.run.exe) {
@@ -127,7 +131,7 @@ pub(crate) fn remove<'a>(
             return Err(io::ErrorKind::ResourceBusy.into());
         }
     }
-    for id in ids {
+    for id in ids.clone() {
         // moved first: a folder that is only half deleted is not taken for a version
         let (all, aside) = (home.versions(id), home.loading(id));
         clear(&aside)?;
@@ -138,5 +142,71 @@ pub(crate) fn remove<'a>(
         }
         clear(&aside)?;
     }
-    shortly(|| place.remove())
+    for id in ids.clone() {
+        clear(&home.releases(id))?;
+        clear(&parent(&home.game_log(id)))?;
+        for folder in [home.versions(id), home.loading(id), home.releases(id)] {
+            drop_empty(&parent(&folder));
+        }
+    }
+    if with_saves {
+        clear(&home.reports())?;
+    }
+    for id in ids.clone() {
+        let (saves, backups) = (home.saves(id), home.backups(id));
+        if with_saves {
+            clear(&backups)?;
+            clear(&saves)?;
+        }
+        drop_empty(&saves);
+        drop_empty(&backups);
+        let is_gone = |folder: &Path| matches!(folder.try_exists(), Ok(false));
+        if is_gone(&saves) && is_gone(&backups) {
+            gone(&home.last_version(id))?;
+        }
+        let game = parent(&saves);
+        drop_empty(&game);
+        drop_empty(&parent(&game));
+    }
+    if with_saves {
+        for name in ["toml", "new", "bad"] {
+            gone(&home.settings().with_extension(name))?;
+        }
+    }
+    // the last of all: when something before it failed, there is still a launcher to do it again with
+    shortly(|| place.remove())?;
+
+    // the log and the lock are open here; Windows lets them be deleted all the same
+    for file in [home.log_before(), home.log(), home.lock()] {
+        if let Err(e) = gone(&file) {
+            log::warn!("{}: {e}", file.display());
+        }
+    }
+    drop_empty(home.path());
+    let mut saved = ids.flat_map(|id| [home.saves(id), home.backups(id)]);
+    Ok(if matches!(home.path().try_exists(), Ok(false)) {
+        Left::Nothing
+    } else if saved.any(|folder| folder.exists()) {
+        Left::Saves
+    } else {
+        Left::Other
+    })
+}
+
+fn parent(file: &Path) -> PathBuf {
+    file.parent().map(Path::to_owned).unwrap_or_default()
+}
+
+/// Deletes a folder with nothing in it. It is looked into first: Windows deletes a link to a folder even when that folder is full.
+fn drop_empty(folder: &Path) {
+    if fs::read_dir(folder).is_ok_and(|mut all| all.next().is_none()) {
+        let _ = fs::remove_dir(folder);
+    }
+}
+
+fn gone(file: &Path) -> io::Result<()> {
+    match shortly(|| fs::remove_file(file)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        done => done,
+    }
 }

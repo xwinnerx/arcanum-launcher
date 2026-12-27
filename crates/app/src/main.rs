@@ -103,5 +103,11 @@ fn open(window: Window, live: Option<(PathBuf, u64)>) -> Done {
         log::error!("the installed launcher: {e}");
         return Err(words().not_opened(system::why(&e)).into());
     }
+    if window == Window::Remove
+        && let Some(rest) = Place::of_player()?.rest()
+        && let Err(e) = run::delete_later(&rest)
+    {
+        log::warn!("{}: {e}", rest.display());
+    }
     Ok(())
 }

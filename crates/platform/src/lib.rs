@@ -46,8 +46,7 @@ impl Home {
     /// the launcher goes on without.
     pub fn take(&self) -> io::Result<Option<File>> {
         fs::create_dir_all(&self.0)?;
-        let file = (File::options().write(true).create(true).truncate(false))
-            .open(self.0.join("launcher.lock"))?;
+        let file = (File::options().write(true).create(true).truncate(false)).open(self.lock())?;
         match file.try_lock() {
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(e)) => {
@@ -56,6 +55,10 @@ impl Home {
             }
             Ok(()) => Ok(Some(file)),
         }
+    }
+
+    pub fn lock(&self) -> PathBuf {
+        self.0.join("launcher.lock")
     }
 
     pub fn settings(&self) -> PathBuf {

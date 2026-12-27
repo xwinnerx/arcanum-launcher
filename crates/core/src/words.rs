@@ -48,11 +48,15 @@ words! {
     remove_title: "Удалить лаунчер?", "Remove the launcher?";
     remove_about: "Лаунчер и установленная через него игра будут удалены. Сохранения, настройки и отзывы останутся.", "The launcher and the game installed with it will be removed. Saves, settings and feedback stay.";
     removing: "Удаляем…", "Removing…";
+    remove_box: "Удалить и сохранения, настройки, отзывы", "Remove saves, settings and feedback too";
+    remove_all_about: "Лаунчер, игра, сохранения, настройки и отзывы будут удалены. Вернуть их будет нельзя.", "The launcher, the game, saves, settings and feedback will be removed. There is no way to get them back.";
     removed: "Лаунчер удалён", "The launcher is removed";
-    removed_about: "Сохранения, настройки и отзывы остались в своей папке.", "Saves, settings and feedback are still in their folder.";
+    removed_about: "Сохранения остались в своей папке.", "Your saves are still in their folder.";
+    removed_other_about: "Что осталось, лежит в папке лаунчера.", "What is left is in the folder of the launcher.";
+    removed_all_about: "После него ничего не осталось.", "Nothing is left behind.";
     not_brought: "Новая версия игры не скопировалась", "The new version of the game was not copied";
     not_removed: "Не удалилось", "Not removed";
-    game_is_open: "Игра ещё открыта. Закройте её и нажмите ещё раз.", "The game is still open. Close it and press again.";
+    files_are_held: "Файлы заняты: игра ещё открыта или их держит другая программа. Закройте её и нажмите ещё раз.", "The files are in use: the game is still open, or another program holds them. Close it and press again.";
     close_first: "Лаунчер или окно его установки открыты. Закройте и попробуйте ещё раз.", "The launcher or the window that installs it is open. Close it and try again.";
 
     // the page of the game

@@ -241,6 +241,7 @@ impl Place {
     /// it lies among the temporary files. Once it is moved the rest goes as far as it can.
     pub fn remove(&self) -> io::Result<()> {
         let (exe, folder) = (self.exe(), self.folder());
+        self.throw_away();
         // a folder a program stands in cannot be removed
         let _ = std::env::set_current_dir(std::env::temp_dir());
         if exe.exists() {
@@ -261,11 +262,16 @@ impl Place {
         registry::remove(&self.key)
     }
 
+    /// This program among the temporary files, after it has removed itself. It can be deleted when it does not run any more.
+    pub fn rest(&self) -> Option<PathBuf> {
+        let all = self.rubbish.iter().map(|folder| folder.join(rest_name()));
+        all.into_iter().find(|file| file.is_file())
+    }
+
     fn move_away(&self, exe: &Path) -> io::Result<()> {
-        let name = format!("{ID}-{}.old", std::process::id());
         let mut last = io::Error::from(io::ErrorKind::NotFound);
         for folder in &self.rubbish {
-            let to = folder.join(&name);
+            let to = folder.join(rest_name());
             match fs::create_dir_all(folder).and_then(|()| fs::rename(exe, &to)) {
                 Ok(()) => {
                     let _ = fs::remove_file(to);
@@ -291,6 +297,10 @@ impl Place {
             }
         }
     }
+}
+
+fn rest_name() -> String {
+    format!("{ID}-{}.old", std::process::id())
 }
 
 /// The whole of a file, on the disk before anything is told of it. Written anew and not copied: a copy takes the mark with it that
@@ -558,9 +568,14 @@ mod tests {
         stage.1.remove().unwrap();
         assert!(!stage.1.folder().exists() && stage.1.version().is_none());
         assert_eq!(stage.all().len(), 1, "only what runs is left");
+        // and that is deleted when it has come to its end
+        crate::run::delete_later(&stage.1.rest().unwrap()).unwrap();
         drop(runs.stdin.take());
         runs.wait().unwrap();
-        stage.1.throw_away();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !stage.all().is_empty() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         assert!(stage.all().is_empty());
     }
 

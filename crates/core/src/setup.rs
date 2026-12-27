@@ -21,11 +21,22 @@ pub enum Stage {
     NotBrought(Why),
 }
 
+/// What is still in the folder of the launcher after removing, as it was found there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Left {
+    Nothing,
+    Saves,
+    /// Settings and feedback, or what the launcher does not know of.
+    Other,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Setup {
     pub what: What,
-    /// A shortcut on the desktop is wanted.
-    pub desktop: bool,
+    /// The box is ticked: a shortcut on the desktop is wanted; or, when removing, the saves, settings and feedback go too.
+    pub ticked: bool,
+    /// Told after removing.
+    pub left: Left,
     pub stage: Stage,
 }
 
@@ -48,6 +59,10 @@ impl Setup {
         match (self.stage, self.what) {
             (Stage::Working, _) => (None, None),
             (Stage::Done(_), What::Install(_)) => (None, Some(Step::Open)),
+            // nothing stays to be shown
+            (Stage::Done(_), What::Remove) if self.left == Left::Nothing => {
+                (None, Some(Step::Close))
+            }
             (Stage::Done(_), What::Remove) => (Some(Step::ShowRest), Some(Step::Close)),
             (_, What::Remove) => (Some(Step::Close), Some(Step::Remove)),
             (_, What::Install(Some(have))) if have > own => (None, Some(Step::Open)),
@@ -59,9 +74,8 @@ impl Setup {
     }
 
     /// Is there still something to choose?
-    pub fn asks_for_shortcut(&self, own: Version) -> bool {
-        let (plain, main) = self.steps(own);
-        plain == Some(Step::Install) || main == Some(Step::Install)
+    pub fn has_box(&self, own: Version) -> bool {
+        self.offers(Step::Install, own) || self.offers(Step::Remove, own)
     }
 
     /// The window is not closed then: the work would be cut off in the middle.
@@ -86,10 +100,11 @@ mod tests {
         let steps = |have: Option<&str>| {
             let setup = Setup {
                 what: What::Install(have.map(version)),
-                desktop: true,
+                ticked: true,
+                left: Left::Other,
                 stage: Stage::Asking,
             };
-            (setup.steps(own), setup.asks_for_shortcut(own))
+            (setup.steps(own), setup.has_box(own))
         };
         assert_eq!(steps(None), ((None, Some(Step::Install)), true));
         assert_eq!(steps(Some("0.1.0")), ((None, Some(Step::Install)), true));

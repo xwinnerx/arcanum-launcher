@@ -3,7 +3,7 @@
 use egui::{Align2, Rect, Ui, pos2, vec2};
 use launcher_core::NAME;
 use launcher_core::model::{Msg, Why};
-use launcher_core::setup::{Setup, Stage, Step, What};
+use launcher_core::setup::{Left, Setup, Stage, Step, What};
 
 use crate::cover::Cover;
 use crate::draw::{self, Button, Hand, SMALL, TITLE};
@@ -29,7 +29,17 @@ pub fn show(ui: &Ui, below: Rect, setup: Setup, cover: Option<&mut Cover>, scene
         pos2(below.right() - 28.0, below.bottom() - 28.0),
     );
     let (title, about) = match (setup.what, setup.stage) {
-        (What::Remove, Stage::Done(_)) => (words.removed, words.removed_about.to_owned()),
+        (What::Remove, Stage::Done(_)) => {
+            let about = match setup.left {
+                Left::Nothing => words.removed_all_about,
+                Left::Saves => words.removed_about,
+                Left::Other => words.removed_other_about,
+            };
+            (words.removed, about.to_owned())
+        }
+        (What::Remove, _) if setup.ticked => {
+            (words.remove_title, words.remove_all_about.to_owned())
+        }
         (What::Remove, _) => (words.remove_title, words.remove_about.to_owned()),
         (What::Install(_), Stage::Done(None)) => (NAME, words.setup_done.to_owned()),
         (What::Install(_), Stage::Done(Some(_))) => (NAME, words.setup_done_bare.to_owned()),
@@ -57,7 +67,7 @@ pub fn show(ui: &Ui, below: Rect, setup: Setup, cover: Option<&mut Cover>, scene
     let row = inner.with_min_y(inner.bottom() - theme::BUTTON);
     let told = match setup.stage {
         Stage::Failed(Why::Busy) if setup.what == What::Remove => {
-            Some((words.game_is_open.to_owned(), theme::ERROR))
+            Some((words.files_are_held.to_owned(), theme::ERROR))
         }
         Stage::Failed(why) => {
             let what = match setup.what {
@@ -81,12 +91,15 @@ pub fn show(ui: &Ui, below: Rect, setup: Setup, cover: Option<&mut Cover>, scene
         let hand = SMALL.coloured(colour);
         draw::wrapped(ui.painter(), from, inner.width(), 2, &text, hand);
     }
-    if setup.asks_for_shortcut(own) {
-        let mut wanted = setup.desktop;
+    if setup.has_box(own) {
+        let mut ticked = setup.ticked;
         let at = pos2(inner.left(), row.top() - 36.0);
-        let name = words.setup_desktop;
-        if draw::check(ui, id("desktop"), at, &mut wanted, name, theme::ACCENT).1 {
-            scene.say(Msg::Desktop(wanted));
+        let name = match setup.what {
+            What::Install(_) => words.setup_desktop,
+            What::Remove => words.remove_box,
+        };
+        if draw::check(ui, id("box"), at, &mut ticked, name, theme::ACCENT).1 {
+            scene.say(Msg::Tick(ticked));
         }
     }
     buttons(ui, row, setup, scene);

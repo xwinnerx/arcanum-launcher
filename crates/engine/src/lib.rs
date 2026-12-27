@@ -157,13 +157,16 @@ impl Engine {
                 log::info!("the games beside: {done:?}");
                 self.say(Event::Brought(done.map_err(|e| system::why(&e))));
             }
-            Task::RemoveOwn => {
+            Task::RemoveOwn(with_saves) => {
                 let ids = ports.iter().map(|port| port.id.as_str());
-                let done =
-                    Place::of_player().and_then(|place| setup::remove(&place, &self.0.home, ids));
+                let done = Place::of_player()
+                    .and_then(|place| setup::remove(&place, &self.0.home, ids, with_saves));
                 log::info!("removed: {done:?}");
+                if let Ok(left) = done {
+                    self.say(Event::Left(left));
+                }
                 self.say(Event::SetUp(
-                    done.map(|()| None).map_err(|e| system::why(&e)),
+                    done.map(|_| None).map_err(|e| system::why(&e)),
                 ));
             }
             Task::LoadOwn => log::error!("{task:?}: there is nowhere to load from yet"),

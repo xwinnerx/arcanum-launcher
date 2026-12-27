@@ -8,7 +8,7 @@ use crate::card::{Copy, Deed, Found, Game, Listed, Loading, Newer, NotLoaded, St
 use crate::port::Lang;
 use crate::report::Draft;
 use crate::settings::Settings;
-use crate::setup::{Setup, Stage, Step};
+use crate::setup::{Left, Setup, Stage, Step, What};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
@@ -113,8 +113,8 @@ pub enum Msg {
     UpdateOwn,
     /// A button of the window that installs.
     Setup(Step),
-    /// A shortcut on the desktop is wanted, or not.
-    Desktop(bool),
+    /// The box in the window that installs or removes.
+    Tick(bool),
     /// The line at the bottom has been read.
     Forget,
     Happened(Event),
@@ -152,6 +152,8 @@ pub enum Event {
     NotKept(Why),
     /// The versions of the games are taken along.
     Brought(Result<(), Why>),
+    /// What there still is after removing.
+    Left(Left),
     /// The launcher is installed or taken away; and why a shortcut was not made.
     SetUp(Result<Option<Why>, Why>),
 }
@@ -171,7 +173,8 @@ pub enum Task {
     BringGames,
     /// Install the launcher itself, with a shortcut on the desktop or without.
     InstallOwn(bool),
-    RemoveOwn,
+    /// Take the launcher away; with the saves, settings and feedback, or without.
+    RemoveOwn(bool),
     /// Close the window; and then open the launcher that is installed.
     Leave(bool),
     Show(Place),
@@ -219,6 +222,12 @@ impl Model {
             Msg::Speak(lang) => {
                 self.lang = lang;
                 self.settings.lang = Some(lang);
+                let removes =
+                    |setup: Setup| setup.what == What::Remove && setup.stage != Stage::Asking;
+                if self.setup.is_some_and(removes) {
+                    // the settings may be gone already, and would be written anew
+                    return vec![];
+                }
                 return vec![Task::Keep(self.settings.clone())];
             }
             Msg::Go(page) => {
@@ -248,9 +257,9 @@ impl Model {
             Msg::Send(_) => {}
             Msg::UpdateOwn => return vec![Task::LoadOwn],
             Msg::Setup(step) => return self.step(step),
-            Msg::Desktop(wanted) => {
+            Msg::Tick(ticked) => {
                 if let Some(setup) = &mut self.setup {
-                    setup.desktop = wanted;
+                    setup.ticked = ticked;
                 }
             }
             Msg::Forget => self.note = None,
@@ -267,11 +276,11 @@ impl Model {
         vec![match step {
             Step::Install => {
                 setup.stage = Stage::Working;
-                Task::InstallOwn(setup.desktop)
+                Task::InstallOwn(setup.ticked)
             }
             Step::Remove => {
                 setup.stage = Stage::Working;
-                Task::RemoveOwn
+                Task::RemoveOwn(setup.ticked)
             }
             // a newer game may have come with this file, though the launcher is the same
             Step::Open if setup.stage == Stage::Asking => {
@@ -366,6 +375,11 @@ impl Model {
                         return vec![Task::Leave(true)];
                     }
                     Err(why) => setup.stage = Stage::NotBrought(why),
+                }
+            }
+            Event::Left(left) => {
+                if let Some(setup) = &mut self.setup {
+                    setup.left = left;
                 }
             }
             Event::SetUp(done) => {
@@ -554,11 +568,12 @@ mod tests {
         // the launcher itself has no such window
         assert_eq!(model.update(Msg::Setup(Step::Install)), []);
         model.setup = Some(Setup {
-            what: crate::setup::What::Install(None),
-            desktop: true,
+            what: What::Install(None),
+            ticked: true,
+            left: Left::Other,
             stage: Stage::Asking,
         });
-        model.update(Msg::Desktop(false));
+        model.update(Msg::Tick(false));
         assert_eq!(model.update(Msg::Setup(Step::Open)), []);
         let tasks = model.update(Msg::Setup(Step::Install));
         assert_eq!(tasks, [Task::InstallOwn(false)]);
@@ -572,11 +587,54 @@ mod tests {
     }
 
     #[test]
+    fn the_saves_are_removed_only_when_the_box_is_ticked() {
+        let mut model = model(ready());
+        for ticked in [false, true] {
+            model.setup = Some(Setup {
+                what: What::Remove,
+                ticked: false,
+                left: Left::Other,
+                stage: Stage::Asking,
+            });
+            if ticked {
+                model.update(Msg::Tick(true));
+            }
+            // the launcher may stay after all
+            let tasks = model.update(Msg::Speak(Lang::En));
+            assert_eq!(tasks, [Task::Keep(model.settings.clone())]);
+            let tasks = model.update(Msg::Setup(Step::Remove));
+            assert_eq!(tasks, [Task::RemoveOwn(ticked)]);
+            // nothing is written again that is being removed
+            assert_eq!(model.update(Msg::Speak(Lang::Ru)), []);
+        }
+    }
+
+    #[test]
+    fn the_folder_is_shown_when_something_is_left_in_it() {
+        let mut model = model(ready());
+        for left in [Left::Nothing, Left::Saves, Left::Other] {
+            for ticked in [false, true] {
+                model.setup = Some(Setup {
+                    what: What::Remove,
+                    ticked,
+                    left: Left::Other,
+                    stage: Stage::Working,
+                });
+                model.update(Msg::Happened(Event::Left(left)));
+                model.update(Msg::Happened(Event::SetUp(Ok(None))));
+                let rest = model.update(Msg::Setup(Step::ShowRest));
+                assert_eq!(rest.is_empty(), left == Left::Nothing);
+            }
+        }
+    }
+
+    #[test]
     fn an_installed_launcher_gets_the_game_that_came_with_the_file() {
         let mut model = model(ready());
         let asking = Setup {
-            what: crate::setup::What::Install(Some(model.own.version)),
-            desktop: true,
+            what: What::Install(Some(model.own.version)),
+            ticked: true,
+            left: Left::Other,
             stage: Stage::Asking,
         };
         model.setup = Some(asking);

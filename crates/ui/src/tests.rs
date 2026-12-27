@@ -302,7 +302,8 @@ fn the_window_that_installs_says_what_is_pressed() {
     let mut window = Window::new();
     window.model.setup = Some(Setup {
         what: What::Install(None),
-        desktop: true,
+        ticked: true,
+        left: launcher_core::setup::Left::Other,
         stage: Stage::Asking,
     });
     window.frame(vec![]);
@@ -310,7 +311,7 @@ fn the_window_that_installs_says_what_is_pressed() {
     let said = window.press(640.0, 800.0 - 48.0);
     assert!(matches!(said[..], [Msg::Setup(Step::Install)]), "{said:?}");
     let said = window.press(37.0, 800.0 - 28.0 - 40.0 - 26.0);
-    assert!(matches!(said[..], [Msg::Desktop(false)]), "{said:?}");
+    assert!(matches!(said[..], [Msg::Tick(false)]), "{said:?}");
     // while it works there is nothing to press
     window.model.setup.as_mut().unwrap().stage = Stage::Working;
     window.frame(vec![]);

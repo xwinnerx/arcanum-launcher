@@ -10,7 +10,7 @@ use launcher_core::model::{Attached, Model, Note, Over, Own, Page, Why};
 use launcher_core::port::Lang;
 use launcher_core::report::Draft;
 use launcher_core::settings::Settings;
-use launcher_core::setup::{Setup, Stage, What};
+use launcher_core::setup::{Left, Setup, Stage, What};
 use launcher_ui::{View, theme};
 
 use crate::{Done, launcher, ports, raster};
@@ -234,12 +234,25 @@ fn setups() -> Vec<Setup> {
         (What::Remove, Stage::Done(None)),
     ];
     let all = asking.into_iter().chain(rest);
-    all.map(|(what, stage)| Setup {
+    let all = all.map(|(what, stage)| Setup {
         what,
-        desktop: true,
+        // the saves stay unless the player says otherwise
+        ticked: what != What::Remove,
+        left: Left::Saves,
         stage,
-    })
-    .collect()
+    });
+    let removed = |ticked, left, stage| Setup {
+        what: What::Remove,
+        ticked,
+        left,
+        stage,
+    };
+    let with_saves = [
+        removed(true, Left::Nothing, Stage::Asking),
+        removed(true, Left::Nothing, Stage::Done(None)),
+        removed(true, Left::Other, Stage::Done(None)),
+    ];
+    all.chain(with_saves).collect()
 }
 
 pub fn write(folder: &Path) -> Done {
