@@ -1276,6 +1276,7 @@ mod tests {
     #[test]
     fn feedback_is_saved_when_there_is_a_word_in_it() {
         let mut model = model(ready());
+        model.games[0].port.feedback = None;
         assert_eq!(
             model.update(Msg::Open(Over::Report)),
             [Task::LookAtFiles(0)]

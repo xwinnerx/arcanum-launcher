@@ -5,6 +5,8 @@ name = "Arcanum"
 
 # Where the versions are once they are published: a release of the launcher's repository with the tag "arcanum".
 releases = "https://github.com/xwinnerx/arcanum-launcher/releases/download/arcanum/"
+# Where feedback goes: the script of the owner's table (docs/feedback.md). It is no secret, and whoever has it can only send.
+feedback = "https://script.google.com/macros/s/AKfycbwASCQEEnhnipBDY97NJgzaRMOBvVRejtSN1J4WLrFYKYlvigtcENuAhnIyOhy5cIaeWw/exec"
 
 [about]
 ru = "Ремейк Arcanum: Of Steamworks and Magick Obscura. Нужна своя копия оригинала."

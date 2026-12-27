@@ -101,11 +101,6 @@ fn version(text: &str) -> Version {
     text.parse().expect("written here")
 }
 
-/// There is an address feedback goes to.
-fn sends(model: &mut Model) {
-    game(model).port.feedback = Some("https://example.com/".to_owned());
-}
-
 fn kept() -> Note {
     Note::NotSent("reports/0001".into(), NotSent::NoConnection)
 }
@@ -309,18 +304,11 @@ const SHOTS: &[Shot] = &[
     shot("feedback", form),
     shot("feedback_small_en", form).sized(SMALL).en(),
     shot("feedback_empty", |m, _| m.over = Some(Over::Report)),
-    shot("feedback_send", |m, v| {
-        sends(m);
+    shot("feedback_only_saved", |m, v| {
+        game(m).port.feedback = None;
         form(m, v);
     }),
-    shot("feedback_send_small_en", |m, v| {
-        sends(m);
-        form(m, v);
-    })
-    .sized(SMALL)
-    .en(),
     shot("feedback_large_save", |m, v| {
-        sends(m);
         form(m, v);
         m.attached.save = Some(("Таррант, утро".to_owned(), 9_800_000));
     })

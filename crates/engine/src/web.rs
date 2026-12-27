@@ -42,7 +42,7 @@ const LONGEST_LIST: u64 = 1024 * 1024;
 /// Silence for so long is a lost connection. Until then a player who stops it waits.
 const SILENCE: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 10 });
 /// So long the one that takes feedback may think.
-const ANSWER: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 60 });
+const ANSWER: Duration = Duration::from_secs(60);
 /// So many times in a row nothing comes before the launcher gives up.
 const TRIES: u32 = 4;
 

@@ -34,7 +34,7 @@
 
 > [!NOTE]
 > The remake itself is not out yet: until it is, the launcher has nothing to install, and there is no need to buy the original for it.
-> Not there yet either: sending feedback, and a signature of the program for Windows. The order of work is in the [plan](docs/plan.md).
+> Not there yet either: a signature of the program for Windows. The order of work is in the [plan](docs/plan.md).
 
 ## Install
 
@@ -51,7 +51,8 @@
 - **Install and update**: the launcher asks GitHub what is new when it opens, and downloads when the player presses the button: the game,
   its enlarged pictures and movies, all but the original. The first time that is about 3.4 GB; it takes 8 GB of room while it is
   installed and 4.5 GB after; an update brings only what has changed. The saves are copied, and the version before can be played again.
-- **Feedback**: saved to a folder, with the logs and the last save if the player wants.
+- **Feedback**: sent to the author by a button, with the logs and the last save if the player wants. No account is needed; without a
+  connection it is kept and sent another time.
 - **Installs itself**: one file, no administrator rights; shortcuts, and removal through "Apps".
 - **Updates itself**: by a button.
 - News, settings, credits, the menu of the card.

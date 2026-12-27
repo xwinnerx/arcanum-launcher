@@ -8,7 +8,8 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 
 - The window with the card of the game in all its states, in English and Russian.
 - The search for the original in GOG and Steam, choosing a folder, Play, the game's log.
-- Feedback is saved to a folder. Settings, news, credits.
+- Feedback is saved to a folder and sent to the owner's table ([feedback.md](feedback.md)). Tried with the real table on 2026-12-27; it goes out with
+  0.1.6. Settings, news, credits.
 - A version of the game is installed and updated from a folder on the disk, and the player can go back to the one before.
 - The launcher brings all the remake needs but the original: the enlarged pictures, the movies and what plays them, in archives that are
   not brought again with every version. The game for it is built without the names of this computer and needs no Visual C++.
@@ -55,16 +56,13 @@ sending. It never turns a protection off by itself.
 1. **The game at GitHub.** Its versions are put there by hand (`pack`, `sign`), on the owner's word
    ([below](#before-anything-is-public)); later its own project does it by a tag. Then the words "not out yet" go from README.md and
    `.github/release-notes.md`.
-2. **Send feedback** ([feedback.md](feedback.md)). The script of the table and the button are written and tried on this computer. Left: the
-   owner sets the table up, its address goes into `port.toml`, a trial with the real table, then a release; in README.md
-   the words "not there yet" and "saved to a folder" change with it.
-3. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
+2. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing
    are never in the repository.
-4. **A package for Linux.** The owner wants one file for Unix too. First build and check the game there: it has code for systems other
+3. **A package for Linux.** The owner wants one file for Unix too. First build and check the game there: it has code for systems other
    than Windows, but there is no record of a Linux build. The launcher needs its own folders, search for the original, font and opening of
    folders for Linux (`platform`), and words without "Windows".
-5. **The Russian translation of the game** by a tick on the card. The game has to accept a layer of data over the original; that is work
+4. **The Russian translation of the game** by a tick on the card. The game has to accept a layer of data over the original; that is work
    in its own project.
 
 Later: mods as add-ons, a site, multiplayer.
@@ -73,7 +71,6 @@ Later: mods as add-ons, a site, multiplayer.
 
 - The draft of launcher 0.1.3 at GitHub was passed over. It is to be deleted, and never published: it would become the "latest".
 - The licence of the game.
-- The table for feedback: it takes their Google account ([how](feedback.md#setting-it-up)).
 - Whether a package for macOS is needed: it takes a Mac to build and check it.
 - The names of the translators for the credits: the translation may be given away only if they are named.
 

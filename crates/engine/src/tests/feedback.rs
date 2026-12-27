@@ -357,6 +357,41 @@ fn what_waits_can_be_read() {
     assert_eq!(Parcel::read(&text).unwrap().contact, "@anna");
 }
 
+/// Writes two rows into the table of the owner: only with their knowledge.
+#[test]
+#[ignore = "sends to the real table"]
+fn the_real_table_takes_feedback() {
+    // the ignored tests are run together, and by others too
+    if std::env::var_os("LAUNCHER_REAL_TABLE").is_none() {
+        return;
+    }
+    let port = Port::read(include_str!("../../../../ports/arcanum/port.toml")).unwrap();
+    let stage = stage("mail-real", &port.feedback.unwrap());
+    let build = stage.install("0.2.0", "@echo a trial of the log\r\n@exit 101\r\n");
+    stage.play(&build);
+    let saves = stage.engine.0.home.saves("arcanum");
+    fs::write(saves.join("Пробное.json"), "{\"trial\": true}").unwrap();
+    let first = stage.send(Draft {
+        text: "=1+1 Пробный отзыв, его можно удалить.\nВторая строка: «ё», & и 100%.".to_owned(),
+        contact: "+1 000 000".to_owned(),
+        save: true,
+        ..Draft::default()
+    });
+    let number = first.unwrap();
+    // the same once more, as when the answer was lost
+    let sent = stage.report("0001/sent.toml");
+    fs::rename(&sent, sent.with_file_name("to-send.toml")).unwrap();
+    stage.engine.send_waiting();
+    assert!(matches!(stage.next(), Event::SentLate(again) if again == number));
+    let second = stage.send(Draft {
+        kind: Kind::Idea,
+        text: "Пробная идея без файлов, её можно удалить.".to_owned(),
+        log: false,
+        ..Draft::default()
+    });
+    assert_eq!(second, Ok(number + 1));
+}
+
 /// The script the owner's table has, with as much of Google as it needs.
 #[test]
 #[ignore = "runs node"]

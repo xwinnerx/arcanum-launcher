@@ -44,6 +44,8 @@ impl Stage {
         let mut port = Port::read(include_str!("../../../ports/arcanum/port.toml")).unwrap();
         port.original.files = vec!["game.dat".to_owned()];
         port.original.dirs = vec![];
+        // no test writes into the table of the owner
+        port.feedback = None;
         let (say, events) = channel();
         let home = Home::at(folder.join("home"));
         let engine = Engine::new(
