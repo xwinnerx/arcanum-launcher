@@ -8,8 +8,7 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 
 - The window with the card of the game in all its states, in English and Russian.
 - The search for the original in GOG and Steam, choosing a folder, Play, the game's log.
-- Feedback is saved to a folder and sent to the owner's table ([feedback.md](feedback.md)). Tried with the real table on 2026-12-27; it goes out with
-  0.1.6. Settings, news, credits.
+- Feedback is saved to a folder and sent to the owner's table ([feedback.md](feedback.md)). Tried with the real table on 2026-12-27; since 0.1.6. Settings, news, credits.
 - A version of the game is installed and updated from a folder on the disk, and the player can go back to the one before.
 - The launcher brings all the remake needs but the original: the enlarged pictures, the movies and what plays them, in archives that are
   not brought again with every version. The game for it is built without the names of this computer and needs no Visual C++.
