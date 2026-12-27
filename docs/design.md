@@ -28,5 +28,6 @@ The code takes them from `crates/ui/src/theme.rs` and `port.toml`; here they are
 - An error says what happened, in plain words.
 - Everything can be reached by the keyboard: Tab, Enter, Esc, Page Up and Page Down. The buttons of the window come last.
 - A window of 960×600 shows the main page without scrolling.
-- The cover is the game's menu with its labels; no new pictures are drawn unasked.
+- The cover is the game's menu: our own picture of it, with the labels in Constantia. The letters of the game's menu are the original's and are
+  not given out. No new pictures are drawn unasked.
 - Only the game there is stands on the main page: no places for others, no "soon".

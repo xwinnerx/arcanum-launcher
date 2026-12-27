@@ -2,6 +2,18 @@
 
 Code, documents and commit messages are in English. The words the player sees are in English and Russian.
 
+## Send a change
+
+- Found a fault or miss something? Open an issue: what you did, what you saw, what you expected. The launcher takes your Windows name out
+  of the logs it attaches; look through them all the same before you make them public.
+- For anything larger than a fix, open an issue first: the [plan](docs/plan.md) may have it already, or a reason against it.
+- Make a fork and a branch, run `cargo xtask verify`, and open a pull request. One change, one pull request.
+- A new library, another rule in [ARCHITECTURE.md](ARCHITECTURE.md) or another decision in [docs/adr](docs/adr/README.md) is agreed on
+  first, in an issue.
+- What you send is under the [MIT licence](LICENSE), as the rest is. Send only what is yours to give: no files of the original game and
+  nothing made from them.
+- A fork may do whatever the licence allows. Please give it a name and an icon of its own, so that players know whose it is.
+
 ## Before you start
 
 1. [docs/plan.md](docs/plan.md): what is done, what is next, what waits for the owner.
@@ -18,24 +30,24 @@ Code, documents and commit messages are in English. The words the player sees ar
 ## Never
 
 - Write into the folder of the original, or give away its files or anything made from them.
-- Press Play or open the window of the game without the owner, who checks it live. The launcher's own window is opened by
-  `cargo xtask live` only.
-- Delete `dist/home`: the player's saves are there.
-- Load the video card: the frames are drawn by the processor.
-- Change files of the neighbouring project `../arcanum`: other work goes on there.
-- Add co-authors or signatures of programs to commits: there is one author, `xwinnerx`.
+- Add co-authors or signatures of programs to commits: a commit has one author, the person who answers for it.
+- Commit keys, passwords, or paths with the name of a user.
 
-## Ask the owner before
+## Where the game is built beside the launcher
 
-- adding a library or a tool;
-- changing a rule in `ARCHITECTURE.md` or a decision in [docs/adr](docs/adr/README.md);
-- anything seen from outside: the repository, publishing versions, receiving feedback.
+- Do not press Play or open the window of the game without the owner, who checks it live. The launcher's own window is opened by
+  `cargo xtask live` and `live-update` only.
+- Do not delete `dist/home`: the player's saves are there.
+- Do not load the video card: the frames are drawn by the processor.
+- Do not change files of the neighbouring project `../arcanum`: other work goes on there.
+- The owner's commits have the author `xwinnerx`; the name and the mail are in the git settings of the folder.
 
-No need to ask: a commit for every green step (`feat:`, `fix:`, `docs:`, `refactor:`), documents, work by the plan.
-Only the owner pushes to GitHub, unless they ask you to. The author's name and mail are in the git settings of this folder.
+Ask the owner before adding a library or a tool, changing a rule or a decision, and before anything seen from outside: the repository,
+publishing versions, receiving feedback. No need to ask for a commit of every green step (`feat:`, `fix:`, `docs:`, `refactor:`), for
+documents and for work by the plan. Only the owner pushes to GitHub, unless they ask you to.
 
 ## Documents
 
 - A fact is written once; other places link to it. What is out of date is deleted: `git log` keeps the history.
 - The state of the work is only in `docs/plan.md`, the reason for a decision only in `docs/adr/`.
-- The game is described in its own project (`../arcanum/arc-dat/docs`); here there is only [the contract with it](docs/port.md).
+- The game is described in its own project; here there is only [the contract with it](docs/port.md).

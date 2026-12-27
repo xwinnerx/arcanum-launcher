@@ -10,7 +10,7 @@ The folder `ports/<id>/` is built into the program and named in the list `PORTS`
 | --- | --- |
 | `port.toml` | name, description and credits in both languages, colours of the button, the files the original is known by, its numbers in GOG and Steam |
 | `news.toml` | what is new, the newest first; the main page shows as many as it has room for |
-| `cover.png` | the cover: a frame of the game's menu, 1920×1200 |
+| `cover.png` | the cover: the picture of the game's menu, 1920×1200, with nothing in it from the files of the original |
 
 An extra field, a missing language or a wrong colour is an error of reading, and a test catches it.
 
