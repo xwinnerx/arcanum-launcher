@@ -15,12 +15,13 @@
   <img alt="For Windows" src="https://img.shields.io/badge/for-Windows-26282e?style=flat-square">
   <img alt="In English and Russian" src="https://img.shields.io/badge/languages-English_%C2%B7_Russian-26282e?style=flat-square">
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-3a3a3a?style=flat-square"></a>
-  <img alt="Status: before the first release" src="https://img.shields.io/badge/status-before_the_first_release-d69e2e?style=flat-square">
+  <img alt="Status: the remake itself is not out yet" src="https://img.shields.io/badge/status-the_remake_is_not_out_yet-d69e2e?style=flat-square">
   <a href="https://github.com/xwinnerx/arcanum-launcher/actions/workflows/check.yml"><img alt="The check of the last change" src="https://github.com/xwinnerx/arcanum-launcher/actions/workflows/check.yml/badge.svg"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/xwinnerx/arcanum-launcher/releases"><b>Releases</b></a> ·
+  <a href="#install">Install</a> ·
   <a href="#what-it-does">What it does</a> ·
   <a href="#build-it">Build it</a> ·
   <a href="docs/plan.md">Plan</a> ·
@@ -32,9 +33,17 @@
 </p>
 
 > [!NOTE]
-> There is nothing to download yet: the launcher is being made ready for its first release. The remake itself is not published yet
-> either, so there is no version of it for the launcher to install. Not there yet: sending feedback, and a signature of the program for
-> Windows. The order of work is in the [plan](docs/plan.md).
+> The remake itself is not out yet: until it is, the launcher has nothing to install, and there is no need to buy the original for it.
+> Not there yet either: sending feedback, and a signature of the program for Windows. The order of work is in the [plan](docs/plan.md).
+
+## Install
+
+1. Download `winner-remake-<version>-setup.exe` from [Releases](https://github.com/xwinnerx/arcanum-launcher/releases). The other file
+   there, `versions.toml`, is for the launcher itself.
+2. Open it and press "Install". It needs no administrator rights. The program is not signed yet, so Windows may warn that its publisher is
+   unknown, and with Smart App Control on it may not start at all. The page of the release has the SHA-256 of the file: compare it before
+   you go on (`Get-FileHash <file>` in PowerShell). Do not turn a protection off for it.
+3. To remove it, open "Apps" in the settings of Windows. Saves, settings and feedback stay unless you tick the box.
 
 ## What it does
 
@@ -73,7 +82,7 @@ cargo xtask dist
 `dist` puts the launcher and the game together. Saves, settings and feedback live in `dist/home`: **do not delete the `dist` folder**.
 Running `dist` again does not touch them.
 
-`cargo xtask pack 0.1.1` packs the game as a newer version, for the launcher in `dist` to offer it; `cargo xtask update 0.1.2` does the
+`cargo xtask pack 0.1.1` packs the game as a newer version, for the launcher in `dist` to offer it; `cargo xtask update 0.2.0` does the
 same with the launcher itself. All commands are in [docs/testing.md](docs/testing.md).
 
 ## Licences

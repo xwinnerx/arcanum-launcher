@@ -23,7 +23,8 @@
   `.github/sign.mjs`, and the licences have to be written down.
 - `.github/workflows/release.yml`: a tag like `v0.1.3` builds that version with `cargo xtask release` and makes a draft of a release. Players see
   it when the owner publishes it. The part that builds has no right to change anything at GitHub and does not see the key; the list is
-  signed in the other part, with the secret `RELEASE_KEY` of the repository. That part builds nothing.
+  signed in the other part, with the secret `RELEASE_KEY` of the repository. That part builds nothing. What is said of the release above
+  the SHA-256 is in `.github/release-notes.md`. When a draft of that version is there already the run stops: delete it first.
 
 The steps of others are named by their commit, not by a tag that can be moved.
 

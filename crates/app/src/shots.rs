@@ -91,6 +91,10 @@ fn form(model: &mut Model, view: &mut View) {
 const STATES: &[(&str, Set)] = &[
     ("looking", |m, _| game(m).copy = Copy::Looking),
     ("no_original", |m, _| game(m).copy = Copy::Missing),
+    ("not_out_and_no_original", |m, _| {
+        game(m).copy = Copy::Missing;
+        game(m).build = None;
+    }),
     ("not_here", |m, _| game(m).build = None),
     ("asking", |m, _| {
         game(m).build = None;

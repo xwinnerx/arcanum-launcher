@@ -332,6 +332,38 @@ The Rust standard library: MIT OR Apache-2.0
 Taken under the Apache License 2.0, as they come without a text of their own: accesskit 0.25.2, accesskit_consumer 0.39.3, accesskit_windows 0.35.3, accesskit_winit 0.34.3, ecolor 0.38.1, eframe 0.38.1, egui 0.38.1, egui-winit 0.38.1, egui_glow 0.38.1, emath 0.38.1, epaint 0.38.1, profiling 1.0.18.
 
 ================================================================================
+accesskit 0.25.2, accesskit_consumer 0.39.3, accesskit_windows 0.35.3
+================================================================================
+
+Copyright 2015 The Chromium Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
 accesskit 0.25.2, accesskit_consumer 0.39.3, accesskit_windows 0.35.3, accesskit_winit 0.34.3, ahash 0.8.17, arrayvec 0.7.9, base64 0.23.1, base64ct 1.8.3, bitflags 2.13.2, block-buffer 0.12.3, bytemuck 1.25.2, bytemuck_derive 1.12.1, cfg-if 1.0.5, cpufeatures 0.3.2, crypto-common 0.2.2, curve25519-dalek-derive 0.1.1, der 0.8.3, digest 0.11.3, document-features 0.2.12, ecolor 0.38.1, eframe 0.38.1, egui 0.38.1, egui-winit 0.38.1, egui_glow 0.38.1, either 1.19.0, emath 0.38.1, epaint 0.38.1, equivalent 1.0.3, euclid 0.22.14, flate2 1.1.11, glow 0.17.0, hashbrown 0.17.2, httparse 1.10.1, hybrid-array 0.4.16, indexmap 2.15.0, itertools 0.15.0, kurbo 0.13.2, lock_api 0.4.14, log 0.4.35, nohash-hasher 0.2.0, num-traits 0.2.19, once_cell 1.21.4, parking_lot 0.12.5, parking_lot_core 0.9.12, pem-rfc7468 1.0.0, peniko 0.6.1, percent-encoding 2.3.2, png 0.18.1, polycool 0.4.0, profiling 1.0.18, scopeguard 1.2.0, self_cell 1.3.0, sha2 0.11.3, signature 3.0.0, smallvec 1.16.7, smol_str 0.2.2, stable_deref_trait 1.2.1, static_assertions 1.1.0, unicode-properties 0.1.5, unicode-segmentation 1.14.0, ureq 3.6.1, ureq-proto 0.7.3, uuid 1.30.0, zeroize 1.9.2, zeroize_derive 1.5.0
 ================================================================================
 

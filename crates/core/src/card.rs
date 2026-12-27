@@ -235,6 +235,11 @@ impl Game {
         }
     }
 
+    /// Is it known that there is no version of the game yet, on the disk or on the internet?
+    pub fn is_not_out(&self) -> bool {
+        self.looked && self.build.is_none() && self.newer == Newer::No && self.asked == Asked::Yes
+    }
+
     /// Can the internet be asked now for what there is?
     pub fn can_ask(&self) -> bool {
         !self.running && self.loading.is_none() && self.asked != Asked::Asking

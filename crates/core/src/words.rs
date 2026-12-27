@@ -40,7 +40,7 @@ words! {
     close: "Закрыть", "Close";
 
     // the window that installs the launcher, and takes it away
-    setup_about: "Ставит ремейк Arcanum, обновляет его и принимает отзывы. Права администратора не нужны.", "Installs the remake of Arcanum, keeps it up to date and takes feedback. No administrator rights needed.";
+    setup_about: "Лаунчер ремейка Arcanum: поставит игру, когда она выйдет, и будет её обновлять. Права администратора не нужны.", "The launcher of the remake of Arcanum: it installs the game once it is out and keeps it up to date. No administrator rights needed.";
     setup_over: "Сохранения, настройки и установленная игра останутся.", "Saves, settings and the installed game stay.";
     setup_same: "Эта версия уже установлена.", "This version is installed already.";
     setup_newer: "Установлена более новая версия, менять её не нужно.", "A newer version is installed; there is no need to change it.";
@@ -85,7 +85,7 @@ words! {
     looking: "Ищем оригинал на компьютере…", "Looking for the original…";
     wait: "Поиск…", "Searching…";
     no_original: "Оригинал не найден", "Original not found";
-    not_installed: "Самого ремейка пока нет", "The remake itself is not here yet";
+    not_installed: "Сам ремейк ещё не вышел", "The remake itself is not out yet";
     no_list: "Не удалось прочитать список версий", "The list of versions could not be read";
     asking: "Проверяем, какие версии вышли…", "Checking which versions are out…";
     ask: "Проверить обновления", "Check for updates";

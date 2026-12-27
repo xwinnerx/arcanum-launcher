@@ -12,6 +12,8 @@ const TARGET: &str = "x86_64-pc-windows-msvc";
 const APACHE: &str = "Apache License";
 /// Some libraries only name this licence; its text is the same for all.
 const MOZILLA: &str = include_str!("../../licences/MPL-2.0.txt");
+/// AccessKit is made after Chromium in part and names this licence, but the libraries come without its text.
+const CHROMIUM: &str = include_str!("../../licences/chromium.txt");
 
 struct Library {
     name: String,
@@ -73,6 +75,9 @@ fn libraries(project: &Path, package: &str) -> Result<Vec<Library>, String> {
         if texts.is_empty() && licence == "MPL-2.0" {
             texts.push(MOZILLA.trim_matches('\n').to_owned());
         }
+        if name.starts_with("accesskit") && names_chromium(&folder.join("src")) {
+            texts.push(CHROMIUM.trim_matches('\n').to_owned());
+        }
         if licence.is_empty() || (texts.is_empty() && !licence.contains("Apache-2.0")) {
             return Err(format!(
                 "{name} {version} ({licence}): no text of its licence"
@@ -86,6 +91,17 @@ fn libraries(project: &Path, package: &str) -> Result<Vec<Library>, String> {
         });
     }
     Ok(libraries)
+}
+
+/// Do the sources in this folder say that they are made after those of Chromium?
+fn names_chromium(folder: &Path) -> bool {
+    let files = fs::read_dir(folder).into_iter().flatten().flatten();
+    files
+        .map(|file| file.path())
+        .any(|file| match file.is_dir() {
+            true => names_chromium(&file),
+            false => fs::read_to_string(file).is_ok_and(|text| text.contains("LICENSE.chromium")),
+        })
 }
 
 /// The folders cargo keeps the sources of libraries in.
@@ -151,8 +167,13 @@ fn letter(package: &str, libraries: &[Library]) -> Result<String, String> {
             }
         }
     }
+    // the words of Chromium are for what was taken from there, not for the library itself
+    let is_bare = |library: &&Library| {
+        let mut texts = library.texts.iter();
+        texts.all(|text| text == CHROMIUM.trim_matches('\n'))
+    };
     let bare: Vec<&str> = (libraries.iter())
-        .filter(|library| library.texts.is_empty())
+        .filter(is_bare)
         .map(|library| library.name.as_str())
         .collect();
     let mut texts: Vec<(&str, Vec<&str>)> = of.into_values().collect();
@@ -214,5 +235,37 @@ mod tests {
         assert_eq!(text.matches("Apache License\nwords").count(), 1);
         assert!(text.contains("\na 1, b 1, c 1\n"), "{text}");
         assert!(letter("x", &all[2..]).is_err());
+    }
+
+    /// What it is made after asks for its own words, and what it adds is under the Apache License all the same.
+    #[test]
+    fn what_is_made_after_chromium_says_so() {
+        let mut texts = BTreeMap::new();
+        for library in libraries(Path::new(env!("CARGO_MANIFEST_DIR")), "launcher").unwrap() {
+            texts.insert(library.name.clone(), library.texts.concat());
+        }
+        let of = |start: &str| {
+            let found = texts.iter().find(|(name, _)| name.starts_with(start));
+            found.unwrap().1.contains("The Chromium Authors")
+        };
+        assert!(of("accesskit ") && of("accesskit_consumer ") && of("accesskit_windows "));
+        assert!(!of("egui "));
+
+        let library = |name: &str, text: &str| Library {
+            name: name.to_owned(),
+            licence: "MIT OR Apache-2.0".to_owned(),
+            from: String::new(),
+            texts: vec![text.to_owned()],
+        };
+        let all = [
+            library("a 1", CHROMIUM.trim_matches('\n')),
+            library("b 1", "Apache License"),
+        ];
+        let text = letter("x", &all).unwrap();
+        assert!(text.contains("\na 1, b 1\n"), "{text}");
+        assert!(
+            text.contains("\na 1\n") && text.contains("Chromium"),
+            "{text}"
+        );
     }
 }

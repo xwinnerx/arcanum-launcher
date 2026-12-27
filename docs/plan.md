@@ -39,7 +39,8 @@ sending. It never turns a protection off by itself.
 
 - A launcher that was closed and opened again does not know that the game is still running, and lets a second one be started.
 - Old versions and copies of the saves stay on the disk until the player removes them.
-- `dist/setup` was given to the owner with 0.1.2 as a trial update: the next launcher is 0.1.3 or higher, or it is not offered there.
+- The launchers of `dist/setup` the owner has tried, 0.1.1 and 0.1.2, were built before the internet and the key: they never learn of a
+  release at GitHub. Over them 0.1.3 is installed by hand, once.
 
 ## Next, in this order
 
@@ -47,9 +48,10 @@ sending. It never turns a protection off by itself.
    one. The commits, the documents and the pictures are ready for it. It is opened by the owner, or on
    their word.
 2. **The first release.** All is written: a tag makes a draft of a release ([testing.md](testing.md#at-github)), the launcher takes the list
-   and the files from there. The key is made. Left: its secret half in the secrets of the repository, which only the owner can
-   see; a green check at GitHub; the first tag; a trial with the real address. The versions of the game are put there by hand (`pack`,
-   `sign`), once it may be given away ([below](#before-anything-is-public)).
+   and the files from there. The key is made, and its secret half is in the secrets of the repository (the owner's words). Version 0.1.3 is
+   ready for the tag. Left: the tag; publishing the draft; a trial with the real address, which takes an open repository and a second
+   release, since the first one is installed by hand. The versions of the game are put there by hand (`pack`, `sign`), once it may be
+   given away ([below](#before-anything-is-public)); then the words "not out yet" go from README.md and `.github/release-notes.md`.
 3. **Send feedback**, once the owner has decided where to.
 4. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing

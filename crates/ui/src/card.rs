@@ -74,7 +74,8 @@ pub fn show(
         draw::cut(ui.painter(), line, inner.width(), &text, SMALL);
     } else {
         let about = match state {
-            Card::NoOriginal => &game.port.need,
+            // no one has to buy the original for a game that is not there
+            Card::NoOriginal if !game.is_not_out() => &game.port.need,
             _ => &game.port.about,
         };
         let (from, width) = (inner.min + vec2(0.0, 34.0), inner.width());
@@ -122,7 +123,13 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
             (vec![(told(trouble, words), error)], tell)
         }
         (None, Card::Looking) => (vec![(words.looking.to_owned(), SMALL)], None),
-        (None, Card::NoOriginal) => (vec![(words.no_original.to_owned(), warn)], None),
+        (None, Card::NoOriginal) => {
+            let why = match game.is_not_out() {
+                true => words.not_installed,
+                false => words.no_original,
+            };
+            (vec![(why.to_owned(), warn)], None)
+        }
         // the bar has a line of its own
         (None, Card::Loading(_) | Card::Updating(_)) if game.copy == Copy::Missing => {
             (vec![(words.no_original.to_owned(), warn)], None)

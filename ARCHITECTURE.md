@@ -46,7 +46,7 @@ player ─► ui ──Msg──► core::Model::update ──Task──► engi
 | State | Buttons | The line under the description |
 | --- | --- | --- |
 | `Looking` | "Searching…", off | looking for the original |
-| `NoOriginal` | "Choose folder" | the original is not found |
+| `NoOriginal` | "Choose folder" | the original is not found; when no version of the game is out yet, that is said instead |
 | `Asking` | "Searching…", off | nothing is installed, and the internet is being asked what versions there are |
 | `Unasked` | "Check again" | the same, and there was no answer: no connection, no list signed by the owner, or it could not be written to the disk |
 | `NotInstalled` | "Install", off | why: no version is out, the list on the disk could not be read, or it needs a newer launcher |

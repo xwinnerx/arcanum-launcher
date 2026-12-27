@@ -1,8 +1,8 @@
 //! The window without a window: presses and letters are given to it, and what it says is looked at.
 
-use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
+use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape, pos2, vec2};
 use launcher_core::build::{Build, Run};
-use launcher_core::card::{Copy, Deed, Found, Game, Newer, Store, Trouble};
+use launcher_core::card::{Asked, Copy, Deed, Found, Game, Newer, NotAsked, Store, Trouble};
 use launcher_core::model::{Model, Msg, Note, Over, Own, Page, Why};
 use launcher_core::port::{Lang, Port};
 use launcher_core::settings::Settings;
@@ -14,6 +14,16 @@ struct Window {
     view: View,
     model: Model,
     time: f64,
+    /// What stands in the window.
+    texts: Vec<String>,
+}
+
+fn collect(shape: &Shape, texts: &mut Vec<String>) {
+    match shape {
+        Shape::Text(text) => texts.push(text.galley.text().to_owned()),
+        Shape::Vec(all) => all.iter().for_each(|shape| collect(shape, texts)),
+        _ => {}
+    }
 }
 
 impl Window {
@@ -50,6 +60,7 @@ impl Window {
             view: View::new(vec![]),
             model,
             time: 0.0,
+            texts: vec![],
         };
         window.frame(vec![]);
         window
@@ -71,6 +82,10 @@ impl Window {
             .run_ui(input, |ui| said.extend(view.show(ui, model)));
         // nobody draws them here
         out.textures_delta.clear();
+        self.texts.clear();
+        for shape in &out.shapes {
+            collect(&shape.shape, &mut self.texts);
+        }
         said
     }
 
@@ -113,6 +128,39 @@ fn beside_an_update_the_old_version_is_played() {
         matches!(said[..], [Msg::Do(0, Deed::Update(v))] if v == newer),
         "{said:?}"
     );
+}
+
+/// Who has no original must not buy one for a game that is not there.
+#[test]
+fn a_remake_that_is_not_out_is_told_of_before_the_original_is() {
+    let mut window = Window::new();
+    let game = &mut window.model.games[0];
+    (game.copy, game.build, game.asked) = (Copy::Missing, None, Asked::Yes);
+    window.frame(vec![]);
+    let need = window.model.games[0].port.need.of(Lang::Ru).to_owned();
+    let says = |window: &Window, text: &str| window.texts.iter().any(|it| it == text);
+    let words = launcher_core::words::Words::of(Lang::Ru);
+    assert!(says(&window, words.not_installed), "{:?}", window.texts);
+    assert!(!says(&window, words.no_original) && !says(&window, &need));
+    // the folder can be shown all the same
+    let said = window.press(PLAY.0, PLAY.1);
+    assert!(
+        matches!(said[..], [Msg::Do(0, Deed::ChooseFolder)]),
+        "{said:?}"
+    );
+
+    // it is out, or no one knows
+    for (asked, newer) in [
+        (Asked::Yes, Newer::Out("0.3.1".parse().unwrap())),
+        (Asked::No(NotAsked::NoConnection), Newer::No),
+        (Asked::Asking, Newer::No),
+    ] {
+        let game = &mut window.model.games[0];
+        (game.asked, game.newer) = (asked, newer);
+        window.frame(vec![]);
+        assert!(says(&window, words.no_original) && says(&window, &need));
+        assert!(!says(&window, words.not_installed));
+    }
 }
 
 #[test]
