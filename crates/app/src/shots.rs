@@ -5,7 +5,7 @@ use std::path::Path;
 
 use egui::{ColorImage, Event, RawInput, Rect, Vec2, ViewportInfo, pos2, vec2};
 use launcher_core::build::{Build, Run, Version};
-use launcher_core::card::{Copy, Found, Game, Loading, Newer, Store, Trouble};
+use launcher_core::card::{Copy, Found, Game, Loading, Newer, NotLoaded, Store, Trouble};
 use launcher_core::model::{Attached, Model, Note, Over, Own, Page, Why};
 use launcher_core::port::Lang;
 use launcher_core::report::Draft;
@@ -88,11 +88,11 @@ fn form(model: &mut Model, view: &mut View) {
 const STATES: &[(&str, Set)] = &[
     ("looking", |m, _| game(m).copy = Copy::Looking),
     ("no_original", |m, _| game(m).copy = Copy::Missing),
-    ("not_here", |m, _| {
+    ("not_here", |m, _| game(m).build = None),
+    ("install", |m, _| {
         game(m).build = None;
-        m.loads = false;
+        game(m).newer = Newer::Out(version("0.3.1"));
     }),
-    ("install", |m, _| game(m).build = None),
     ("loading", |m, _| {
         let version = version("0.3.1");
         game(m).build = None;
@@ -123,7 +123,37 @@ const STATES: &[(&str, Set)] = &[
     }),
     ("not_loaded", |m, _| {
         game(m).newer = Newer::Out(version("0.3.1"));
-        game(m).trouble = Some(Trouble::NotLoaded);
+        game(m).trouble = Some(Trouble::NotLoaded(NotLoaded::Damaged));
+    }),
+    ("disk_full", |m, _| {
+        game(m).newer = Newer::Out(version("0.3.1"));
+        game(m).trouble = Some(Trouble::NotLoaded(NotLoaded::System(Why::DiskFull)));
+    }),
+    ("for_newer_launcher", |m, _| {
+        game(m).newer = Newer::ForNewerLauncher(version("0.4.0"));
+    }),
+    ("updating_after_a_crash", |m, _| {
+        game(m).loading = Some(Loading {
+            version: version("0.3.1"),
+            percent: 45,
+        });
+        game(m).trouble = Some(Trouble::Crashed(Some(101)));
+    }),
+    ("loading_without_the_original", |m, _| {
+        game(m).copy = Copy::Missing;
+        game(m).build = None;
+        game(m).loading = Some(Loading {
+            version: version("0.3.1"),
+            percent: 45,
+        });
+    }),
+    ("no_list", |m, _| {
+        game(m).build = None;
+        game(m).newer = Newer::Unknown;
+    }),
+    ("not_here_for_newer_launcher", |m, _| {
+        game(m).build = None;
+        game(m).newer = Newer::ForNewerLauncher(version("0.4.0"));
     }),
 ];
 
@@ -145,7 +175,20 @@ const SHOTS: &[Shot] = &[
     })
     .sized(SMALL)
     .en(),
-    shot("menu", |_, v| v.open_menu(0)),
+    shot("menu", |m, v| {
+        with_before(m);
+        v.open_menu(0);
+    }),
+    shot("back", |m, _| {
+        game(m).newer = Newer::Out(version("0.3.1"));
+        m.note = Some(Note::Back(version("0.3.0"), 0));
+    }),
+    shot("back_small_en", |m, _| {
+        game(m).newer = Newer::Out(version("0.3.1"));
+        m.note = Some(Note::Back(version("0.3.0"), 0));
+    })
+    .sized(SMALL)
+    .en(),
     shot("news", |m, _| m.page = Page::News),
     shot("news_small_en", |m, _| m.page = Page::News)
         .sized(SMALL)
@@ -219,23 +262,31 @@ fn ready(mut games: Vec<Game>, lang: Lang) -> Model {
         store: Store::Gog,
     });
     game.looked = true;
-    game.build = Some(Build {
-        version: version("0.3.0"),
-        built: None,
-        run: Run {
-            exe: String::new(),
-            args: vec![],
-            env: Default::default(),
-        },
-    });
+    game.builds = vec![build("0.3.0")];
+    game.build = Some(build("0.3.0"));
     let own = Own {
         version: launcher::version(),
         newer: None,
         home: r"C:\Launcher\home".into(),
     };
-    let (mut model, _) = Model::new(Settings::default(), lang, games, own);
-    model.loads = true;
-    model
+    Model::new(Settings::default(), lang, games, own).0
+}
+
+fn build(number: &str) -> Build {
+    Build {
+        version: version(number),
+        built: Some("2026-12-27".to_owned()),
+        run: Run {
+            exe: String::new(),
+            args: vec![],
+            env: Default::default(),
+        },
+    }
+}
+
+/// The version before is still on the disk.
+fn with_before(model: &mut Model) {
+    game(model).builds.push(build("0.2.0"));
 }
 
 fn taken(model: &Model, view: &mut View, size: Vec2, mouse: Option<egui::Pos2>) -> ColorImage {

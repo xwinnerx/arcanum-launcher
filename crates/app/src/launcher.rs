@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
 
 use eframe::Frame;
 use egui::{Context, IconData, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, vec2};
@@ -27,17 +28,18 @@ struct Launcher {
     fitted: bool,
 }
 
-/// The one frame that is written, and how many are waited for before it.
+/// The one frame that is written, how many are waited for before it, and until when.
 struct Live {
     file: PathBuf,
     wait: u32,
+    until: Instant,
 }
 
 pub fn version() -> Version {
     (env!("CARGO_PKG_VERSION").parse()).expect("the version of the crate is three numbers")
 }
 
-pub fn open(home: Home, live: Option<PathBuf>) -> Done {
+pub fn open(home: Home, live: Option<(PathBuf, u64)>) -> Done {
     let (games, covers) = ports::all()?;
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
@@ -49,7 +51,11 @@ pub fn open(home: Home, live: Option<PathBuf>) -> Done {
         centered: true,
         ..Default::default()
     };
-    let live = live.map(|file| Live { file, wait: 40 });
+    let live = live.map(|(file, seconds)| Live {
+        file,
+        wait: 40,
+        until: Instant::now() + Duration::from_secs(seconds),
+    });
     eframe::run_native(
         TITLE,
         options,
@@ -81,6 +87,8 @@ pub fn open(home: Home, live: Option<PathBuf>) -> Done {
             }))
         }),
     )?;
+    // without this line the launcher did not close, it was ended
+    log::info!("closed");
     Ok(())
 }
 
@@ -116,7 +124,7 @@ impl eframe::App for Launcher {
         }
         if let Some(live) = &mut self.live {
             live.wait = live.wait.saturating_sub(1);
-            if live.wait == 0 {
+            if live.wait == 0 && live.until <= Instant::now() {
                 shoot(ui.ctx(), self.live.take());
             }
             ui.ctx().request_repaint();

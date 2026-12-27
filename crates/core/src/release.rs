@@ -1,0 +1,185 @@
+//! The versions of a game there are to be had: `versions.toml` in the place they come from, each with its archive.
+
+use serde::{Deserialize, Serialize};
+
+use crate::build::Version;
+use crate::port::{self, News};
+
+/// The list. What a newer launcher writes there besides is passed by: this one has to see at least that there is something newer.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+pub struct Releases {
+    #[serde(default, rename = "version")]
+    pub all: Vec<Release>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct Release {
+    pub version: Version,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub built: Option<String>,
+    /// The name of the archive, a file beside the list; how long it is, and its SHA-256.
+    pub archive: String,
+    pub size: u64,
+    pub sha256: String,
+    /// The oldest launcher that can start this version; any when none is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launcher: Option<Version>,
+    #[serde(
+        default,
+        deserialize_with = "port::news_of_any_launcher",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub news: Option<News>,
+}
+
+impl Releases {
+    pub fn read(text: &str) -> Result<Releases, String> {
+        let list: Releases = toml::from_str(text).map_err(|e| e.to_string())?;
+        for release in &list.all {
+            let name = &release.archive;
+            if name.contains('/') || !is_inside(name) {
+                return Err(format!("{name:?} is no name of an archive"));
+            }
+            let digits = release.sha256.bytes();
+            if digits.len() != 64 || !digits.clone().all(|b| b.is_ascii_hexdigit()) {
+                return Err(format!("{}: {:?} is no SHA-256", name, release.sha256));
+            }
+        }
+        Ok(list)
+    }
+
+    pub fn write(&self) -> Result<String, String> {
+        toml::to_string(self).map_err(|e| e.to_string())
+    }
+
+    pub fn of(&self, version: Version) -> Option<&Release> {
+        self.all.iter().find(|release| release.version == version)
+    }
+
+    pub fn newest(&self) -> Option<&Release> {
+        self.all.iter().max_by_key(|release| release.version)
+    }
+
+    /// The newest one this launcher can start.
+    pub fn newest_for(&self, launcher: Version) -> Option<&Release> {
+        (self.all.iter())
+            .filter(|release| release.launcher.is_none_or(|oldest| oldest <= launcher))
+            .max_by_key(|release| release.version)
+    }
+}
+
+/// Does a path from an archive stay in the folder it is unpacked to, on Windows too? The parts of it are divided by `/`.
+pub fn is_inside(path: &str) -> bool {
+    const DEVICES: [&str; 4] = ["con", "prn", "aux", "nul"];
+    const NUMBERS: &[char] = &['1', '2', '3', '4', '5', '6', '7', '8', '9', '¹', '²', '³'];
+    let is_name = |part: &str| {
+        let stem = part.split('.').next().unwrap_or_default().to_lowercase();
+        // superscripts are numbers to Windows too
+        let numbered = |device: &str| {
+            let number = stem.strip_prefix(device).map(str::trim_end);
+            number.is_some_and(|n| n.chars().count() == 1 && n.contains(NUMBERS))
+        };
+        let device = DEVICES.contains(&stem.trim_end()) || numbered("com") || numbered("lpt");
+        let odd = |c: char| c.is_control() || r#"\:*?"<>|"#.contains(c);
+        !part.is_empty() && !device && !part.contains(odd) && !part.ends_with(['.', ' '])
+    };
+    path.split('/').all(is_name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list(more: &str) -> Result<Releases, String> {
+        Releases::read(&format!(
+            "[[version]]\nversion = \"0.2.0\"\narchive = \"a-0.2.0.zip\"\nsize = 7\nsha256 = \"{}\"\n{more}",
+            "a1".repeat(32)
+        ))
+    }
+
+    #[test]
+    fn the_newest_is_that_which_this_launcher_can_start() {
+        let mut releases = list("colour = \"what a newer launcher knows\"").unwrap();
+        let newer = Release {
+            version: "0.10.0".parse().unwrap(),
+            launcher: Some("0.5.0".parse().unwrap()),
+            ..releases.all[0].clone()
+        };
+        releases.all.push(newer);
+        let of = |launcher: &str| {
+            let release = releases.newest_for(launcher.parse().unwrap());
+            release.unwrap().version.to_string()
+        };
+        assert_eq!(
+            (of("0.4.9"), of("0.5.0")),
+            ("0.2.0".into(), "0.10.0".into())
+        );
+        assert_eq!(releases.newest().unwrap().version.to_string(), "0.10.0");
+        assert_eq!(Releases::read(&releases.write().unwrap()), Ok(releases));
+    }
+
+    /// Launchers that are given out cannot be changed any more: what is added to the list later must not make it unreadable to them.
+    #[test]
+    fn news_a_newer_launcher_knows_more_of_are_read_all_the_same() {
+        let news = |title: &str| {
+            let news = format!(
+                "[version.news]\nlink = \"x\"\n{title}\nlines = [{{ ru = \"а\", en = \"a\" }}]\n"
+            );
+            list(&news).unwrap().all[0].news.clone()
+        };
+        let read = news("title = { ru = \"т\", en = \"t\", de = \"d\" }").unwrap();
+        assert_eq!((read.title.of(port::Lang::En), read.lines.len()), ("t", 1));
+        // news it cannot make out are left out, not the version
+        assert_eq!(news("title = 7"), None);
+    }
+
+    #[test]
+    fn a_list_that_leads_out_of_its_folder_is_refused() {
+        for wrong in ["../a.zip", "b/a.zip", "C:a.zip", "", "a.zip:x"] {
+            let text = list("").unwrap().write().unwrap();
+            let text = text.replace("a-0.2.0.zip", wrong);
+            assert!(Releases::read(&text).is_err(), "{wrong}");
+        }
+        assert!(Releases::read(&list("").unwrap().write().unwrap().replace("a1", "zz")).is_err());
+        assert_eq!(Releases::read(""), Ok(Releases::default()));
+    }
+
+    #[test]
+    fn a_path_stays_in_its_folder() {
+        for right in [
+            "game.toml",
+            "hd/art/menu.png",
+            "Имя файла.txt",
+            "..a/b",
+            "console.txt",
+            "hd/comb.png",
+            "come.txt",
+            "com.txt",
+            "lpta",
+        ] {
+            assert!(is_inside(right), "{right}");
+        }
+        for wrong in [
+            "",
+            "/a",
+            "a/",
+            "a//b",
+            "..",
+            "a/../b",
+            "./a",
+            r"a\b",
+            r"..\a",
+            "C:/a",
+            "a:b",
+            "nul",
+            "a/CON.txt",
+            "com1",
+            "LPT².txt",
+            "a.",
+            "a ",
+            "a\nb",
+        ] {
+            assert!(!is_inside(wrong), "{wrong:?}");
+        }
+    }
+}

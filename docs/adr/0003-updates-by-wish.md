@@ -7,5 +7,5 @@ updated the same way, by the button "Update launcher" on top.
 
 **Why.** It is a single-player game: an old version harms no one, and the game can be played without the internet.
 
-**What follows.** The version before stays on the disk, and the saves are copied before an update. Should there be multiplayer, this has
+**What follows.** The version before stays on the disk and can be played again; the saves are copied before another version is started. Should there be multiplayer, this has
 to be decided again: the players' versions would have to match.

@@ -1,17 +1,23 @@
 //! Does what the state asks for (`launcher_core::model::Task`), each deed on a thread of its own, and says what came of it.
 
+mod install;
+mod patience;
 mod reports;
+mod saves;
 
 use std::fs::{self, File};
-use std::io::{self, Write as _};
+use std::io::{self, BufRead as _, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Child;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use launcher_core::build::{Build, Places, Version};
-use launcher_core::model::{Attached, Event, Place, Task};
+use launcher_core::card::{Listed, NotLoaded};
+use launcher_core::model::{Attached, Event, Place, Task, Why};
 use launcher_core::port::Port;
+use launcher_core::release::Releases;
 use launcher_core::settings::Settings;
 use launcher_platform::{Home, original, run, system};
 
@@ -23,6 +29,8 @@ struct Inside {
     home: Home,
     ports: Vec<Port>,
     launcher: Version,
+    /// For each game, what stops the installing of its version.
+    stops: Vec<Mutex<Arc<AtomicBool>>>,
     say: Box<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -34,8 +42,18 @@ impl Engine {
         launcher: Version,
         say: impl Fn(Event) + Send + Sync + 'static,
     ) -> Engine {
+        // what a launcher closed halfway has left
+        for port in &ports {
+            let rest = home.loading(&port.id);
+            if rest.exists()
+                && let Err(e) = fs::remove_dir_all(&rest)
+            {
+                log::warn!("{}: {e}", rest.display());
+            }
+        }
         Engine(Arc::new(Inside {
             home,
+            stops: ports.iter().map(|_| Mutex::default()).collect(),
             ports,
             launcher,
             say: Box::new(say),
@@ -53,8 +71,24 @@ impl Engine {
             }
             return;
         }
-        let engine = self.clone();
-        std::thread::spawn(move || engine.work(task));
+        // at once too: a thread that stops may be faster than one that begins
+        match task {
+            Task::Load(at, version) => {
+                let stop = Arc::new(AtomicBool::new(false));
+                *self.stop(at) = stop.clone();
+                let engine = self.clone();
+                std::thread::spawn(move || engine.load(at, version, &stop));
+            }
+            Task::StopLoading(at) => self.stop(at).store(true, Ordering::Relaxed),
+            task => {
+                let engine = self.clone();
+                std::thread::spawn(move || engine.work(task));
+            }
+        }
+    }
+
+    fn stop(&self, at: usize) -> impl std::ops::DerefMut<Target = Arc<AtomicBool>> {
+        (self.0.stops[at].lock()).unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The player's answer about the folder of a game.
@@ -71,7 +105,7 @@ impl Engine {
     }
 
     fn work(&self, task: Task) {
-        let Inside { home, ports, .. } = &*self.0;
+        let Inside { ports, .. } = &*self.0;
         match task {
             Task::Search(at, chosen) => {
                 let found = original::find(&ports[at].original, chosen);
@@ -79,9 +113,9 @@ impl Engine {
                 self.say(Event::Searched(at, found));
             }
             Task::LookAtDisk(at) => {
-                let build = newest(&home.versions(&ports[at].id)).map(|(build, _)| build);
-                self.say(Event::Installed(at, build));
+                self.say(Event::Installed(at, self.builds(at)));
             }
+            Task::LookForNewer(at) => self.say(Event::Listed(at, self.listed(at))),
             Task::Play(at, build, folder) => self.play(at, &build, &folder),
             Task::Show(place) => self.show(place),
             Task::LookAtFiles(at) => {
@@ -100,11 +134,83 @@ impl Engine {
                     system::why(&e)
                 })));
             }
-            Task::Load(..) | Task::StopLoading(_) | Task::LoadOwn => {
-                log::error!("{task:?}: there is nowhere to load from yet");
+            Task::LoadOwn => log::error!("{task:?}: there is nowhere to load from yet"),
+            Task::Keep(_) | Task::AskFolder(_) | Task::Load(..) | Task::StopLoading(_) => {
+                log::error!("{task:?} is not for this thread");
             }
-            Task::Keep(_) | Task::AskFolder(_) => log::error!("{task:?} is not for a thread"),
         }
+    }
+
+    /// The versions on the disk that can be started.
+    fn builds(&self, at: usize) -> Vec<Build> {
+        let all = versions(&self.0.home.versions(&self.0.ports[at].id));
+        all.into_iter().map(|(build, _)| build).collect()
+    }
+
+    fn listed(&self, at: usize) -> Listed {
+        let file = (self.0.home.releases(&self.0.ports[at].id)).join("versions.toml");
+        let read = match fs::read_to_string(&file) {
+            Ok(text) => Releases::read(&text),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Listed::Nothing,
+            Err(e) => Err(e.to_string()),
+        };
+        match read {
+            Ok(list) => Listed::List(list),
+            Err(e) => {
+                log::warn!("{}: {e}", file.display());
+                Listed::Unreadable
+            }
+        }
+    }
+
+    fn load(&self, at: usize, version: Version, stop: &AtomicBool) {
+        let Inside { home, ports, .. } = &*self.0;
+        let id = &ports[at].id;
+        // it may be here already: the player went back from it
+        let is_here = |builds: &[Build]| builds.iter().any(|build| build.version == version);
+        let builds = self.builds(at);
+        if is_here(&builds) {
+            return self.say(Event::Loaded(at, builds));
+        }
+        // the list is read anew: it may have changed since the launcher was opened
+        let listed = self.listed(at);
+        let release = match &listed {
+            Listed::List(list) => list.of(version),
+            _ => None,
+        };
+        let Some(release) = release else {
+            log::warn!("{id}: version {version} is not in the list any more");
+            let gone = system::why(&io::ErrorKind::NotFound.into());
+            return self.say(Event::NotLoaded(at, NotLoaded::System(gone)));
+        };
+        log::info!("{id}: installing {version}");
+        let done = install::install(
+            release,
+            &home.releases(id),
+            &home.versions(id),
+            &home.loading(id),
+            stop,
+            &|percent| self.say(Event::Loading(at, percent)),
+        );
+        self.say(match done {
+            Ok(()) => {
+                log::info!("{id}: {version} is installed");
+                Event::Loaded(at, self.builds(at))
+            }
+            Err(install::Failed::Stopped) => Event::Stopped(at),
+            Err(install::Failed::Damaged(why)) => {
+                log::error!("{id}: {version}: {why}");
+                Event::NotLoaded(at, NotLoaded::Damaged)
+            }
+            Err(install::Failed::Held(e)) => {
+                log::error!("{id}: {version}: {e}");
+                Event::NotLoaded(at, NotLoaded::System(Why::Busy))
+            }
+            Err(install::Failed::System(e)) => {
+                log::error!("{id}: {version}: {e}");
+                Event::NotLoaded(at, NotLoaded::System(system::why(&e)))
+            }
+        });
     }
 
     fn log(&self, at: usize) -> PathBuf {
@@ -155,6 +261,8 @@ impl Engine {
             &log,
             &format!("{} {}, built {built}", ports[at].name, build.version),
         );
+        let id = &ports[at].id;
+        let wrote = saves::before(home, id, build.version)?;
         let start = build.run.start(&Places {
             app,
             original,
@@ -164,7 +272,7 @@ impl Engine {
         // a log that cannot be written does not stand in the way of the game
         let log = (File::options().append(true).create(true).open(&log))
             .inspect_err(|e| log::warn!("{}: {e}", log.display()));
-        run::game(&start, app, log.ok())
+        run::game(&start, app, log.ok()).inspect_err(|_| saves::not_started(home, id, wrote))
     }
 
     fn show(&self, place: Place) {
@@ -178,6 +286,13 @@ impl Engine {
             Place::Saves(at) => {
                 let saves = home.saves(&ports[at].id);
                 fs::create_dir_all(&saves).and_then(|()| run::show(&saves))
+            }
+            Place::Backups(at) => {
+                let backups = home.backups(&ports[at].id);
+                if !saves::are_copied(&backups) {
+                    return self.say(Event::NoCopies);
+                }
+                run::show(&backups)
             }
             Place::Log(at) => {
                 let log = self.log(at);
@@ -215,6 +330,17 @@ impl Engine {
 
 /// How the line begins that says the game did not start.
 const NOT_STARTED: &str = "did not start";
+
+/// The version the log is of: its first line is the launcher's.
+fn version_in(log: &Path, name: &str) -> Option<Version> {
+    let mut line = String::new();
+    let file = File::open(log).ok()?;
+    io::BufReader::new(file.take(256))
+        .read_line(&mut line)
+        .ok()?;
+    let rest = line.strip_prefix("[launcher] ")?.strip_prefix(name)?;
+    rest.split(',').next()?.trim().parse().ok()
+}
 
 /// A line of the launcher's own in the log of the game: which version ran and how it ended go with feedback.
 fn note(log: &Path, text: &str) {
@@ -312,10 +438,6 @@ fn versions(folder: &Path) -> Vec<(Build, PathBuf)> {
             (named && app.join(&build.run.exe).is_file()).then_some((build, app))
         })
         .collect()
-}
-
-fn newest(folder: &Path) -> Option<(Build, PathBuf)> {
-    (versions(folder).into_iter()).max_by_key(|(build, _)| build.version)
 }
 
 #[cfg(test)]

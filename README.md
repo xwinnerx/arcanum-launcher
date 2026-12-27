@@ -12,10 +12,11 @@ The program is for Windows, in English and Russian, made with Rust and [egui](ht
 Works:
 
 - **Play**: finds the original (GOG, Steam or a folder the player chooses), starts the game, keeps its log, tells when it crashed.
+- **Install and update**: from a folder on the disk; the saves are copied, and the version before can be played again.
 - **Feedback**: saved to a folder, with the logs and the last save if the player wants.
 - News, settings, credits, the menu of the card.
 
-Not there yet: downloading and updating the game, sending feedback, the installer. The order of work is in the [plan](docs/plan.md).
+Not there yet: downloading from the internet, sending feedback, the installer. The order of work is in the [plan](docs/plan.md).
 
 ## Run it
 
@@ -28,6 +29,12 @@ cargo xtask dist
 
 `dist` puts the launcher and the game together. Saves, settings and feedback live in `dist/home`: **do not delete the `dist` folder**.
 Running `dist` again does not touch them.
+
+To see an update, pack the game as a newer version and open the launcher again:
+
+```powershell
+cargo xtask pack 0.1.1
+```
 
 `dist/licences.txt` and the `licences.txt` beside the game name the work of others both are built with.
 

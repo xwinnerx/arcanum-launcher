@@ -8,3 +8,4 @@ One decision, one file: what was decided, why, and what follows from it. A decis
 | [0002](0002-rust-and-egui.md) | Rust and egui, threads without async |
 | [0003](0003-updates-by-wish.md) | Updates are the player's choice |
 | [0004](0004-own-copy-of-the-original.md) | The player has their own copy of the original |
+| [0005](0005-a-version-is-an-archive-in-a-list.md) | A version is an archive, named in a list with its SHA-256 |

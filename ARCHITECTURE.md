@@ -23,7 +23,7 @@ Dependencies go only downwards.
 | --- | --- | --- |
 | `core` | the port, versions, the states of the card, transitions, all words in both languages, the feedback letter | — |
 | `platform` | folders, the registry, GOG and Steam, the language and fonts of Windows, starting programs | `core` |
-| `engine` | does the work on background threads: the search, the start, feedback; settings are written at once, in their order | `core`, `platform` |
+| `engine` | does the work on background threads: the search, installing, the start, feedback; settings are written at once, in their order | `core`, `platform` |
 | `ui` | draws the window and tells what the player did | `core` |
 | `app` | the program `launcher`: joins the parts, draws frames without a window | all |
 | `xtask` | checks, frames, the folder ready to be started | `core` |
@@ -47,16 +47,19 @@ player ─► ui ──Msg──► core::Model::update ──Task──► engi
 | --- | --- | --- |
 | `Looking` | "Searching…", off | looking for the original |
 | `NoOriginal` | "Choose folder" | the original is not found |
-| `NotInstalled` | "Install" | where the original is from; while there is nowhere to install from, the button is off |
+| `NotInstalled` | "Install", off | why: there is nowhere to install from, the list of versions could not be read, or it needs a newer launcher |
+| `Installable` | "Install" | the version, and where the original is from |
 | `Loading` | "Cancel" | a bar and per cent |
 | `Updating` | "Cancel" and "Play" | the same, while the version there is can be played |
 | `Ready` | "Play" | the version |
 | `Newer` | "Play" and "Update to …" | which version is out |
-| `Unchecked` | "Play" | updates were not checked |
-| `Running` | "Running", off | the version |
+| `Unchecked` | "Play" | the list of versions could not be read |
+| `Running` | "Running", off | the version that runs; one installed meanwhile takes its turn when the game ends |
 
-A trouble (`Trouble`: the game crashed or did not start, a wrong folder, a broken download) is a line, not a state: it takes no
-button away. After a crash or a start that failed the line leads to feedback, with the logs attached.
+A trouble (`Trouble`: the game crashed or did not start, a wrong folder, a version that was not installed) is a line, not a state: it
+takes no button away and is shown under the bar too. Of two the one about the game is told first, the other after it. After a crash or a start that failed the line leads to feedback, with the logs attached.
+
+A version made for a newer launcher is told of in the line and not offered. The menu of the card has the way back to the version before.
 
 ## The launcher's folder
 
@@ -64,16 +67,20 @@ button away. After a crash or a start that failed the line leads to feedback, wi
 
 ```text
 home/
-├─ settings.toml                 the language, the chosen folder of the original; if unreadable, copied to settings.bad
+├─ settings.toml                 the language, the chosen folder of the original, the version gone back to; if unreadable, copied to settings.bad
 ├─ launcher.log                  the launcher's log, new at every start; launcher-before.log is that of the start before
 ├─ launcher.lock                 held by the open launcher: a second one says so and closes
 ├─ games/arcanum/0.1.0/          a version of the game: the program and game.toml
+├─ releases/arcanum/             versions to be had: versions.toml and the archives
+├─ loading/arcanum/              a version being installed; gone when it is done
 ├─ data/arcanum/saves/           saves and settings of the game
+├─ data/arcanum/backups/         copies of the saves, 0001-0.1.0: those of version 0.1.0
+├─ data/arcanum/version.txt      the version that wrote the saves; "copied" after it when they are copied since
 ├─ data/arcanum/logs/            game.log, and game-before.log of the run before; the launcher writes the version and the exit code there
 └─ reports/0001/                 feedback: letter.txt, the logs, the save
 ```
 
-Of several versions the newest is started. A folder whose name is not the version in its `game.toml` is passed by.
+Of several versions the newest is started, unless the player went back to an older one. A folder whose name is not the version in its `game.toml` is passed by.
 
 ## Rules
 
@@ -92,5 +99,7 @@ Of several versions the newest is started. A folder whose name is not the versio
 | the player is told of an error in the launcher's language, the words of Windows go to `launcher.log` | the types: `Why` |
 | the text of feedback is not written to the launcher's log | by eye |
 | an update never takes "Play" away | a test |
+| nothing of a version is unpacked before its SHA-256 is right, and it comes into its place whole | tests |
+| another version is not started before the saves are copied | a test |
 
-Once there are downloads: nothing is unpacked or started before its signature and checksum are verified.
+Once there are downloads the list of versions has to be signed: nothing is taken from it before its signature is verified.

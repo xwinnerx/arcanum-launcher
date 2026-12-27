@@ -9,7 +9,7 @@ use launcher_core::report::{Draft, Facts, anonymous, letter};
 use launcher_core::words::Words;
 use launcher_platform::system;
 
-use crate::{Engine, newest};
+use crate::{Engine, version_in};
 
 /// Of a long log its end is taken: there it says what went wrong.
 const LOG_MOST: u64 = 1024 * 1024;
@@ -17,10 +17,19 @@ const LOG_MOST: u64 = 1024 * 1024;
 impl Engine {
     pub(crate) fn save_report(&self, at: usize, draft: &Draft, lang: Lang) -> io::Result<PathBuf> {
         let (home, port) = (&self.0.home, &self.0.ports[at]);
-        let build = newest(&home.versions(&port.id));
+        // what the log is of, though it did not start or is gone since; the newest one before the first start
+        let words = Words::of(lang);
+        let builds = self.builds(at);
+        let version = match version_in(&self.log(at), &port.name) {
+            Some(ran) => Some(
+                (builds.iter().find(|build| build.version == ran))
+                    .map_or_else(|| words.version_only(ran), |build| words.version(build)),
+            ),
+            None => (builds.iter().max_by_key(|build| build.version)).map(|b| words.version(b)),
+        };
         let facts = Facts {
             game: port.name.clone(),
-            version: build.map(|(build, _)| Words::of(lang).version(&build)),
+            version,
             launcher: self.0.launcher,
             system: system::version(),
         };

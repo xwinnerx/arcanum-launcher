@@ -11,6 +11,8 @@ workspace = true
 launcher-core.workspace = true
 launcher-platform.workspace = true
 log.workspace = true
+sha2.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 toml.workspace = true

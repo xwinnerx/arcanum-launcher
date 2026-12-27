@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use crate::build::{Build, Version};
-use crate::card::{Copy, Deed, Found, Game, Store, Trouble};
+use crate::card::{Copy, Deed, Found, Game, Listed, Loading, Newer, NotLoaded, Store, Trouble};
 use crate::port::Lang;
 use crate::report::Draft;
 use crate::settings::Settings;
@@ -54,6 +54,9 @@ pub enum Note {
     NotShown(Why),
     NoLog,
     NotKept(Why),
+    /// The version before is played again; the copies of the saves are those of this game.
+    Back(Version, usize),
+    NoCopies,
 }
 
 /// What can go with feedback: how long the log is, and the name and length of the last save.
@@ -74,8 +77,6 @@ pub struct Model {
     pub own: Own,
     pub note: Option<Note>,
     pub attached: Attached,
-    /// There is a place new versions come from. Without one nothing is offered to install.
-    pub loads: bool,
     pub settings: Settings,
 }
 
@@ -84,6 +85,8 @@ pub struct Model {
 pub enum Place {
     Original(usize),
     Saves(usize),
+    /// The copies of the saves made when the version changed.
+    Backups(usize),
     Log(usize),
     /// The folder of the logs: feedback takes that of the run before too.
     Logs(usize),
@@ -114,19 +117,29 @@ pub enum Event {
     Searched(usize, Option<Found>),
     /// The player chose a folder, or none; the name is of what the folder lacks.
     Chosen(usize, Option<(PathBuf, Option<String>)>),
-    /// The version of a game there is on the disk.
-    Installed(usize, Option<Build>),
+    /// The versions of a game there are on the disk.
+    Installed(usize, Vec<Build>),
+    /// What versions there are to be had.
+    Listed(usize, Listed),
     NotStarted(usize, Why),
     /// The version that was to be started is not on the disk any more.
     BuildGone(usize),
     /// The folder of the original is gone since it was found.
     OriginalGone(usize),
     Ended(usize, Option<i32>),
-    NotLoaded(usize),
+    /// So much of a version is installed, in per cent.
+    Loading(usize, u8),
+    /// It is, and these are on the disk now.
+    Loaded(usize, Vec<Build>),
+    /// The player stopped it.
+    Stopped(usize),
+    NotLoaded(usize, NotLoaded),
     Attached(Attached),
     Saved(Result<PathBuf, Why>),
     NotShown(Why),
     NoLog,
+    /// The saves were not copied yet.
+    NoCopies,
     NotKept(Why),
 }
 
@@ -135,10 +148,10 @@ pub enum Task {
     /// Look for the original; the folder the player once chose is looked at first.
     Search(usize, Option<PathBuf>),
     LookAtDisk(usize),
+    LookForNewer(usize),
     AskFolder(usize),
     Play(usize, Build, PathBuf),
-    /// Get a version, the newest one when none is named.
-    Load(usize, Option<Version>),
+    Load(usize, Version),
     StopLoading(usize),
     LoadOwn,
     Show(Place),
@@ -164,11 +177,13 @@ impl Model {
             own,
             note: None,
             attached: Attached::default(),
-            loads: false,
             settings,
         };
         let tasks = (0..model.games.len())
-            .flat_map(|at| model.search(at).into_iter().chain([Task::LookAtDisk(at)]))
+            .flat_map(|at| {
+                let disk = [Task::LookAtDisk(at), Task::LookForNewer(at)];
+                model.search(at).into_iter().chain(disk)
+            })
             .collect();
         (model, tasks)
     }
@@ -218,14 +233,17 @@ impl Model {
     }
 
     fn deed(&mut self, at: usize, deed: Deed) -> Vec<Task> {
-        if matches!(deed, Deed::Install | Deed::Update(_)) && !self.loads {
-            return vec![];
-        }
         let Some(game) = self.games.get_mut(at) else {
             return vec![];
         };
         // another folder is chosen from the menu of the card too, whatever its buttons are
-        let from_menu = deed == Deed::ChooseFolder && !game.running;
+        let from_menu = match deed {
+            Deed::ChooseFolder => !game.running,
+            Deed::Back(version) => {
+                !game.running && game.loading.is_none() && game.before() == Some(version)
+            }
+            _ => false,
+        };
         if !from_menu && !game.card().offers(deed) {
             return vec![];
         }
@@ -242,12 +260,37 @@ impl Model {
                 let folder = found.folder.clone();
                 // from this moment: a second press must not start a second game
                 game.running = true;
-                game.trouble = None;
+                // what was seen is forgotten; what stood behind it is told next
+                if game.trouble.take().is_none() {
+                    game.not_loaded = None;
+                }
                 self.about = at;
                 vec![Task::Play(at, build, folder)]
             }
-            Deed::Install => vec![Task::Load(at, None)],
-            Deed::Update(version) => vec![Task::Load(at, Some(version))],
+            Deed::Install | Deed::Update(_) => {
+                let version = match (deed, game.newer) {
+                    (Deed::Update(version), _) | (_, Newer::Out(version)) => version,
+                    _ => return vec![],
+                };
+                // from this moment: a second press must not start a second one
+                game.loading = Some(Loading {
+                    version,
+                    percent: 0,
+                });
+                (game.trouble, game.not_loaded) = (None, None);
+                // forward again: what was said of going back is over
+                if matches!(self.note, Some(Note::Back(_, of)) if of == at) {
+                    self.note = None;
+                }
+                vec![Task::Load(at, version)]
+            }
+            Deed::Back(version) => {
+                (game.trouble, game.not_loaded) = (None, None);
+                (self.settings.versions).insert(game.port.id.clone(), version);
+                self.choose(at);
+                self.note = Some(Note::Back(version, at));
+                vec![Task::Keep(self.settings.clone())]
+            }
             Deed::Cancel => vec![Task::StopLoading(at)],
         }
     }
@@ -259,6 +302,7 @@ impl Model {
             Event::Saved(Err(why)) => self.note = Some(Note::NotSaved(why)),
             Event::NotShown(why) => self.note = Some(Note::NotShown(why)),
             Event::NoLog => self.note = Some(Note::NoLog),
+            Event::NoCopies => self.note = Some(Note::NoCopies),
             Event::NotKept(why) => self.note = Some(Note::NotKept(why)),
             Event::Searched(at, found) => self.with(at, |game| {
                 // the player may have shown the folder before a slow search came to its end
@@ -267,36 +311,98 @@ impl Model {
                 }
             }),
             Event::Chosen(at, answer) => return self.chosen(at, answer),
-            Event::Installed(at, build) => self.with(at, |game| {
-                game.build = build;
-                game.looked = true;
+            Event::Installed(at, builds) => {
+                self.with(at, |game| {
+                    game.builds = builds;
+                    game.looked = true;
+                });
+                self.choose(at);
+            }
+            Event::Listed(at, listed) => {
+                self.with(at, |game| game.listed = listed);
+                self.choose(at);
+            }
+            Event::Loading(at, percent) => self.with(at, |game| {
+                if let Some(loading) = &mut game.loading {
+                    loading.percent = percent;
+                }
             }),
-            Event::NotStarted(at, why) => self.with(at, |game| {
-                game.running = false;
-                game.trouble = Some(Trouble::NotStarted(why));
-            }),
+            Event::Loaded(at, builds) => {
+                self.with(at, |game| {
+                    game.loading = None;
+                    game.builds = builds;
+                });
+                // the player asked for the new one: it is played from now on
+                let held = (self.games.get(at))
+                    .and_then(|game| self.settings.versions.remove(&game.port.id));
+                self.choose(at);
+                if held.is_some() {
+                    return vec![Task::Keep(self.settings.clone())];
+                }
+            }
+            Event::Stopped(at) => self.with(at, |game| game.loading = None),
+            Event::NotStarted(at, why) => {
+                self.with(at, |game| game.trouble = Some(Trouble::NotStarted(why)));
+                self.over(at);
+            }
             Event::BuildGone(at) => {
-                self.with(at, |game| game.running = false);
+                self.over(at);
                 return vec![Task::LookAtDisk(at)];
             }
             Event::OriginalGone(at) => {
-                self.with(at, |game| {
-                    game.running = false;
-                    game.copy = Copy::Looking;
-                });
+                self.with(at, |game| game.copy = Copy::Looking);
+                self.over(at);
                 // it may be in a store too
                 return self.search(at).into_iter().collect();
             }
-            Event::Ended(at, code) => self.with(at, |game| {
-                game.running = false;
-                game.trouble = (code != Some(0)).then_some(Trouble::Crashed(code));
-            }),
-            Event::NotLoaded(at) => self.with(at, |game| {
+            Event::Ended(at, code) => {
+                if code != Some(0) {
+                    self.with(at, |game| game.trouble = Some(Trouble::Crashed(code)));
+                }
+                self.over(at);
+            }
+            Event::NotLoaded(at, why) => self.with(at, |game| {
                 game.loading = None;
-                game.trouble = Some(Trouble::NotLoaded);
+                game.not_loaded = Some(why);
             }),
         }
         vec![]
+    }
+
+    /// The game does not run any more: a version that came meanwhile takes its turn.
+    fn over(&mut self, at: usize) {
+        self.with(at, |game| game.running = false);
+        self.choose(at);
+    }
+
+    /// Of the versions on the disk, the one that is played: that which the player went back to, else the newest. And what there is newer
+    /// than it. The disk and the list are looked at at once, and either may answer first.
+    fn choose(&mut self, at: usize) {
+        let launcher = self.own.version;
+        // while one runs, it is that one the card tells of
+        let Some(game) = self.games.get_mut(at).filter(|game| !game.running) else {
+            return;
+        };
+        let newest = game.builds.iter().max_by_key(|build| build.version);
+        let held = self.settings.versions.get(&game.port.id);
+        let held = held.and_then(|v| game.builds.iter().find(|build| build.version == *v));
+        let build = held.or(newest).cloned();
+        let have = build.as_ref().map(|build| build.version);
+        let here = newest.map(|build| build.version);
+        game.build = build;
+        let list = match &game.listed {
+            Listed::List(list) => Some(list),
+            _ => None,
+        };
+        let out = list.and_then(|list| list.newest_for(launcher));
+        let out = out.map(|release| release.version).max(here);
+        let top = list.and_then(|list| list.newest()).map(|r| r.version);
+        game.newer = match (out, top) {
+            (Some(out), _) if Some(out) > have => Newer::Out(out),
+            (_, Some(top)) if Some(top) > have => Newer::ForNewerLauncher(top),
+            _ if game.listed == Listed::Unreadable => Newer::Unknown,
+            _ => Newer::No,
+        };
     }
 
     /// The player's answer about the folder. A wrong one takes nothing away: the game that was found stays found.
@@ -344,7 +450,8 @@ impl Model {
 mod tests {
     use super::*;
     use crate::card::Card;
-    use crate::card::tests::{ready, version};
+    use crate::card::tests::{build, ready, version};
+    use crate::release::{Release, Releases};
 
     fn model(game: Game) -> Model {
         let own = Own {
@@ -380,7 +487,11 @@ mod tests {
         let (_, tasks) = Model::new(settings, Lang::En, vec![ready()], own);
         assert_eq!(
             tasks,
-            [Task::Search(0, Some("D:/A".into())), Task::LookAtDisk(0)]
+            [
+                Task::Search(0, Some("D:/A".into())),
+                Task::LookAtDisk(0),
+                Task::LookForNewer(0)
+            ]
         );
     }
 
@@ -502,18 +613,170 @@ mod tests {
     #[test]
     fn an_update_is_loaded_only_when_the_player_says_so() {
         let mut model = model(ready());
-        model.games[0].newer = crate::card::Newer::Out(version("0.3.1"));
+        let update = || Msg::Do(0, Deed::Update(version("0.3.1")));
         // nowhere to take it from
-        assert_eq!(model.update(Msg::Do(0, Deed::Update(version("0.3.1")))), []);
-        model.loads = true;
+        assert_eq!(model.update(update()), []);
+        model.update(Msg::Happened(Event::Listed(0, list(&["0.3.0", "0.3.1"]))));
         assert_eq!(model.update(Msg::Do(0, Deed::Install)), []);
-        let tasks = model.update(Msg::Do(0, Deed::Update(version("0.3.1"))));
-        assert_eq!(tasks, [Task::Load(0, Some(version("0.3.1")))]);
+        assert_eq!(model.update(update()), [Task::Load(0, version("0.3.1"))]);
+        // a second press does not start a second one
+        assert_eq!(model.update(update()), []);
         // and the old one is still played
         assert!(matches!(
             model.update(Msg::Do(0, Deed::Play))[..],
             [Task::Play(0, _, _)]
         ));
+    }
+
+    fn list(numbers: &[&str]) -> Listed {
+        let all = numbers.iter().map(|number| Release {
+            version: version(number),
+            built: None,
+            archive: "a.zip".to_owned(),
+            size: 1,
+            sha256: String::new(),
+            launcher: None,
+            news: None,
+        });
+        Listed::List(Releases { all: all.collect() })
+    }
+
+    #[test]
+    fn a_version_that_is_installed_is_played_and_the_one_before_can_be() {
+        let mut model = model(ready());
+        model.update(Msg::Happened(Event::Listed(0, list(&["0.3.1"]))));
+        model.update(Msg::Do(0, Deed::Update(version("0.3.1"))));
+        model.update(Msg::Happened(Event::Loading(0, 45)));
+        assert_eq!(model.games[0].loading.unwrap().percent, 45);
+        let both = vec![build("0.3.0"), build("0.3.1")];
+        assert_eq!(model.update(Msg::Happened(Event::Loaded(0, both))), []);
+        assert_eq!(model.games[0].card(), Card::Ready);
+        assert_eq!(model.games[0].build, Some(build("0.3.1")));
+
+        // back, and it is remembered
+        let back = Deed::Back(version("0.3.0"));
+        let tasks = model.update(Msg::Do(0, back));
+        assert_eq!(tasks, [Task::Keep(model.settings.clone())]);
+        assert_eq!(model.games[0].build, Some(build("0.3.0")));
+        assert_eq!(model.games[0].card(), Card::Newer(version("0.3.1")));
+        assert_eq!(model.settings.versions["arcanum"], version("0.3.0"));
+        // there is none before it
+        assert_eq!(model.update(Msg::Do(0, back)), []);
+
+        // and forward again
+        model.update(Msg::Do(0, Deed::Update(version("0.3.1"))));
+        let both = vec![build("0.3.1"), build("0.3.0")];
+        let tasks = model.update(Msg::Happened(Event::Loaded(0, both)));
+        assert_eq!(tasks, [Task::Keep(model.settings.clone())]);
+        assert_eq!(model.games[0].build, Some(build("0.3.1")));
+        assert!(model.settings.versions.is_empty());
+    }
+
+    #[test]
+    fn a_version_that_was_not_installed_takes_nothing_away() {
+        for (event, trouble) in [
+            (Event::Stopped(0), None),
+            (
+                Event::NotLoaded(0, NotLoaded::Damaged),
+                Some(Trouble::NotLoaded(NotLoaded::Damaged)),
+            ),
+        ] {
+            let mut model = model(ready());
+            model.update(Msg::Happened(Event::Listed(0, list(&["0.3.1"]))));
+            model.update(Msg::Do(0, Deed::Update(version("0.3.1"))));
+            assert_eq!(
+                model.update(Msg::Do(0, Deed::Cancel)),
+                [Task::StopLoading(0)]
+            );
+            model.update(Msg::Happened(event));
+            assert_eq!(model.games[0].card(), Card::Newer(version("0.3.1")));
+            assert_eq!(model.games[0].wrong(), trouble);
+            // the next try forgets the trouble
+            model.update(Msg::Do(0, Deed::Update(version("0.3.1"))));
+            assert_eq!(model.games[0].wrong(), None);
+        }
+    }
+
+    #[test]
+    fn an_update_that_comes_during_a_game_waits_for_its_end() {
+        let mut model = model(ready());
+        model.update(Msg::Happened(Event::Listed(0, list(&["0.3.1"]))));
+        model.update(Msg::Do(0, Deed::Update(version("0.3.1"))));
+        model.update(Msg::Do(0, Deed::Play));
+        let both = vec![build("0.3.0"), build("0.3.1")];
+        model.update(Msg::Happened(Event::Loaded(0, both)));
+        assert_eq!(model.games[0].card(), Card::Running);
+        assert_eq!(model.games[0].build, Some(build("0.3.0")));
+        model.update(Msg::Happened(Event::Ended(0, Some(0))));
+        assert_eq!(model.games[0].card(), Card::Ready);
+        assert_eq!(model.games[0].build, Some(build("0.3.1")));
+    }
+
+    #[test]
+    fn no_trouble_hides_another_for_good() {
+        let damaged = Some(Trouble::NotLoaded(NotLoaded::Damaged));
+        let crashed = Some(Trouble::Crashed(Some(101)));
+        for (code, first) in [(0, &damaged), (101, &crashed)] {
+            let mut model = model(ready());
+            model.update(Msg::Happened(Event::Listed(0, list(&["0.3.1"]))));
+            model.update(Msg::Do(0, Deed::Update(version("0.3.1"))));
+            model.update(Msg::Do(0, Deed::Play));
+            model.update(Msg::Happened(Event::NotLoaded(0, NotLoaded::Damaged)));
+            model.update(Msg::Happened(Event::Ended(0, Some(code))));
+            assert_eq!(&model.games[0].wrong(), first);
+            // the crash was seen; the update that failed is told after it, and once
+            model.update(Msg::Do(0, Deed::Play));
+            model.update(Msg::Happened(Event::Ended(0, Some(0))));
+            let next = if code == 0 { &None } else { &damaged };
+            assert_eq!(&model.games[0].wrong(), next);
+        }
+    }
+
+    #[test]
+    fn the_line_about_going_back_goes_with_going_forward() {
+        let mut model = model(ready());
+        let both = vec![build("0.3.0"), build("0.3.1")];
+        model.update(Msg::Happened(Event::Installed(0, both)));
+        model.update(Msg::Do(0, Deed::Back(version("0.3.0"))));
+        assert_eq!(model.note, Some(Note::Back(version("0.3.0"), 0)));
+        model.update(Msg::Do(0, Deed::Update(version("0.3.1"))));
+        assert_eq!(model.note, None);
+    }
+
+    #[test]
+    fn the_disk_and_the_list_may_answer_in_any_order() {
+        for disk_first in [true, false] {
+            let mut model = model(Game {
+                builds: vec![],
+                build: None,
+                looked: false,
+                ..ready()
+            });
+            let disk = Event::Installed(0, vec![build("0.3.0")]);
+            let mut events = [disk, Event::Listed(0, list(&["0.3.1", "0.2.0"]))];
+            if !disk_first {
+                events.reverse();
+            }
+            for event in events {
+                model.update(Msg::Happened(event));
+            }
+            assert_eq!(model.games[0].card(), Card::Newer(version("0.3.1")));
+        }
+    }
+
+    #[test]
+    fn a_version_for_a_newer_launcher_is_told_of_and_not_offered() {
+        let mut model = model(ready());
+        let Listed::List(mut all) = list(&["0.3.0", "0.4.0"]) else {
+            unreachable!()
+        };
+        all.all[1].launcher = Some(version("9.0.0"));
+        model.update(Msg::Happened(Event::Listed(0, Listed::List(all))));
+        let game = &model.games[0];
+        assert_eq!(game.newer, Newer::ForNewerLauncher(version("0.4.0")));
+        assert_eq!(game.card(), Card::Ready);
+        model.update(Msg::Happened(Event::Listed(0, Listed::Unreadable)));
+        assert_eq!(model.games[0].card(), Card::Unchecked);
     }
 
     #[test]

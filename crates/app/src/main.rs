@@ -1,5 +1,6 @@
 //! The launcher: puts the parts together. Without arguments it opens its window; `--shots <folder>` writes the frames of all its
-//! states without one, `--live <file.png>` opens the window, writes what is on the screen and closes it.
+//! states without one, `--live <file.png> [seconds]` opens the window, writes what is on the screen and closes it,
+//! after that many seconds if they are named.
 
 // a program with a window has no console; a build for work keeps it
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -24,8 +25,11 @@ fn main() -> ExitCode {
             None => Err("--shots <folder>".into()),
         },
         Some("--live") => match args.next() {
-            Some(file) => open(Some(file.into())),
-            None => Err("--live <file.png>".into()),
+            Some(file) => {
+                let seconds = args.next().and_then(|a| a.to_str()?.parse().ok());
+                open(Some((file.into(), seconds.unwrap_or(0))))
+            }
+            None => Err("--live <file.png> [seconds]".into()),
         },
         _ => open(None),
     };
@@ -45,7 +49,7 @@ fn main() -> ExitCode {
 
 type Done = Result<(), Box<dyn std::error::Error>>;
 
-fn open(live: Option<PathBuf>) -> Done {
+fn open(live: Option<(PathBuf, u64)>) -> Done {
     let home = Home::find()?;
     let Some(_taken) = home.take()? else {
         let lang = launcher_engine::settings(&home).lang;

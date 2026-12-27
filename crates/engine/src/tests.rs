@@ -3,7 +3,9 @@
 use std::sync::mpsc::{Receiver, channel};
 
 use launcher_core::build::Run;
+use launcher_core::model::Why;
 use launcher_core::port::Lang;
+use launcher_core::release::Release;
 use launcher_core::report::Draft;
 
 use super::*;
@@ -80,10 +82,10 @@ fn toml_of(build: &Build) -> String {
 }
 
 #[test]
-fn of_two_versions_the_newer_is_played() {
+fn only_whole_versions_are_found() {
     let stage = Stage::new("newer");
     stage.engine.run(Task::LookAtDisk(0));
-    assert!(matches!(stage.next(), Event::Installed(0, None)));
+    assert!(matches!(stage.next(), Event::Installed(0, builds) if builds.is_empty()));
     stage.install("0.9.0", "");
     let newer = stage.install("0.10.0", "");
     // a copy, or a version that is not all there yet, is not started
@@ -94,10 +96,11 @@ fn of_two_versions_the_newer_is_played() {
     // a folder without a program is no version
     fs::create_dir_all(stage.engine.0.home.versions("arcanum").join("0.11.0")).unwrap();
     stage.engine.run(Task::LookAtDisk(0));
-    let Event::Installed(0, Some(build)) = stage.next() else {
+    let Event::Installed(0, builds) = stage.next() else {
         panic!()
     };
-    assert_eq!(build, newer);
+    assert_eq!(builds.len(), 2);
+    assert!(builds.contains(&newer));
 }
 
 #[test]
@@ -246,7 +249,10 @@ fn the_built_game_draws_its_menu() {
     let port = Port::read(include_str!("../../../ports/arcanum/port.toml")).unwrap();
     let found = original::find(&port.original, None).expect("the original");
     let dist = Home::at(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dist/home"));
-    let (mut build, app) = newest(&dist.versions("arcanum")).expect("cargo xtask dist");
+    let here = versions(&dist.versions("arcanum")).into_iter();
+    let (mut build, app) = here
+        .max_by_key(|(build, _)| build.version)
+        .expect("cargo xtask dist");
     let shot = stage.folder.join("menu.bmp");
     build.run.exe = app.join(&build.run.exe).display().to_string();
     let more = ["--screen", "menu", "--shot", shot.to_str().unwrap()];
@@ -308,4 +314,376 @@ fn of_a_long_log_no_half_of_a_path_is_left() {
             .unwrap()
             .contains("nna")
     );
+}
+
+/// An archive of a version, and the list that tells of it, in the place versions come from.
+fn publish(stage: &Stage, version: &str, files: &[(&str, &str)]) -> Release {
+    let folder = stage.engine.0.home.releases("arcanum");
+    fs::create_dir_all(&folder).unwrap();
+    let archive = format!("arcanum-{version}.zip");
+    let mut zip = zip::ZipWriter::new(File::create(folder.join(&archive)).unwrap());
+    for (name, text) in files {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+    let bytes = fs::read(folder.join(&archive)).unwrap();
+    let release = Release {
+        version: version.parse().unwrap(),
+        built: None,
+        archive,
+        size: bytes.len() as u64,
+        sha256: sum(&bytes),
+        launcher: None,
+        news: None,
+    };
+    list(stage, &release);
+    release
+}
+
+fn sum(bytes: &[u8]) -> String {
+    use sha2::Digest as _;
+    let sum = sha2::Sha256::digest(bytes);
+    sum.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn list(stage: &Stage, release: &Release) {
+    let all = vec![release.clone()];
+    let file = (stage.engine.0.home.releases("arcanum")).join("versions.toml");
+    fs::write(file, Releases { all }.write().unwrap()).unwrap();
+}
+
+fn about(version: &str) -> String {
+    format!("version = \"{version}\"\n[run]\nexe = \"game.exe\"\n")
+}
+
+impl Stage {
+    /// The letter of feedback without the launcher's own version, which is a version too.
+    fn letter(&self) -> String {
+        let draft = Draft {
+            text: "x".to_owned(),
+            ..Draft::default()
+        };
+        self.engine.run(Task::Save(0, draft, Lang::En));
+        let folder = match self.next() {
+            Event::Saved(Ok(folder)) => folder,
+            event => panic!("{event:?}"),
+        };
+        let letter = fs::read_to_string(folder.join("letter.txt")).unwrap();
+        let lines = letter.lines().filter(|line| !line.contains("auncher"));
+        lines.collect::<Vec<_>>().join("\n")
+    }
+
+    /// Installs a version; what came of it in the end, and the per cents told before.
+    fn load(&self, version: &str) -> (Event, Vec<u8>) {
+        self.engine.run(Task::Load(0, version.parse().unwrap()));
+        let mut told = vec![];
+        loop {
+            match self.next() {
+                Event::Loading(0, percent) => told.push(percent),
+                event => return (event, told),
+            }
+        }
+    }
+
+    /// The names of the versions' folders, and that nothing is left aside.
+    fn folders(&self) -> Vec<String> {
+        assert!(!self.engine.0.home.loading("arcanum").exists());
+        let folder = self.engine.0.home.versions("arcanum");
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        let mut names: Vec<String> = entries
+            .map(|e| e.file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+#[test]
+fn a_version_is_installed_from_its_archive() {
+    let stage = Stage::new("install");
+    stage.engine.run(Task::LookForNewer(0));
+    assert!(matches!(stage.next(), Event::Listed(0, Listed::Nothing)));
+    let text = about("0.2.0");
+    let files = [
+        ("game.toml", text.as_str()),
+        ("game.exe", "MZ"),
+        ("hd/art/меню.txt", "x"),
+    ];
+    publish(&stage, "0.2.0", &files);
+    stage.engine.run(Task::LookForNewer(0));
+    assert!(matches!(stage.next(), Event::Listed(0, Listed::List(list)) if list.all.len() == 1));
+
+    // what is left there of an earlier try, which is no version, does not stand in the way
+    let place = stage.engine.0.home.versions("arcanum").join("0.2.0");
+    fs::create_dir_all(&place).unwrap();
+    fs::write(place.join("rest"), "").unwrap();
+    let (event, told) = stage.load("0.2.0");
+    assert!(matches!(event, Event::Loaded(0, builds) if builds.len() == 1));
+    assert!(told.is_sorted() && told.last() == Some(&100), "{told:?}");
+    assert_eq!(stage.folders(), ["0.2.0"]);
+    assert_eq!(
+        fs::read_to_string(place.join("hd/art/меню.txt")).unwrap(),
+        "x"
+    );
+    assert!(!place.join("rest").exists());
+    // once more there is nothing to do
+    let (event, told) = stage.load("0.2.0");
+    assert!(matches!(event, Event::Loaded(0, _)) && told.is_empty());
+}
+
+#[test]
+fn what_is_not_as_the_list_says_is_not_installed() {
+    let stage = Stage::new("damaged");
+    let (right, other) = (about("0.2.0"), about("0.3.0"));
+    let exe = ("game.exe", "MZ");
+    let refused = |what: &str| {
+        let (event, _) = stage.load("0.2.0");
+        let damaged = matches!(event, Event::NotLoaded(0, NotLoaded::Damaged));
+        assert!(damaged, "{what}: {event:?}");
+        assert!(stage.folders().is_empty(), "{what}");
+    };
+    // one byte is another
+    let release = publish(&stage, "0.2.0", &[("game.toml", &right), exe]);
+    let file = stage
+        .engine
+        .0
+        .home
+        .releases("arcanum")
+        .join(&release.archive);
+    let mut bytes = fs::read(&file).unwrap();
+    bytes[40] ^= 1;
+    fs::write(&file, &bytes).unwrap();
+    refused("another sum");
+    fs::write(&file, &bytes[..bytes.len() - 1]).unwrap();
+    refused("another size");
+    // a sound archive, and of the same length, but not the one the list tells of: only the sum can know
+    let release = publish(&stage, "0.2.0", &[("game.toml", &right), exe]);
+    let sha256 = sum(b"another");
+    list(
+        &stage,
+        &Release {
+            sha256,
+            ..release.clone()
+        },
+    );
+    refused("another sum of a sound archive");
+    // it is no archive, though the sum is right
+    fs::write(&file, "no archive").unwrap();
+    let sha256 = sum(b"no archive");
+    list(
+        &stage,
+        &Release {
+            size: 10,
+            sha256,
+            ..release
+        },
+    );
+    refused("no archive");
+
+    publish(
+        &stage,
+        "0.2.0",
+        &[("game.toml", &right), exe, ("../../out.txt", "x")],
+    );
+    refused("a way out");
+    let home = &stage.engine.0.home;
+    assert!(!home.loading("arcanum").with_file_name("out.txt").exists());
+    publish(
+        &stage,
+        "0.2.0",
+        &[("game.toml", &right), exe, ("GAME.exe", "x")],
+    );
+    refused("one name in other letters");
+    publish(&stage, "0.2.0", &[("game.toml", &other), exe]);
+    refused("another version");
+    publish(&stage, "0.2.0", &[("game.toml", &right)]);
+    refused("no program");
+    publish(&stage, "0.2.0", &[exe]);
+    refused("no game.toml");
+}
+
+#[test]
+fn an_archive_that_is_gone_is_told_of() {
+    let stage = Stage::new("no-archive");
+    let text = about("0.2.0");
+    let release = publish(&stage, "0.2.0", &[("game.toml", &text), ("game.exe", "MZ")]);
+    fs::remove_file(
+        stage
+            .engine
+            .0
+            .home
+            .releases("arcanum")
+            .join(release.archive),
+    )
+    .unwrap();
+    for version in ["0.2.0", "0.7.0"] {
+        let (event, _) = stage.load(version);
+        let gone = matches!(event, Event::NotLoaded(0, NotLoaded::System(Why::Gone)));
+        assert!(gone, "{version}: {event:?}");
+    }
+}
+
+#[test]
+fn installing_is_stopped_and_leaves_nothing() {
+    let stage = Stage::new("stop");
+    let (text, big) = (about("0.2.0"), "x".repeat(3_000_000));
+    let files = [("game.toml", text.as_str()), ("game.exe", &big)];
+    publish(&stage, "0.2.0", &files);
+    // both are said at once: the second may not be lost
+    stage.engine.run(Task::Load(0, "0.2.0".parse().unwrap()));
+    stage.engine.run(Task::StopLoading(0));
+    let event = loop {
+        match stage.next() {
+            Event::Loading(..) => (),
+            event => break event,
+        }
+    };
+    assert!(matches!(event, Event::Stopped(0)), "{event:?}");
+    assert!(stage.folders().is_empty());
+    // and the next try is not stopped by it
+    assert!(matches!(stage.load("0.2.0").0, Event::Loaded(0, _)));
+}
+
+#[test]
+fn the_saves_are_copied_when_the_version_changes() {
+    let stage = Stage::new("backup");
+    let home = &stage.engine.0.home;
+    let copies = || {
+        let entries = fs::read_dir(home.backups("arcanum")).into_iter().flatten();
+        let mut names: Vec<String> = (entries.flatten())
+            .map(|e| e.file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    let old = stage.install("0.1.0", "");
+    stage.play(&old);
+    // there was nothing to copy, and the same version makes no copy
+    fs::create_dir_all(home.saves("arcanum").join("pictures")).unwrap();
+    fs::write(home.saves("arcanum").join("pictures/1.png"), "old").unwrap();
+    stage.play(&old);
+    assert!(copies().is_empty(), "{:?}", copies());
+    // the new version writes over the save as soon as it starts: the copy has to be there before
+    let over = "@echo new> %1\\pictures\\1.png\r\n";
+    let new = stage.install("0.2.0", over);
+    stage.play(&new);
+    let save = fs::read_to_string(home.saves("arcanum").join("pictures/1.png"));
+    assert_eq!(save.unwrap().trim(), "new");
+    assert_eq!(copies(), ["0001-0.1.0"]);
+    let copy = home.backups("arcanum").join("0001-0.1.0/pictures/1.png");
+    assert_eq!(fs::read_to_string(copy).unwrap(), "old");
+    stage.play(&new);
+    stage.play(&old);
+    assert_eq!(copies(), ["0001-0.1.0", "0002-0.2.0"]);
+}
+
+#[test]
+fn without_a_copy_of_the_saves_another_version_is_not_started() {
+    let stage = Stage::new("no-copy");
+    let home = &stage.engine.0.home;
+    let old = stage.install("0.1.0", "");
+    stage.play(&old);
+    let save = home.saves("arcanum").join("1.json");
+    fs::write(&save, "old").unwrap();
+    // a file stands where the copies should go
+    fs::write(home.backups("arcanum"), "").unwrap();
+    let new = stage.install("0.2.0", "@echo new> %1\\1.json\r\n");
+    assert!(matches!(stage.play(&new), Event::NotStarted(0, _)));
+    assert_eq!(fs::read_to_string(&save).unwrap(), "old");
+    assert_eq!(
+        fs::read_to_string(home.last_version("arcanum")).unwrap(),
+        "0.1.0"
+    );
+    // feedback about it names the version that was to be started
+    assert!(stage.letter().contains("0.2.0"));
+    // the old one is played as before, and the new one when there is room for the copy
+    assert!(matches!(stage.play(&old), Event::Ended(0, Some(0))));
+    fs::remove_file(home.backups("arcanum")).unwrap();
+    assert!(matches!(stage.play(&new), Event::Ended(0, Some(0))));
+    let copy = home.backups("arcanum").join("0001-0.1.0/1.json");
+    assert_eq!(fs::read_to_string(copy).unwrap(), "old");
+}
+
+#[test]
+fn a_version_that_did_not_start_wrote_no_saves() {
+    let stage = Stage::new("not-started");
+    let home = &stage.engine.0.home;
+    let copies = || fs::read_dir(home.backups("arcanum")).map_or(0, |all| all.count());
+    let old = stage.install("0.1.0", "");
+    stage.play(&old);
+    fs::write(home.saves("arcanum").join("1.json"), "old").unwrap();
+    let mut broken = stage.install("0.2.0", "");
+    let app = home.versions("arcanum").join("0.2.0");
+    fs::write(app.join("no.exe"), "").unwrap();
+    broken.run.exe = "no.exe".to_owned();
+    fs::write(app.join("game.toml"), toml::to_string(&broken).unwrap()).unwrap();
+    // one copy, however many times it is tried
+    for _ in 0..2 {
+        assert!(matches!(stage.play(&broken), Event::NotStarted(0, _)));
+        assert_eq!(copies(), 1);
+    }
+    // the old one has nothing to copy, but what it writes now is copied anew
+    stage.play(&old);
+    assert_eq!(copies(), 1);
+    stage.play(&broken);
+    assert!(home.backups("arcanum").join("0002-0.1.0").is_dir());
+}
+
+#[test]
+fn feedback_names_the_version_that_ran_though_it_is_gone() {
+    let stage = Stage::new("ran-gone");
+    let old = stage.install("0.1.0", "");
+    stage.install("0.2.0", "");
+    assert!(stage.letter().contains("0.2.0"), "nothing has run yet");
+    stage.play(&old);
+    fs::remove_dir_all(stage.engine.0.home.versions("arcanum").join("0.1.0")).unwrap();
+    let letter = stage.letter();
+    assert!(
+        letter.contains("0.1.0") && !letter.contains("0.2.0"),
+        "{letter}"
+    );
+}
+
+#[test]
+fn what_a_closed_launcher_left_is_cleared_away() {
+    let stage = Stage::new("rest");
+    let home = stage.engine.0.home.clone();
+    fs::create_dir_all(home.loading("arcanum").join("version")).unwrap();
+    fs::write(home.loading("arcanum").join("archive.zip"), "half").unwrap();
+    let ports = stage.engine.0.ports.clone();
+    Engine::new(home.clone(), ports, "0.1.0".parse().unwrap(), |_| ());
+    assert!(!home.loading("arcanum").exists());
+}
+
+#[test]
+fn there_is_nothing_to_show_before_the_first_copy() {
+    let stage = Stage::new("no-copies");
+    stage.engine.run(Task::Show(Place::Backups(0)));
+    assert!(matches!(stage.next(), Event::NoCopies));
+    assert!(!stage.engine.0.home.backups("arcanum").exists());
+}
+
+/// What `cargo xtask pack` has put into dist/ is what the engine installs.
+#[test]
+#[ignore = "needs a version packed into dist/"]
+fn the_packed_version_is_installed() {
+    let stage = Stage::new("packed");
+    let dist = Home::at(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dist/home"));
+    let (from, to) = (
+        dist.releases("arcanum"),
+        stage.engine.0.home.releases("arcanum"),
+    );
+    fs::create_dir_all(&to).unwrap();
+    for entry in fs::read_dir(from).expect("cargo xtask pack").flatten() {
+        fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+    }
+    let Listed::List(list) = stage.engine.listed(0) else {
+        panic!("no list")
+    };
+    let version = list.newest().unwrap().version.to_string();
+    let (event, _) = stage.load(&version);
+    assert!(matches!(event, Event::Loaded(0, _)), "{event:?}");
+    assert_eq!(stage.folders(), [version]);
 }

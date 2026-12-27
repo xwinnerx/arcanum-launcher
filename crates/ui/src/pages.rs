@@ -99,7 +99,11 @@ pub fn games(
 /// What is new: the newest entries, as many of their lines as there is room for, and the way to all of them.
 fn fresh(ui: &Ui, rect: Rect, scene: &mut Scene<'_>) {
     let (words, model) = (scene.words, scene.model);
-    if model.games.iter().all(|game| game.news.is_empty()) {
+    if model
+        .games
+        .iter()
+        .all(|game| game.all_news().next().is_none())
+    {
         return;
     }
     let title = rect.min - vec2(0.0, 35.0);
@@ -123,7 +127,7 @@ fn fresh(ui: &Ui, rect: Rect, scene: &mut Scene<'_>) {
     let mut y = inner.top();
     for game in &model.games {
         let accent = Accent::from(game.port.colours);
-        for news in &game.news {
+        for news in game.all_news() {
             let lines = ((inner.bottom() - y - CAPTION) / LINE).floor() as usize;
             if lines == 0 {
                 return;
@@ -188,7 +192,7 @@ pub fn news(ui: &mut Ui, scene: &mut Scene<'_>) {
         let mut y = title.y + 54.0;
         for game in &scene.model.games {
             let accent = Accent::from(game.port.colours);
-            for news in &game.news {
+            for news in game.all_news() {
                 let high = CAPTION + LINE * news.lines.len() as f32 + 28.0;
                 let rect = Rect::from_min_size(pos2(left, y), vec2(wide, high));
                 draw::panel(ui.painter(), rect);

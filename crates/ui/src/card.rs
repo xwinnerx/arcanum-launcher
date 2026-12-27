@@ -3,7 +3,7 @@
 use egui::emath::GuiRounding as _;
 use egui::epaint::RectShape;
 use egui::{Align2, Area, Color32, CornerRadius, Order, Rect, Sense, StrokeKind, Ui, pos2, vec2};
-use launcher_core::card::{Card, Deed, Game, Store, Trouble};
+use launcher_core::card::{Card, Copy, Deed, Game, Newer, NotLoaded, Store, Trouble};
 use launcher_core::model::{Model, Msg, Over, Page, Place};
 use launcher_core::words::Words;
 
@@ -77,8 +77,8 @@ pub fn show(
         };
         let (from, width) = (inner.min + vec2(0.0, 34.0), inner.width());
         draw::wrapped(ui.painter(), from, width, 2, about.of(model.lang), ABOUT);
-        status(ui, inner, at, state, accent, scene);
     }
+    status(ui, inner, at, state, accent, scene);
     buttons(ui, inner, at, state, accent, scene);
 }
 
@@ -111,7 +111,8 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
     let words = scene.words;
     let warn = SMALL.coloured(theme::WARN);
     let error = SMALL.coloured(theme::ERROR);
-    let (texts, link) = match (&game.trouble, state) {
+    let trouble = game.wrong();
+    let (texts, link) = match (&trouble, state) {
         (Some(trouble), _) => {
             // the logs are attached to the form already
             let broken = matches!(trouble, Trouble::Crashed(_) | Trouble::NotStarted(_));
@@ -120,10 +121,27 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
         }
         (None, Card::Looking) => (vec![(words.looking.to_owned(), SMALL)], None),
         (None, Card::NoOriginal) => (vec![(words.no_original.to_owned(), warn)], None),
-        (None, Card::NotInstalled) if !scene.model.loads => {
-            (vec![(words.not_installed.to_owned(), warn)], None)
+        // the bar has a line of its own
+        (None, Card::Loading(_) | Card::Updating(_)) if game.copy == Copy::Missing => {
+            (vec![(words.no_original.to_owned(), warn)], None)
         }
-        (None, Card::NotInstalled) => (vec![(original(game, words), SMALL)], None),
+        (None, Card::Loading(_) | Card::Updating(_)) => return,
+        (None, Card::NotInstalled) => {
+            let why = match game.newer {
+                Newer::ForNewerLauncher(version) => capital(&words.for_newer_launcher(version)),
+                Newer::Unknown => words.no_list.to_owned(),
+                _ => words.not_installed.to_owned(),
+            };
+            (vec![(why, warn)], None)
+        }
+        (None, Card::Installable(version)) => {
+            let text = format!(
+                "{} · {}",
+                words.version_only(version),
+                original(game, words)
+            );
+            (vec![(text, SMALL)], None)
+        }
         (None, Card::Newer(version)) => {
             let have = game.build.as_ref().map(|b| words.version_only(b.version));
             let have = format!("{} · {} ", have.unwrap_or_default(), words.out());
@@ -134,11 +152,20 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
             (texts, Some((words.whats_new, Msg::Go(Page::News))))
         }
         (None, _) => {
-            let version = game.build.as_ref().map(|b| words.version(b));
+            // with a warning after it there is no room for the day
+            let bare = state == Card::Unchecked || matches!(game.newer, Newer::ForNewerLauncher(_));
+            let version = game.build.as_ref().map(|build| match bare {
+                true => words.version_only(build.version),
+                false => words.version(build),
+            });
             let mut texts = vec![(version.unwrap_or_default(), SMALL)];
             if state == Card::Unchecked {
                 texts.push((" · ".to_owned(), SMALL));
                 texts.push((words.unchecked.to_owned(), warn));
+            }
+            if let Newer::ForNewerLauncher(version) = game.newer {
+                texts.push((" · ".to_owned(), SMALL));
+                texts.push((words.for_newer_launcher(version), warn));
             }
             (texts, None)
         }
@@ -150,7 +177,7 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
     let from = inner.min + vec2(0.0, 80.0);
     let borrowed: Vec<(&str, Hand)> = texts.iter().map(|(t, h)| (t.as_str(), *h)).collect();
     let line = draw::line(ui.painter(), from, inner.width() - room, &borrowed);
-    if game.trouble.is_some() {
+    if trouble.is_some() {
         // a long one is cut off: the whole of it is told under the mouse
         ui.interact(line, id(("trouble", at)), Sense::hover())
             .on_hover_text(&texts[0].0);
@@ -179,12 +206,22 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
     }
 }
 
+/// Words that stand alone and not after others.
+fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(char::to_uppercase);
+    first.into_iter().flatten().chain(letters).collect()
+}
+
 fn told(trouble: &Trouble, words: &Words) -> String {
     match trouble {
         Trouble::Crashed(_) => words.crashed.to_owned(),
         Trouble::NotStarted(why) => words.not_started(*why),
         Trouble::WrongFolder(file) => words.wrong_folder(file),
-        Trouble::NotLoaded => words.not_loaded.to_owned(),
+        Trouble::NotLoaded(NotLoaded::Damaged) => words.damaged.to_owned(),
+        Trouble::NotLoaded(NotLoaded::System(why)) => {
+            format!("{}: {}", words.not_loaded, words.why(*why))
+        }
     }
 }
 
@@ -202,12 +239,12 @@ fn original(game: &Game, words: &Words) -> String {
 
 fn buttons(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &mut Scene<'_>) {
     const GAP: f32 = 10.0;
-    let (model, words) = (scene.model, scene.words);
+    let words = scene.words;
     let row = inner.with_min_y(inner.bottom() - theme::BUTTON);
     let off = match state {
         Card::Looking => Some(words.wait),
         Card::Running => Some(words.running),
-        Card::NotInstalled if !model.loads => Some(words.install),
+        Card::NotInstalled => Some(words.install),
         _ => None,
     };
     if let Some(name) = off {
@@ -234,6 +271,7 @@ fn buttons(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: 
             Deed::Cancel => words.cancel.to_owned(),
             Deed::Play => words.play.to_owned(),
             Deed::Update(version) => words.update_to(version),
+            Deed::Back(version) => words.back_to(version),
         };
         // "Play" is one button wherever it stands
         let what = match deed {
@@ -242,6 +280,7 @@ fn buttons(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: 
             Deed::Cancel => "cancel",
             Deed::Play => "play",
             Deed::Update(_) => "update",
+            Deed::Back(_) => "back",
         };
         if draw::button(ui, id((what, at)), rect, kind, &name) {
             scene.say(Msg::Do(at, deed));
@@ -286,13 +325,13 @@ pub fn menu(ui: &Ui, open: &mut Option<(usize, Rect)>, scene: &mut Scene<'_>) {
             for (n, (name, msg)) in items.into_iter().enumerate() {
                 let from = rect.min + vec2(6.0, 6.0 + ROW * n as f32);
                 let row = Rect::from_min_size(from, vec2(width - 12.0, ROW));
-                let response = draw::pressable(ui, id(("item", n)), row, name);
+                let response = draw::pressable(ui, id(("item", n)), row, &name);
                 if response.hovered() {
                     ui.painter()
                         .rect_filled(row, theme::ROUND_BUTTON, theme::HOVER);
                 }
                 let text = row.left_center() + vec2(10.0, 0.0);
-                draw::text(ui.painter(), text, Align2::LEFT_CENTER, name, draw::BODY);
+                draw::text(ui.painter(), text, Align2::LEFT_CENTER, &name, draw::BODY);
                 draw::focus_ring(ui, &response, row.shrink(3.0));
                 if response.clicked() {
                     chosen = Some(msg);
@@ -322,16 +361,23 @@ pub fn menu(ui: &Ui, open: &mut Option<(usize, Rect)>, scene: &mut Scene<'_>) {
     }
 }
 
-fn items(model: &Model, at: usize, words: &Words) -> Vec<(&'static str, Msg)> {
+fn items(model: &Model, at: usize, words: &Words) -> Vec<(String, Msg)> {
     let game = &model.games[at];
     let mut items = Vec::new();
     if game.found().is_some() {
-        items.push((words.original_folder, Msg::Show(Place::Original(at))));
+        items.push((
+            words.original_folder.to_owned(),
+            Msg::Show(Place::Original(at)),
+        ));
     }
-    items.push((words.saves_folder, Msg::Show(Place::Saves(at))));
-    items.push((words.game_log, Msg::Show(Place::Log(at))));
+    items.push((words.saves_folder.to_owned(), Msg::Show(Place::Saves(at))));
+    items.push((words.game_log.to_owned(), Msg::Show(Place::Log(at))));
     if !game.running {
-        items.push((words.another_folder, Msg::Do(at, Deed::ChooseFolder)));
+        let another = words.another_folder.to_owned();
+        items.push((another, Msg::Do(at, Deed::ChooseFolder)));
+        if let Some(version) = game.before().filter(|_| game.loading.is_none()) {
+            items.push((words.back_to(version), Msg::Do(at, Deed::Back(version))));
+        }
     }
     items
 }

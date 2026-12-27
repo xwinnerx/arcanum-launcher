@@ -10,7 +10,7 @@ use launcher_core::build::{Build, Run, Version};
 use crate::{Done, cargo, licences};
 
 /// The game built beside this project, and the enlarged pictures and movies it takes from there.
-const GAME: &str = "../arcanum/arc-dat/target/release/arc-dat.exe";
+pub const GAME: &str = "../arcanum/arc-dat/target/release/arc-dat.exe";
 const PICTURES: &str = "../arcanum/hd-assets";
 
 pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
@@ -26,11 +26,24 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
     licences::write(root, "launcher", &dist.join("licences.txt"))?;
 
     let exe = game.unwrap_or_else(|| root.join(GAME));
-    let project = project_of(&exe)?;
-    let version = version_of(&project)?;
+    let version: Version = version_of(&project_of(&exe)?)?.parse()?;
+    let app = home.join("games/arcanum").join(version.to_string());
+    lay_out(root, &exe, version, &app)?;
+    println!("{}: Arcanum {version}", dist.join("launcher.exe").display());
+    // the launcher starts the newest one there is
+    let newest = not_older_than(version, &home.join("games/arcanum"));
+    if let Some(newer) = newest.filter(|newest| *newest != app) {
+        let newer = newer.display();
+        println!("but Play starts a newer one: {newer}\nremove that folder to start {version}");
+    }
+    Ok(())
+}
+
+/// A version of the game as it lies on the disk, in the folder `app`.
+pub fn lay_out(root: &Path, exe: &Path, version: Version, app: &Path) -> Result<Build, String> {
     let build = Build {
-        version: version.parse()?,
-        built: Some(day_of(&exe)?),
+        version,
+        built: Some(day_of(exe)?),
         run: Run {
             exe: "arc-dat.exe".to_owned(),
             args: ["game", "--game", "{original}", "--saves", "{saves}"]
@@ -39,25 +52,19 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
             env: pictures(root),
         },
     };
-    let app = home.join("games/arcanum").join(&version);
-    fs::create_dir_all(&app).map_err(|e| format!("{}: {e}", app.display()))?;
-    copy(&exe, &app.join("arc-dat.exe"))?;
+    fs::create_dir_all(app).map_err(|e| format!("{}: {e}", app.display()))?;
+    copy(exe, &app.join("arc-dat.exe"))?;
     let text = toml::to_string(&build).map_err(|e| e.to_string())?;
     fs::write(app.join("game.toml"), text).map_err(|e| e.to_string())?;
-    licences::write(&project, "arc-dat", &app.join("licences.txt"))?;
-    println!("{}: Arcanum {version}", dist.join("launcher.exe").display());
-    // the launcher starts the newest one there is
-    if let Some(newer) = newer_than(build.version, &home.join("games/arcanum")) {
-        let newer = newer.display();
-        println!("but Play starts a newer one: {newer}\nremove that folder to start {version}");
-    }
-    Ok(())
+    licences::write(&project_of(exe)?, "arc-dat", &app.join("licences.txt"))?;
+    Ok(build)
 }
 
-fn newer_than(version: Version, games: &Path) -> Option<PathBuf> {
+/// The newest version on the disk, when it is this one or a newer one.
+pub fn not_older_than(version: Version, games: &Path) -> Option<PathBuf> {
     let folders = fs::read_dir(games).ok()?.flatten().map(|e| e.path());
     (folders.filter_map(|f| Some((f.file_name()?.to_str()?.parse::<Version>().ok()?, f))))
-        .filter(|(it, _)| *it > version)
+        .filter(|(it, _)| *it >= version)
         .max()
         .map(|(_, folder)| folder)
 }

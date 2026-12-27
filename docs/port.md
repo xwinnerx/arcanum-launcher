@@ -29,9 +29,33 @@ env = { ARC_HD_ART = "{app}/hd", ARC_HD_WORLD = "", ARC_HD_MOVIES = "" }
 ```
 
 A field or a `{mark}` the launcher does not know makes it pass the version by: a game made for a newer launcher is not started half
-understood. **Every published build raises the version**: only the version says that something is newer, and it names the folder.
+understood. **Every published build raises the version**: only the version says that something is newer, and it names the folder. `cargo xtask pack`
+refuses a version that is not higher than all in the list.
 
 `{app}` is the folder of this version, `{original}` the player's copy of the original, `{saves}` the folder of the saves.
+
+## Versions to be had
+
+`home/releases/<id>/versions.toml`, with the archives beside it ([why](adr/0005-a-version-is-an-archive-in-a-list.md)):
+
+```toml
+[[version]]
+version = "0.1.1"
+built = "2026-12-27"
+archive = "arcanum-0.1.1.zip"
+size = 12345678
+sha256 = "…64 digits…"
+launcher = "0.1.0"            # the oldest launcher that can start it; may be left out
+
+[version.news]                # what is new, as an entry of news.toml; may be left out
+title = { ru = "…", en = "Arcanum · 27 December" }
+lines = [{ ru = "…", en = "…" }]
+```
+
+The archive holds what lies in the folder of the version: `game.toml`, the program, the licences. A field the launcher does not know is
+passed by in this list, so that an old launcher still sees there is something newer.
+
+`cargo xtask pack <version>` makes both from the game built beside this project.
 
 ## What the game must be able to do
 
@@ -47,4 +71,5 @@ understood. **Every published build raises the version**: only the version says 
 | plays movies | only with `ffmpeg` and `ffprobe` on `PATH` or in `ARC_FFMPEG` and `ARC_FFPROBE`; without them it passes the movies by |
 | accepts a layer of data over the original (translation, mods) | no |
 
-`cargo xtask dist` puts the folders of `../arcanum/hd-assets` into these variables: such a build works on this computer only.
+`cargo xtask dist` and `cargo xtask pack` put the folders of `../arcanum/hd-assets` into these variables, with the name of the player
+of this computer in them: such a build works here only and is not to be given out.

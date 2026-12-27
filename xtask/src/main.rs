@@ -3,6 +3,7 @@
 mod canon;
 mod dist;
 mod licences;
+mod pack;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -11,9 +12,12 @@ const HELP: &str = "\
 cargo xtask verify            canon, formatting, clippy and all the tests
 cargo xtask canon             the rules of ARCHITECTURE.md that a search can check
 cargo xtask shots [folder]    frames of all the states without a window (shots/)
-cargo xtask live <file.png>   opens the window, writes what is on the screen, closes it
+cargo xtask live <file.png> [seconds]
+                              opens the window, writes what is on the screen, closes it, after that many seconds
 cargo xtask licences          licences/launcher.txt: those of the libraries the launcher is built with
-cargo xtask dist [game.exe]   dist/: the launcher with the game built beside it, ready to be started";
+cargo xtask dist [game.exe]   dist/: the launcher with the game built beside it, ready to be started
+cargo xtask pack <version> [game.exe]
+                              the game as that version, where the launcher in dist/ finds it as an update";
 
 pub type Done = Result<(), String>;
 
@@ -25,11 +29,14 @@ fn main() -> ExitCode {
         ["canon"] => canon::check(&root()),
         ["shots"] => shots("shots"),
         ["shots", folder] => shots(folder),
-        ["live", file] => launcher(&["--live", file]),
+        ["live", file] => live(&[file]),
+        ["live", file, seconds] => live(&[file, seconds]),
         ["licences"] => {
             let file = root().join("licences/launcher.txt");
             licences::write(&root(), "launcher", &file)
         }
+        ["pack", version] => pack::make(&root(), version, None),
+        ["pack", version, game] => pack::make(&root(), version, Some(PathBuf::from(game))),
         ["dist"] => dist::make(&root(), None),
         ["dist", game] => dist::make(&root(), Some(PathBuf::from(game))),
         _ => {
@@ -77,6 +84,20 @@ fn shots(folder: &str) -> Done {
 
 fn launcher(args: &[&str]) -> Done {
     cargo(&[&["run", "--quiet", "--package", "launcher", "--"], args].concat())
+}
+
+/// The window is that of the program the player gets, not of a build for work.
+fn live(args: &[&str]) -> Done {
+    let run = [
+        "run",
+        "--quiet",
+        "--release",
+        "--package",
+        "launcher",
+        "--",
+        "--live",
+    ];
+    cargo(&[&run, args].concat())
 }
 
 pub fn cargo(args: &[&str]) -> Done {

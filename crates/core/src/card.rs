@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use crate::build::{Build, Version};
 use crate::model::Why;
 use crate::port::{News, Port};
+use crate::release::Releases;
 
 /// Where the player's own copy of the original was found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,9 +36,21 @@ pub enum Newer {
     /// Nothing asked, nothing to say.
     #[default]
     No,
-    /// Asked and not answered: there is no network.
+    /// Asked and not answered: the list of versions cannot be read.
     Unknown,
     Out(Version),
+    /// There is one, but not for this launcher.
+    ForNewerLauncher(Version),
+}
+
+/// What the place versions come from has said.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Listed {
+    /// Nothing yet, or there is no such place.
+    #[default]
+    Nothing,
+    Unreadable,
+    List(Releases),
 }
 
 /// A version on its way to the disk.
@@ -55,8 +68,15 @@ pub enum Trouble {
     NotStarted(Why),
     /// The folder the player chose has no such file.
     WrongFolder(String),
-    /// The download broke off.
-    NotLoaded,
+    /// A version was not installed.
+    NotLoaded(NotLoaded),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotLoaded {
+    /// The archive is not what the list says of it.
+    Damaged,
+    System(Why),
 }
 
 /// All that is known of a game.
@@ -65,15 +85,20 @@ pub struct Game {
     pub port: Port,
     pub news: Vec<News>,
     pub copy: Copy,
+    /// All the versions on the disk, and of them the one that is played.
+    pub builds: Vec<Build>,
     pub build: Option<Build>,
     /// The disk was looked at for a version: until then there is nothing to say of it.
     pub looked: bool,
+    pub listed: Listed,
     pub newer: Newer,
     pub loading: Option<Loading>,
     pub running: bool,
     /// The window that asks for a folder is open.
     pub asking: bool,
     pub trouble: Option<Trouble>,
+    /// A version was not installed. It may come while another trouble is told, or during a game, and waits until it can be seen.
+    pub not_loaded: Option<NotLoaded>,
 }
 
 /// The state of the card (ARCHITECTURE.md, "States of the card").
@@ -81,7 +106,9 @@ pub struct Game {
 pub enum Card {
     Looking,
     NoOriginal,
+    /// And there is nowhere to install it from.
     NotInstalled,
+    Installable(Version),
     Loading(Loading),
     /// A newer version is on its way, and the one there is can be played.
     Updating(Loading),
@@ -99,6 +126,8 @@ pub enum Deed {
     Cancel,
     Play,
     Update(Version),
+    /// Play the version before again; it is in the menu of the card.
+    Back(Version),
 }
 
 /// The buttons of the card: the main one, and on its left a plain one when there are two things to do.
@@ -114,14 +143,23 @@ impl Game {
             port,
             news,
             copy: Copy::Looking,
+            builds: vec![],
             build: None,
             looked: false,
+            listed: Listed::Nothing,
             newer: Newer::No,
             loading: None,
             running: false,
             asking: false,
             trouble: None,
+            not_loaded: None,
         }
+    }
+
+    /// What the line of the card tells of.
+    pub fn wrong(&self) -> Option<Trouble> {
+        let not_loaded = || self.not_loaded.map(Trouble::NotLoaded);
+        self.trouble.clone().or_else(not_loaded)
     }
 
     pub fn card(&self) -> Card {
@@ -142,13 +180,41 @@ impl Game {
             Copy::Found(_) => {}
         }
         let Some(build) = &self.build else {
-            return Card::NotInstalled;
+            return match self.newer {
+                Newer::Out(version) => Card::Installable(version),
+                _ => Card::NotInstalled,
+            };
         };
         match self.newer {
             Newer::Out(version) if version > build.version => Card::Newer(version),
             Newer::Unknown => Card::Unchecked,
             _ => Card::Ready,
         }
+    }
+
+    /// The version before the one that is played, while it is still on the disk.
+    pub fn before(&self) -> Option<Version> {
+        let now = self.build.as_ref()?.version;
+        let all = self.builds.iter().map(|build| build.version);
+        all.filter(|version| *version < now).max()
+    }
+
+    /// What is new, the newest first: what came with the versions, then what the launcher knew when it was built.
+    pub fn all_news(&self) -> impl Iterator<Item = &News> {
+        let mut listed: Vec<_> = match &self.listed {
+            Listed::List(list) => list.all.iter().collect(),
+            _ => vec![],
+        };
+        listed.sort_by_key(|release| std::cmp::Reverse(release.version));
+        let listed = listed.into_iter().filter_map(|r| r.news.as_ref());
+        // two versions, or a version and the launcher, may tell of the same
+        let mut all: Vec<&News> = vec![];
+        for news in listed.chain(&self.news) {
+            if !all.contains(&news) {
+                all.push(news);
+            }
+        }
+        all.into_iter()
     }
 
     pub fn found(&self) -> Option<&Found> {
@@ -163,9 +229,9 @@ impl Card {
     pub fn deeds(self) -> Deeds {
         let only = |main| Deeds { plain: None, main };
         match self {
-            Card::Looking | Card::Running => only(None),
+            Card::Looking | Card::Running | Card::NotInstalled => only(None),
             Card::NoOriginal => only(Some(Deed::ChooseFolder)),
-            Card::NotInstalled => only(Some(Deed::Install)),
+            Card::Installable(_) => only(Some(Deed::Install)),
             Card::Loading(_) => Deeds {
                 plain: Some(Deed::Cancel),
                 main: None,
@@ -199,6 +265,18 @@ pub(crate) mod tests {
         text.parse().unwrap()
     }
 
+    pub(crate) fn build(number: &str) -> Build {
+        Build {
+            version: version(number),
+            built: None,
+            run: Run {
+                exe: "arc-dat.exe".to_owned(),
+                args: vec![],
+                env: Default::default(),
+            },
+        }
+    }
+
     /// Arcanum, bought on GOG, with version 0.3.0 on the disk.
     pub(crate) fn ready() -> Game {
         let port = Port::read(include_str!("../../../ports/arcanum/port.toml")).unwrap();
@@ -207,15 +285,8 @@ pub(crate) mod tests {
                 folder: "C:/GOG Games/Arcanum".into(),
                 store: Store::Gog,
             }),
-            build: Some(Build {
-                version: version("0.3.0"),
-                built: None,
-                run: Run {
-                    exe: "arc-dat.exe".to_owned(),
-                    args: vec![],
-                    env: Default::default(),
-                },
-            }),
+            builds: vec![build("0.3.0")],
+            build: Some(build("0.3.0")),
             looked: true,
             ..Game::new(port, vec![])
         }
@@ -259,6 +330,33 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_same_news_are_told_once() {
+        let news = News::read(include_str!("../../../ports/arcanum/news.toml")).unwrap();
+        let release = |number: &str, news: &News| crate::release::Release {
+            version: version(number),
+            built: None,
+            archive: "a.zip".to_owned(),
+            size: 1,
+            sha256: String::new(),
+            launcher: None,
+            news: Some(news.clone()),
+        };
+        // the launcher is older than the first of the news
+        let game = Game {
+            listed: Listed::List(Releases {
+                all: vec![
+                    release("0.3.1", &news[0]),
+                    release("0.3.2", &news[0]),
+                    release("0.3.0", &news[1]),
+                ],
+            }),
+            news: news[1..].to_vec(),
+            ..ready()
+        };
+        assert!(game.all_news().eq(&news));
+    }
+
+    #[test]
     fn without_a_network_the_game_is_played() {
         let game = Game {
             newer: Newer::Unknown,
@@ -296,6 +394,14 @@ pub(crate) mod tests {
             .card(),
             Card::NotInstalled
         );
+        let game = Game {
+            build: None,
+            newer: Newer::Out(version("0.3.1")),
+            ..ready()
+        };
+        assert_eq!(game.card(), Card::Installable(version("0.3.1")));
+        assert!(game.card().offers(Deed::Install));
+        assert!(!Card::NotInstalled.offers(Deed::Install));
     }
 
     #[test]

@@ -73,6 +73,26 @@ impl Home {
         self.0.join("games").join(game)
     }
 
+    /// Where the versions of a game come from while there is no other place: a list, and the archives beside it.
+    pub fn releases(&self, game: &str) -> PathBuf {
+        self.0.join("releases").join(game)
+    }
+
+    /// A version on its way; empty but for that time.
+    pub fn loading(&self, game: &str) -> PathBuf {
+        self.0.join("loading").join(game)
+    }
+
+    /// The copies of the saves.
+    pub fn backups(&self, game: &str) -> PathBuf {
+        self.0.join("data").join(game).join("backups")
+    }
+
+    /// The file that says which version was started last.
+    pub fn last_version(&self, game: &str) -> PathBuf {
+        self.0.join("data").join(game).join("version.txt")
+    }
+
     pub fn saves(&self, game: &str) -> PathBuf {
         self.0.join("data").join(game).join("saves")
     }

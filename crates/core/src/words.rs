@@ -49,9 +49,11 @@ words! {
     wait: "Поиск…", "Searching…";
     no_original: "Оригинал не найден", "Original not found";
     not_installed: "Самого ремейка рядом с лаунчером пока нет", "The remake itself is not here yet";
+    no_list: "Не удалось прочитать список версий", "The list of versions could not be read";
     unchecked: "обновления не проверены", "updates not checked";
     crashed: "Игра закрылась с ошибкой", "The game closed with an error";
-    not_loaded: "Связь оборвалась. Проверьте интернет.", "The connection was lost. Check your internet.";
+    damaged: "Архив новой версии повреждён, она не установлена", "The archive of the new version is damaged, nothing was installed";
+    not_loaded: "Не установилось", "Not installed";
     tell: "сообщить", "report it";
 
     // the menu of the card
@@ -107,6 +109,7 @@ words! {
     not_saved: "Отзыв не сохранился", "The feedback was not saved";
     not_shown: "Не открылось", "Could not open";
     no_log: "Журнала пока нет: игра ещё не запускалась", "No log yet: the game has not been started";
+    no_copies: "Копий сохранений пока нет", "There are no copies of the saves yet";
     not_kept: "Настройки не сохранились", "The settings were not saved";
 }
 
@@ -159,8 +162,29 @@ impl Words {
 
     pub fn loading(&self, version: Version, percent: u8) -> String {
         self.say(
-            format!("Загружается {version}: {percent}%"),
-            format!("Loading {version}: {percent}%"),
+            format!("Устанавливается {version}: {percent}%"),
+            format!("Installing {version}: {percent}%"),
+        )
+    }
+
+    pub fn for_newer_launcher(&self, version: Version) -> String {
+        self.say(
+            format!("для {version} нужен новый лаунчер"),
+            format!("{version} needs a newer launcher"),
+        )
+    }
+
+    pub fn back_to(&self, version: Version) -> String {
+        self.say(
+            format!("Вернуть версию {version}"),
+            format!("Go back to version {version}"),
+        )
+    }
+
+    pub fn is_back(&self, version: Version) -> String {
+        self.say(
+            format!("Снова версия {version}. Новые сохранения она может не увидеть; при смене версии они копируются."),
+            format!("Version {version} again. It may not see newer saves; they are copied when the version changes."),
         )
     }
 

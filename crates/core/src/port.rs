@@ -11,7 +11,7 @@ pub enum Lang {
 }
 
 /// A text in both languages: a port that lacks one of them is not read.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Text {
     ru: String,
@@ -99,11 +99,34 @@ impl Original {
 }
 
 /// One entry of what is new, the newest first in its file.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct News {
     pub title: Text,
     pub lines: Vec<Text>,
+}
+
+/// The news in the list of versions: written for launchers newer than this one too, so what it does not know there is passed by, and
+/// news it cannot make out are none.
+pub(crate) fn news_of_any_launcher<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> Result<Option<News>, D::Error> {
+    #[derive(Deserialize)]
+    struct AnyText {
+        ru: String,
+        en: String,
+    }
+    #[derive(Deserialize)]
+    struct AnyNews {
+        title: AnyText,
+        lines: Vec<AnyText>,
+    }
+    let text = |AnyText { ru, en }| Text { ru, en };
+    let news = toml::Value::deserialize(from)?.try_into::<AnyNews>().ok();
+    Ok(news.map(|news| News {
+        title: text(news.title),
+        lines: news.lines.into_iter().map(text).collect(),
+    }))
 }
 
 impl Port {

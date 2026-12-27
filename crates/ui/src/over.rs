@@ -390,13 +390,21 @@ pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
     };
     let failed = |what: &str, why: &Why| format!("{what}: {}", words.why(*why));
     let (text, colour, folder) = match note {
-        Note::Saved(folder) => (words.saved.to_owned(), theme::GOOD, Some(folder)),
+        Note::Saved(folder) => {
+            let folder = Place::Folder(folder.clone());
+            (words.saved.to_owned(), theme::GOOD, Some(folder))
+        }
+        Note::Back(version, at) => {
+            let copies = Place::Backups(*at);
+            (words.is_back(*version), theme::WARN, Some(copies))
+        }
         Note::NotSaved(why) => (failed(words.not_saved, why), theme::ERROR, None),
         Note::NotShown(why) => (failed(words.not_shown, why), theme::ERROR, None),
         Note::NoLog => (words.no_log.to_owned(), theme::WARN, None),
+        Note::NoCopies => (words.no_copies.to_owned(), theme::WARN, None),
         Note::NotKept(why) => (failed(words.not_kept, why), theme::ERROR, None),
     };
-    let button = folder.map_or(0.0, |_| {
+    let button = folder.as_ref().map_or(0.0, |_| {
         draw::width(ui, words.open_folder, draw::LABEL) + 32.0
     });
     let most = window.width() - 2.0 * theme::SIDE - button - 96.0;
@@ -437,7 +445,7 @@ pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
             pos2(right, middle + 17.0),
         );
         if draw::button(ui, id("open saved"), rect, Button::Plain, words.open_folder) {
-            scene.said.push(Msg::Show(Place::Folder(folder.clone())));
+            scene.said.push(Msg::Show(folder));
         }
     }
 }
