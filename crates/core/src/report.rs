@@ -143,9 +143,8 @@ fn folder_ends(text: &[char], parts: &[Vec<char>]) -> Option<usize> {
         }
         at += part.len();
     }
-    // `C:\Users\anna` is not the folder of `C:\Users\ann`
-    let goes_on =
-        (text.get(at)).is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    // `C:\Users\anna` is not the folder of `C:\Users\ann`; what goes on with a sign may be the end of a sentence
+    let goes_on = text.get(at).is_some_and(|c| c.is_alphanumeric());
     (!goes_on).then_some(at)
 }
 
@@ -162,6 +161,11 @@ mod tests {
                 r"read C:\Users\Анна\saves\1.json",
                 r"read %USERPROFILE%\saves\1.json",
             ),
+            (
+                r"no such folder C:\Users\Анна.",
+                "no such folder %USERPROFILE%.",
+            ),
+            (r"C:\Users\Анна-2\x", r"%USERPROFILE%-2\x"),
             (
                 "shot: wrote c:/users/анна/x.bmp",
                 "shot: wrote %USERPROFILE%/x.bmp",
@@ -188,7 +192,6 @@ mod tests {
             r"C:\Users",
             "Анна",
             "",
-            r"C:\Users\Анна-2",
         ] {
             assert_eq!(anonymous(text, HOME), text);
         }

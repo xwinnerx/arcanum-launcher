@@ -25,17 +25,25 @@ impl Engine {
             system: system::version(),
         };
         let folder = fresh(&home.reports())?;
-        fs::write(folder.join("letter.txt"), letter(draft, &facts, lang))?;
-        let log = self.log(at);
-        if draft.log && log.is_file() {
-            let text = anonymous(&end_of(&log)?, &system::profile());
-            fs::write(folder.join("game.log"), text)?;
+        // whole or not at all: the form is still filled in, and the player saves it again without what could not be read
+        self.fill(at, draft, &letter(draft, &facts, lang), &folder)
+            .inspect_err(|_| drop(fs::remove_dir_all(&folder)))?;
+        Ok(folder)
+    }
+
+    fn fill(&self, at: usize, draft: &Draft, letter: &str, folder: &Path) -> io::Result<()> {
+        fs::write(folder.join("letter.txt"), letter)?;
+        for log in self.logs(at) {
+            if draft.log && log.is_file() {
+                let text = anonymous(&end_of(&log)?, &system::profile());
+                fs::write(folder.join(log.file_name().unwrap_or_default()), text)?;
+            }
         }
         if let Some((save, _)) = draft.save.then(|| self.last_save(at)).flatten() {
             let name = save.file_name().unwrap_or_default();
             fs::copy(&save, folder.join(name))?;
         }
-        Ok(folder)
+        Ok(())
     }
 }
 
@@ -56,5 +64,11 @@ fn end_of(log: &Path) -> io::Result<String> {
     file.seek(SeekFrom::Start(from))?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    let text = String::from_utf8_lossy(&bytes);
+    // the first line is cut in the middle: of a path in it half would be left, and with it the name of the player
+    let whole = match (from, text.split_once('\n')) {
+        (1.., Some((_, rest))) => rest,
+        _ => &text,
+    };
+    Ok(whole.to_owned())
 }

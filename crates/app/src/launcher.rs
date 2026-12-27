@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 
 use eframe::Frame;
-use egui::{Context, IconData, Ui, ViewportBuilder, ViewportCommand};
+use egui::{Context, IconData, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, vec2};
 use launcher_core::build::Version;
 use launcher_core::model::{Event, Model, Msg, Own, Task};
 use launcher_core::words::Words;
@@ -23,6 +23,8 @@ struct Launcher {
     engine: Engine,
     events: Receiver<Event>,
     live: Option<Live>,
+    /// The window was fitted to the monitor.
+    fitted: bool,
 }
 
 /// The one frame that is written, and how many are waited for before it.
@@ -75,6 +77,7 @@ pub fn open(home: Home, live: Option<PathBuf>) -> Done {
                 engine,
                 events,
                 live,
+                fitted: false,
             }))
         }),
     )?;
@@ -95,6 +98,15 @@ pub fn dress(ctx: &Context) {
 
 impl eframe::App for Launcher {
     fn ui(&mut self, ui: &mut Ui, frame: &mut Frame) {
+        if !self.fitted
+            && let Some(monitor) = ui.input(|i| i.viewport().monitor_size)
+        {
+            self.fitted = true;
+            if let Some((size, at)) = fitting(monitor) {
+                (ui.ctx()).send_viewport_cmd(ViewportCommand::InnerSize(size));
+                (ui.ctx()).send_viewport_cmd(ViewportCommand::OuterPosition(at));
+            }
+        }
         while let Ok(event) = self.events.try_recv() {
             self.update(Msg::Happened(event), frame);
         }
@@ -137,6 +149,18 @@ impl Launcher {
     }
 }
 
+/// The size and place of the window on a monitor that has no room for it above the taskbar; none when there is room.
+fn fitting(monitor: Vec2) -> Option<(Vec2, Pos2)> {
+    const TASKBAR: f32 = 48.0;
+    const AROUND: f32 = 12.0;
+    let room = monitor - vec2(0.0, TASKBAR);
+    let most = room - Vec2::splat(2.0 * AROUND);
+    let wanted = Vec2::from(theme::WINDOW);
+    let size = wanted.min(most).max(Vec2::from(theme::WINDOW_MIN));
+    let at = ((room - size) / 2.0).max(Vec2::ZERO).to_pos2();
+    (size != wanted).then_some((size, at))
+}
+
 fn shoot(ctx: &Context, live: Option<Live>) {
     let Some(live) = live else { return };
     let after = ctx.clone();
@@ -173,5 +197,29 @@ fn icon() -> IconData {
         rgba,
         width: SIZE as u32,
         height: SIZE as u32,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_stands_above_the_taskbar() {
+        for (w, h) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
+            let monitor = vec2(w, h);
+            let (size, at) = fitting(monitor).expect("no room for the whole of it");
+            assert!(
+                at.y >= 0.0 && at.y + size.y <= h - 48.0,
+                "{monitor}: {size} at {at}"
+            );
+            assert!(
+                at.x >= 0.0 && at.x + size.x <= w,
+                "{monitor}: {size} at {at}"
+            );
+        }
+        for (w, h) in [(1472.0, 920.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
+            assert_eq!(fitting(vec2(w, h)), None, "{w}x{h}");
+        }
     }
 }

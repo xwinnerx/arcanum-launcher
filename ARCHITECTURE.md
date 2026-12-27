@@ -61,7 +61,7 @@
 
 ```text
 home/
-├─ settings.toml                 язык, выбранные папки оригинала
+├─ settings.toml                 язык, выбранные папки оригинала; не прочёлся — копия в settings.bad
 ├─ launcher.log                  журнал лаунчера, при каждом запуске новый
 ├─ games/arcanum/0.1.0/          версия игры: программа и game.toml
 ├─ data/arcanum/saves/           сохранения и настройки игры

@@ -146,6 +146,10 @@ const SHOTS: &[Shot] = &[
     shot("feedback_empty", |m, _| m.over = Some(Over::Report)),
     shot("settings", |m, _| m.over = Some(Over::Settings)),
     shot("settings_en", |m, _| m.over = Some(Over::Settings)).en(),
+    shot("settings_wrong", |m, _| {
+        m.over = Some(Over::Settings);
+        game(m).trouble = Some(Trouble::WrongFolder("arcanum1.dat".to_owned()));
+    }),
     shot("saved", |m, _| {
         m.note = Some(Note::Saved("reports/0001".into()))
     }),

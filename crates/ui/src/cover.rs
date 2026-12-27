@@ -11,25 +11,54 @@ pub struct Cover {
 struct Made {
     size: [usize; 2],
     texture: TextureHandle,
+    /// The size asked for last, and since when.
+    asked: ([usize; 2], f64),
 }
+
+/// A window that is being stretched has a new size every frame: the picture is made anew when it has kept one for so long.
+const SETTLED: f64 = 0.12;
 
 impl Cover {
     pub fn new(whole: ColorImage) -> Cover {
         Cover { whole, made: None }
     }
 
-    /// The texture that fills a rectangle of `size` points, and the part of it to show (all of it).
+    /// The texture that fills a rectangle of `size` points, and the part of it to show.
     pub fn texture(&mut self, ctx: &Context, name: &str, size: Vec2) -> (egui::TextureId, Rect) {
         let dots = (size * ctx.pixels_per_point()).round();
         let size = [dots.x.max(1.0) as usize, dots.y.max(1.0) as usize];
+        let now = ctx.input(|i| i.time);
+        if let Some(made) = &mut self.made
+            && made.size != size
+        {
+            if made.asked.0 != size {
+                made.asked = (size, now);
+            }
+            if now - made.asked.1 < SETTLED {
+                ctx.request_repaint_after_secs(SETTLED as f32);
+                return (made.texture.id(), part(made.size, size));
+            }
+        }
         if self.made.as_ref().is_none_or(|made| made.size != size) {
             let picture = fitted(&self.whole, size);
             let texture = ctx.load_texture(name, picture, TextureOptions::LINEAR);
-            self.made = Some(Made { size, texture });
+            let asked = (size, now);
+            self.made = Some(Made {
+                size,
+                texture,
+                asked,
+            });
         }
-        let id = self.made.as_ref().expect("made above").texture.id();
-        (id, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)))
+        let made = self.made.as_ref().expect("made above");
+        (made.texture.id(), part(made.size, size))
     }
+}
+
+/// The middle of a picture of one size that has the shape of another, in shares of it.
+fn part(made: [usize; 2], wanted: [usize; 2]) -> Rect {
+    let [w, h] = [0, 1].map(|i| wanted[i] as f32 / made[i] as f32);
+    let seen = vec2(w, h) / w.max(h);
+    Rect::from_center_size(pos2(0.5, 0.5), seen)
 }
 
 /// The picture filling `size`, its middle kept and what does not fit cut off on both sides alike. Every dot is the mean of the dots
@@ -145,6 +174,14 @@ mod tests {
     fn a_picture_in_its_own_size_stays_as_it_is() {
         let picture = halves(20, 10);
         assert_eq!(fitted(&picture, [20, 10]).pixels(), picture.pixels());
+    }
+
+    #[test]
+    fn a_stretched_picture_keeps_its_shape() {
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        assert_eq!(part([400, 200], [400, 200]), whole);
+        assert_eq!(part([400, 200], [800, 200]).size(), vec2(1.0, 0.5));
+        assert_eq!(part([400, 200], [200, 200]).size(), vec2(0.5, 1.0));
     }
 
     #[test]

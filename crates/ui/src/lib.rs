@@ -10,7 +10,7 @@ mod pages;
 pub mod theme;
 
 use egui::{ColorImage, Id, Key, Rect, Ui, UiBuilder};
-use launcher_core::model::{Model, Msg, Note, Page};
+use launcher_core::model::{Model, Msg, Note, Over, Page};
 use launcher_core::report::Draft;
 use launcher_core::words::Words;
 
@@ -24,6 +24,8 @@ pub struct View {
     sent: bool,
     /// The card whose menu is open, and where its button is.
     menu: Option<(usize, Rect)>,
+    /// The form was open in the frame before.
+    form: bool,
 }
 
 /// What the parts of a page are given.
@@ -47,6 +49,7 @@ impl View {
             draft: Draft::default(),
             sent: false,
             menu: None,
+            form: false,
         }
     }
 
@@ -80,6 +83,12 @@ impl View {
         if let Some(over) = model.over {
             self.sent |= over::show(ui, below, over, &mut self.draft, &mut scene);
         }
+        let form = model.over == Some(Over::Report);
+        if form && !self.form {
+            over::begin(ui);
+            ui.ctx().request_repaint();
+        }
+        self.form = form;
         over::note(ui, window, &mut scene);
         bar::edges(ui, window);
 

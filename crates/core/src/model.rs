@@ -72,6 +72,8 @@ pub enum Place {
     Original(usize),
     Saves(usize),
     Log(usize),
+    /// The folder of the logs: feedback takes that of the run before too.
+    Logs(usize),
     /// The last save of a game, as a file.
     LastSave(usize),
     Home,
@@ -102,6 +104,8 @@ pub enum Event {
     /// The version of a game there is on the disk.
     Installed(usize, Option<Build>),
     NotStarted(usize, String),
+    /// The version that was to be started is not on the disk any more.
+    BuildGone(usize),
     /// The folder of the original is gone since it was found.
     OriginalGone(usize),
     Ended(usize, Option<i32>),
@@ -167,10 +171,12 @@ impl Model {
                 return vec![Task::Keep(self.settings.clone())];
             }
             Msg::Go(page) => {
+                self.forget_folders();
                 self.page = page;
                 self.over = None;
             }
             Msg::Open(over) => {
+                self.forget_folders();
                 self.over = Some(over);
                 self.note = None;
                 if over == Over::Report {
@@ -178,7 +184,10 @@ impl Model {
                     return vec![Task::LookAtFiles(self.about)];
                 }
             }
-            Msg::Close => self.over = None,
+            Msg::Close => {
+                self.forget_folders();
+                self.over = None;
+            }
             Msg::Do(game, deed) => return self.deed(game, deed),
             Msg::Show(place) => return vec![Task::Show(place)],
             Msg::Send(draft) if draft.is_told() => {
@@ -250,6 +259,10 @@ impl Model {
                 game.running = false;
                 game.trouble = Some(Trouble::NotStarted(why));
             }),
+            Event::BuildGone(at) => {
+                self.with(at, |game| game.running = false);
+                return vec![Task::LookAtDisk(at)];
+            }
             Event::OriginalGone(at) => self.with(at, |game| {
                 game.running = false;
                 game.copy = Copy::Missing;
@@ -286,6 +299,16 @@ impl Model {
                 });
                 (self.settings.originals).insert(game.port.id.clone(), folder);
                 vec![Task::Keep(self.settings.clone())]
+            }
+        }
+    }
+
+    /// A wrong folder was told of and seen: a game that has a right one goes on as before.
+    fn forget_folders(&mut self) {
+        for game in &mut self.games {
+            let wrong = matches!(game.trouble, Some(Trouble::WrongFolder(_)));
+            if wrong && game.found().is_some() {
+                game.trouble = None;
             }
         }
     }
@@ -413,7 +436,7 @@ mod tests {
             (Card::Ready, &None)
         );
 
-        // from the menu: the folder that was right stays
+        // from the menu or the settings: the folder that was right stays, and the wrong one is told of until the player goes on
         model.update(Msg::Do(0, Deed::ChooseFolder));
         model.update(Msg::Happened(wrong));
         assert_eq!(model.games[0].card(), Card::Ready);
@@ -421,6 +444,9 @@ mod tests {
             model.settings.originals["arcanum"],
             PathBuf::from("D:/Arcanum")
         );
+        assert!(model.games[0].trouble.is_some());
+        model.update(Msg::Close);
+        assert_eq!(model.games[0].trouble, None);
     }
 
     #[test]

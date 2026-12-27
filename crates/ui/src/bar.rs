@@ -21,7 +21,7 @@ const WINDOW_BUTTON: f32 = 46.0;
 pub fn show(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
     let bar = window.with_max_y(window.top() + theme::TOP);
     let maximised = ui.input(|i| i.viewport().maximized.unwrap_or(false));
-    let ground = ui.interact(bar, id("bar"), Sense::click_and_drag());
+    let ground = ui.interact(bar, id("bar"), Sense::CLICK | Sense::DRAG);
     if ground.double_clicked() {
         ui.ctx()
             .send_viewport_cmd(ViewportCommand::Maximized(!maximised));
@@ -248,7 +248,7 @@ pub fn edges(ui: &Ui, window: Rect) {
     .into_iter()
     .enumerate()
     {
-        let response = ui.interact(rect, id(("edge", at)), Sense::drag());
+        let response = ui.interact(rect, id(("edge", at)), Sense::DRAG);
         let response = response.on_hover_cursor(cursor);
         if response.drag_started() {
             ui.ctx()

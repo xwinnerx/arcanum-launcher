@@ -267,7 +267,7 @@ pub fn menu(ui: &Ui, open: &mut Option<(usize, Rect)>, scene: &mut Scene<'_>) {
         .constrain(false)
         .fade_in(false)
         .show(ui.ctx(), |ui| {
-            let (rect, _) = ui.allocate_exact_size(size, Sense::click());
+            let (rect, _) = ui.allocate_exact_size(size, Sense::CLICK);
             let painter = ui.painter();
             painter.add(theme::menu_shadow().as_shape(rect, theme::ROUND_CARD));
             let stroke = theme::line();

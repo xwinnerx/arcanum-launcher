@@ -186,3 +186,59 @@ fn the_menu_of_a_card_opens_and_closes() {
     window.press(at.x, at.y);
     assert!(window.view.menu.is_none());
 }
+
+#[test]
+fn the_whole_of_a_field_is_pressed_and_written_in() {
+    let mut window = Window::new();
+    window.model.over = Some(Over::Report);
+    window.frame(vec![]);
+    let write = |window: &mut Window, text: &str| {
+        window.frame(vec![Event::Text(text.to_owned())]);
+    };
+    // at once, without a press
+    write(&mut window, "а");
+    // the edges of the big field, then of the small one
+    for (x, y, text) in [
+        (640.0, 337.0, "б"),
+        (370.0, 370.0, "в"),
+        (640.0, 411.0, "г"),
+    ] {
+        window.press(x, y);
+        write(&mut window, text);
+    }
+    assert_eq!(
+        window.view.draft.text.chars().count(),
+        4,
+        "{:?}",
+        window.view.draft.text
+    );
+    for (y, text) in [(450.0, "1"), (482.0, "2")] {
+        window.press(640.0, y);
+        write(&mut window, text);
+    }
+    assert_eq!(window.view.draft.contact.len(), 2);
+}
+
+#[test]
+fn tab_stops_only_where_something_is_pressed() {
+    let mut window = Window::new();
+    window.model.over = Some(Over::Settings);
+    window.frame(vec![]);
+    let key = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    for _ in 0..40 {
+        window.frame(vec![key(egui::Key::Tab)]);
+        let on = window.ctx.memory(|m| m.focused());
+        for silent in ["bar", "veil", "form"] {
+            assert_ne!(on, Some(crate::id(silent)), "{silent}");
+        }
+        for edge in 0..8_usize {
+            assert_ne!(on, Some(crate::id(("edge", edge))));
+        }
+    }
+}

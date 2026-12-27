@@ -60,6 +60,7 @@ words! {
     original_folder: "Папка оригинала", "Original's folder";
     saves_folder: "Папка сохранений", "Saves folder";
     another_folder: "Указать другую папку…", "Choose another folder…";
+    game_logs: "Журнал двух последних запусков", "Log of the last two runs";
     game_log: "Журнал игры", "Game log";
 
     // feedback
@@ -75,7 +76,7 @@ words! {
     attach: "Приложить", "Attach";
     nothing_to_attach: "Журнала и сохранений пока нет: игра ещё не запускалась.", "No log and no saves yet: the game has not been started.";
     view: "Посмотреть", "View";
-    anonymous: "Имя пользователя Windows из путей убирается.", "Your Windows user name is taken out of the paths.";
+    anonymous: "Имя пользователя Windows из журнала убирается.", "Your Windows user name is taken out of the log.";
     save_to_file: "Сохранить в файл", "Save to file";
     saved: "Отзыв сохранён", "Feedback saved";
     open_folder: "Открыть папку", "Open folder";

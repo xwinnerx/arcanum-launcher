@@ -5,7 +5,7 @@ use egui::{
     Align2, Color32, CornerRadius, CursorIcon, Frame, Margin, Rect, Sense, Stroke, StrokeKind,
     TextEdit, Ui, UiBuilder, Vec2, pos2, vec2,
 };
-use launcher_core::card::Deed;
+use launcher_core::card::{Deed, Trouble};
 use launcher_core::model::{Msg, Note, Over, Page, Place};
 use launcher_core::report::{Draft, Kind};
 
@@ -13,6 +13,8 @@ use crate::draw::{self, BODY, Button, HEADING, Hand, SMALL};
 use crate::theme::{self, ACCENT, Weight};
 use crate::{Scene, id};
 
+/// Pressed by the mouse, passed by with Tab: there is nothing to press there for the keyboard.
+const PRESSED: Sense = Sense::CLICK.union(Sense::DRAG);
 const FORM: f32 = 600.0;
 const PAD: f32 = 25.0;
 const HIGH: f32 = 36.0;
@@ -27,7 +29,7 @@ pub fn show(
     scene: &mut Scene<'_>,
 ) -> bool {
     ui.painter().rect_filled(below, 0, theme::VEIL);
-    let veil = ui.interact(below, id("veil"), Sense::click_and_drag());
+    let veil = ui.interact(below, id("veil"), PRESSED);
     let high = match over {
         Over::Report => 478.0,
         Over::Settings => 204.0 + 58.0 * scene.model.games.len() as f32,
@@ -37,7 +39,7 @@ pub fn show(
         .add(theme::shadow().as_shape(rect, theme::ROUND_CARD));
     draw::panel(ui.painter(), rect);
     // a press on the window itself is not one beside it
-    ui.interact(rect, id("form"), Sense::click_and_drag());
+    ui.interact(rect, id("form"), PRESSED);
     if veil.clicked() {
         scene.say(Msg::Close);
     }
@@ -191,6 +193,11 @@ fn kinds(ui: &Ui, from: egui::Pos2, draft: &mut Draft, scene: &Scene<'_>) {
     (ui.painter()).rect_stroke(whole, ROUND, theme::line(), StrokeKind::Inside);
 }
 
+/// The field the words go to: the player writes at once, without pressing it first.
+pub fn begin(ui: &Ui) {
+    ui.memory_mut(|m| m.request_focus(id(("field", "told"))));
+}
+
 /// A field to write in.
 fn field(ui: &mut Ui, rect: Rect, name: &str, text: &mut String, hint: &str, many: bool) {
     let hand = Hand::new(Weight::Regular, 14.0, theme::TEXT).lines(20.0);
@@ -243,10 +250,10 @@ fn field(ui: &mut Ui, rect: Rect, name: &str, text: &mut String, hint: &str, man
         draw::cut(ui.painter(), inside.min, inside.width(), hint, hand);
     }
     // the whole of the box is the field, not only its lines
-    let around = ui.interact(rect, id(("round", name)), Sense::hover());
-    if around.hovered() {
+    if ui.rect_contains_pointer(rect) {
         ui.ctx().set_cursor_icon(CursorIcon::Text);
-        if ui.input(|i| i.pointer.primary_pressed()) {
+        // and when the button is let go: the library takes a press beside the lines for one beside the field
+        if ui.input(|i| i.pointer.primary_pressed() || i.pointer.primary_clicked()) {
             ui.memory_mut(|m| m.request_focus(edit));
         }
     }
@@ -294,7 +301,7 @@ fn attached(ui: &Ui, inner: Rect, y: f32, draft: &mut Draft, scene: &mut Scene<'
         y += ROW;
     };
     if let Some(size) = files.log {
-        row(words.game_log, size, &mut draft.log, Place::Log(about));
+        row(words.game_logs, size, &mut draft.log, Place::Logs(about));
     }
     if let Some((name, size)) = &files.save {
         // a long name leaves room for the size and the link
@@ -320,7 +327,7 @@ fn settings(ui: &Ui, inner: Rect, scene: &mut Scene<'_>) {
         HEADING,
     );
     let mut y = inner.top() + 40.0;
-    let mut row = |name: &str, value: &str, button: Option<(&str, Msg)>| {
+    let mut row = |name: &str, value: &str, hand: Hand, button: Option<(&str, Msg)>| {
         ui.painter().hline(inner.x_range(), y + 0.5, theme::line());
         let mut width = inner.width();
         if let Some((text, msg)) = button {
@@ -335,23 +342,26 @@ fn settings(ui: &Ui, inner: Rect, scene: &mut Scene<'_>) {
         let at = pos2(inner.left(), y + 10.0);
         draw::cut(ui.painter(), at, width, name, draw::LABEL);
         let under = at + vec2(0.0, 20.0);
-        let line = draw::cut(ui.painter(), under, width, value, SMALL);
+        let line = draw::cut(ui.painter(), under, width, value, hand);
         ui.interact(line, id(("value", name)), Sense::hover())
             .on_hover_text(value);
         y += ROW;
     };
     for (at, game) in model.games.iter().enumerate() {
-        let folder = match game.found() {
-            Some(found) => found.folder.display().to_string(),
-            None => words.not_chosen.to_owned(),
+        let (folder, hand) = match (&game.trouble, game.found()) {
+            (Some(Trouble::WrongFolder(file)), _) => {
+                (words.wrong_folder(file), SMALL.coloured(theme::ERROR))
+            }
+            (_, Some(found)) => (found.folder.display().to_string(), SMALL),
+            (_, None) => (words.not_chosen.to_owned(), SMALL),
         };
         let name = words.folder_of(&game.port.name);
         let change = (!game.running).then_some((words.change, Msg::Do(at, Deed::ChooseFolder)));
-        row(&name, &folder, change);
+        row(&name, &folder, hand, change);
     }
     let home = model.own.home.display().to_string();
     let open = Some((words.open, Msg::Show(Place::Home)));
-    row(words.launcher_folder, &home, open);
+    row(words.launcher_folder, &home, SMALL, open);
 
     let bottom = inner.with_min_y(inner.bottom() - HIGH);
     let left = bottom.left_center();
@@ -408,7 +418,7 @@ pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
         stroke,
         StrokeKind::Inside,
     );
-    ui.interact(rect, id("note"), Sense::click());
+    ui.interact(rect, id("note"), PRESSED);
     let dot = rect.left_center() + vec2(22.0, 0.0);
     ui.painter().circle_filled(dot, 4.0, colour);
     let at = rect.left_top() + vec2(38.0, 16.0);

@@ -107,6 +107,8 @@ fn a_game_is_told_the_folders_and_its_words_are_kept() {
     let log = fs::read_to_string(stage.engine.log(0)).unwrap();
     assert!(log.contains("saves") && log.contains("original"), "{log}");
     assert!(stage.engine.0.home.saves("arcanum").is_dir());
+    // a start that came to nothing does not cost the log of the last run
+    fs::write(stage.engine.log(0).with_file_name("game-before.log"), "").unwrap();
     // the second run has a log of its own, the first one's is kept
     assert!(matches!(stage.play(&build), Event::Ended(0, Some(0))));
     assert!(
@@ -130,7 +132,7 @@ fn a_version_or_an_original_that_is_gone_is_not_started() {
     let stage = Stage::new("gone");
     let build = stage.install("0.1.0", "");
     fs::remove_dir_all(stage.engine.0.home.versions("arcanum")).unwrap();
-    assert!(matches!(stage.play(&build), Event::NotStarted(0, _)));
+    assert!(matches!(stage.play(&build), Event::BuildGone(0)));
     fs::remove_file(stage.folder.join("original/game.dat")).unwrap();
     assert!(matches!(stage.play(&build), Event::OriginalGone(0)));
 }
@@ -204,6 +206,8 @@ fn settings_outlive_the_launcher() {
     assert_eq!(settings(home), kept);
     fs::write(home.settings(), "lang = 7").unwrap();
     assert_eq!(settings(home), Settings::default());
+    let aside = fs::read_to_string(home.settings().with_extension("bad"));
+    assert_eq!(aside.unwrap(), "lang = 7");
 }
 
 /// The game `cargo xtask dist` has put beside the launcher, started the way «Play» starts it, but told to draw its menu to a file.
@@ -223,7 +227,57 @@ fn the_built_game_draws_its_menu() {
     let here = stage.engine.0.home.versions("arcanum").join("0.1.0");
     fs::create_dir_all(&here).unwrap();
     fs::write(here.join("game.toml"), toml::to_string(&build).unwrap()).unwrap();
-    let mut child = stage.engine.start(0, &build, &found.folder).unwrap();
+    let mut child = stage.engine.start(0, &build, &here, &found.folder).unwrap();
     assert_eq!(child.wait().unwrap().code(), Some(0));
     assert!(shot.metadata().unwrap().len() > 100_000);
+}
+
+#[test]
+fn the_log_of_a_crash_goes_with_feedback_after_the_next_start_too() {
+    let stage = Stage::new("before");
+    let crash = stage.install("0.1.0", "@echo crash\r\n@exit 101\r\n");
+    stage.play(&crash);
+    let well = stage.install("0.1.0", "@echo well\r\n");
+    stage.play(&well);
+    let draft = Draft {
+        text: "Упала".to_owned(),
+        ..Draft::default()
+    };
+    stage.engine.run(Task::Save(0, draft, Lang::Ru));
+    let Event::Saved(Ok(folder)) = stage.next() else {
+        panic!()
+    };
+    for (name, word) in [("game-before.log", "crash"), ("game.log", "well")] {
+        assert!(
+            fs::read_to_string(folder.join(name))
+                .unwrap()
+                .contains(word),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn of_a_long_log_no_half_of_a_path_is_left() {
+    let stage = Stage::new("long");
+    let log = stage.engine.log(0);
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    // the cut falls into the name
+    let mut text = r"C:\Users\Anna\x".to_owned();
+    text.push('\n');
+    text.push_str(&"y".repeat(1024 * 1024 - 8));
+    fs::write(&log, text).unwrap();
+    let draft = Draft {
+        text: "Долго".to_owned(),
+        ..Draft::default()
+    };
+    stage.engine.run(Task::Save(0, draft, Lang::Ru));
+    let Event::Saved(Ok(folder)) = stage.next() else {
+        panic!()
+    };
+    assert!(
+        !fs::read_to_string(folder.join("game.log"))
+            .unwrap()
+            .contains("nna")
+    );
 }

@@ -5,6 +5,7 @@ mod reports;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Child;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -83,9 +84,11 @@ impl Engine {
             Task::Play(at, build, folder) => self.play(at, &build, &folder),
             Task::Show(place) => self.show(place),
             Task::LookAtFiles(at) => {
-                let (log, save) = (self.log(at), self.last_save(at));
+                let save = self.last_save(at);
+                let logs = self.logs(at).into_iter();
+                let sizes = logs.filter_map(|log| Some(log.metadata().ok()?.len()));
                 self.say(Event::Attached(Attached {
-                    log: log.metadata().ok().map(|m| m.len()),
+                    log: sizes.reduce(|all, one| all + one),
                     save: save.map(|(file, size)| (stem(&file), size)),
                 }));
             }
@@ -104,13 +107,25 @@ impl Engine {
         self.0.home.game_log(&self.0.ports[at].id)
     }
 
+    /// The log of the last run, and that of the run before it.
+    fn logs(&self, at: usize) -> [PathBuf; 2] {
+        let last = self.log(at);
+        let before = last.with_file_name("game-before.log");
+        [last, before]
+    }
+
     fn play(&self, at: usize, build: &Build, folder: &Path) {
         let port = &self.0.ports[at];
         if let Some(file) = original::lacks(&port.original, folder) {
             log::warn!("{}: no {file} in {}", port.id, folder.display());
             return self.say(Event::OriginalGone(at));
         }
-        match self.start(at, build, folder) {
+        let here = versions(&self.0.home.versions(&port.id));
+        let Some((_, app)) = (here.into_iter()).find(|(it, _)| it.version == build.version) else {
+            log::warn!("{}: version {} is gone", port.id, build.version);
+            return self.say(Event::BuildGone(at));
+        };
+        match self.start(at, build, &app, folder) {
             Ok(mut child) => {
                 let code = child.wait().ok().and_then(|status| status.code());
                 log::info!("{} ended: {code:?}", port.id);
@@ -123,25 +138,22 @@ impl Engine {
         }
     }
 
-    fn start(&self, at: usize, build: &Build, original: &Path) -> io::Result<std::process::Child> {
+    fn start(&self, at: usize, build: &Build, app: &Path, original: &Path) -> io::Result<Child> {
         let Inside { home, ports, .. } = &*self.0;
-        let id = &ports[at].id;
-        let gone = || io::Error::from(io::ErrorKind::NotFound);
-        let (_, app) = (versions(&home.versions(id)).into_iter())
-            .find(|(there, _)| there.version == build.version)
-            .ok_or_else(gone)?;
-        let (saves, log) = (home.saves(id), self.log(at));
+        let (saves, [log, before]) = (home.saves(&ports[at].id), self.logs(at));
         fs::create_dir_all(&saves)?;
-        fs::create_dir_all(log.parent().ok_or_else(gone)?)?;
-        // the log of the run before is kept: the player may have started the game again before telling of a crash
-        let _ = fs::rename(&log, log.with_file_name("game-before.log"));
+        fs::create_dir_all(log.parent().unwrap_or(home.path()))?;
+        // the player may start the game again before telling of a crash; a start that came to nothing has no log worth keeping
+        if log.metadata().is_ok_and(|about| about.len() > 0) {
+            let _ = fs::rename(&log, before);
+        }
         let start = build.run.start(&Places {
-            app: &app,
+            app,
             original,
             saves: &saves,
         });
         log::info!("start {start:?}");
-        run::game(&start, &app, File::create(&log)?)
+        run::game(&start, app, File::create(&log)?)
     }
 
     fn show(&self, place: Place) {
@@ -163,6 +175,7 @@ impl Engine {
                 }
                 run::show(&log)
             }
+            Place::Logs(at) => run::show(self.log(at).parent().unwrap_or(home.path())),
             Place::LastSave(at) => match self.last_save(at) {
                 Some((file, _)) => run::point_at(&file),
                 None => Err(io::ErrorKind::NotFound.into()),
@@ -199,15 +212,20 @@ fn chosen_of(home: &Home, game: &str) -> Option<PathBuf> {
     settings(home).originals.remove(game)
 }
 
-/// The settings on the disk; those of a first start when there are none or they cannot be read.
+/// The settings on the disk; those of a first start when there are none. A file that cannot be read is put aside as `settings.bad`: the
+/// next choice of the player is written over it.
 pub fn settings(home: &Home) -> Settings {
-    match fs::read_to_string(home.settings()) {
-        Ok(text) => Settings::read(&text).unwrap_or_else(|e| {
-            log::warn!("settings: {e}");
-            Settings::default()
-        }),
-        Err(_) => Settings::default(),
-    }
+    let file = home.settings();
+    let read = match fs::read_to_string(&file) {
+        Ok(text) => Settings::read(&text),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Settings::default()),
+        Err(e) => Err(e.to_string()),
+    };
+    read.unwrap_or_else(|e| {
+        log::warn!("settings: {e}");
+        let _ = fs::copy(&file, file.with_extension("bad"));
+        Settings::default()
+    })
 }
 
 /// Written aside and put in place whole: a launcher stopped halfway leaves the old ones.
