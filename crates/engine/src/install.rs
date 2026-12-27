@@ -1,19 +1,22 @@
 //! A version from its archive to the disk. It is copied, compared with what the list says of it, unpacked aside and moved into its place
 //! whole: a launcher stopped halfway, or a damaged archive, leaves the versions there are as they were.
 
+use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use launcher_core::build::Build;
+use launcher_core::card::NotLoaded;
+use launcher_core::model::Why;
 use launcher_core::release::{Release, is_inside};
+use launcher_platform::system;
 use sha2::{Digest as _, Sha256};
 use zip::ZipArchive;
 use zip::result::ZipError;
 
-use crate::patience::{patiently, shortly};
+use crate::patience::{LONG, patiently, shortly};
 
 /// Why a version was not installed.
 #[derive(Debug)]
@@ -25,6 +28,28 @@ pub(crate) enum Failed {
     System(io::Error),
     /// Another program holds what was written.
     Held(io::Error),
+}
+
+impl Failed {
+    /// In the words of the state; none when the player stopped it.
+    pub(crate) fn why(&self) -> Option<NotLoaded> {
+        match self {
+            Failed::Stopped => None,
+            Failed::Damaged(_) => Some(NotLoaded::Damaged),
+            Failed::Held(_) => Some(NotLoaded::System(Why::Busy)),
+            Failed::System(e) => Some(NotLoaded::System(system::why(e))),
+        }
+    }
+}
+
+impl fmt::Display for Failed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Failed::Stopped => f.write_str("stopped"),
+            Failed::Damaged(why) => f.write_str(why),
+            Failed::Held(e) | Failed::System(e) => e.fmt(f),
+        }
+    }
 }
 
 impl From<io::Error> for Failed {
@@ -104,6 +129,39 @@ pub(crate) fn install(
     done
 }
 
+/// Brings the program of a launcher into the folder `aside`, whole and compared. Unlike the versions of a game it is no archive: the file
+/// that installs the launcher is the launcher.
+pub(crate) fn program(
+    release: &Release,
+    source: &Path,
+    aside: &Path,
+    to: &Path,
+    tell: &dyn Fn(u8),
+) -> Result<(), Failed> {
+    clear(aside)?;
+    fs::create_dir_all(aside)?;
+    let mut way = Way {
+        stop: &AtomicBool::new(false),
+        tell,
+        done: 0,
+        all: release.size,
+        told: 0,
+    };
+    let done = copy(release, &source.join(&release.archive), to, &mut way).and_then(|()| {
+        // one of another version would be offered again and again
+        match release.version.is_of(&shortly(|| fs::read(to))?) {
+            true => Ok(()),
+            false => Err(Failed::Damaged("it is of another version".to_owned())),
+        }
+    });
+    if done.is_err()
+        && let Err(e) = clear(aside)
+    {
+        log::warn!("{}: {e}", aside.display());
+    }
+    done
+}
+
 pub(crate) fn clear(folder: &Path) -> io::Result<()> {
     match shortly(|| fs::remove_dir_all(folder)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -113,7 +171,6 @@ pub(crate) fn clear(folder: &Path) -> io::Result<()> {
 
 /// Moves a folder that was written a moment ago. All its files could be written, so what stands in the way is another program.
 fn moved(from: &Path, to: &Path, stop: &AtomicBool) -> Result<(), Failed> {
-    const LONG: Duration = Duration::from_secs(20);
     let done = patiently(LONG, stop, || fs::rename(from, to));
     if stop.load(Ordering::Relaxed) && done.is_err() {
         return Err(Failed::Stopped);

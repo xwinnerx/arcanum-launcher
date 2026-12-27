@@ -1,6 +1,7 @@
 //! Does what the state asks for (`launcher_core::model::Task`), each deed on a thread of its own, and says what came of it.
 
 mod install;
+pub mod own;
 mod patience;
 mod reports;
 mod saves;
@@ -16,7 +17,7 @@ use std::time::{Duration, SystemTime};
 
 use launcher_core::build::{Build, Places, Version};
 use launcher_core::card::{Listed, NotLoaded};
-use launcher_core::model::{Attached, Event, Place as Shown, Task, Why};
+use launcher_core::model::{Attached, Event, Place as Shown, Task};
 use launcher_core::port::Port;
 use launcher_core::release::Releases;
 use launcher_core::settings::Settings;
@@ -122,7 +123,23 @@ impl Engine {
             Task::LookAtDisk(at) => {
                 self.say(Event::Installed(at, self.builds(at)));
             }
-            Task::LookForNewer(at) => self.say(Event::Listed(at, self.listed(at))),
+            Task::LookForNewer(at) => {
+                let from = self.0.home.releases(&ports[at].id);
+                self.say(Event::Listed(at, listed(&from)));
+            }
+            Task::LookForOwn => self.look_for_own(),
+            Task::LoadOwn(version) => self.load_own(version),
+            Task::StartOwn => self.start_own(),
+            Task::ReplaceOwn(target) => {
+                let done = Place::of_player().and_then(|place| {
+                    let (exe, version) = (std::env::current_exe()?, self.0.launcher);
+                    let (home, beside) = (&self.0.home, self.0.beside);
+                    own::replace(&place, home, &exe, &target, beside, version)
+                });
+                log::info!("updated: {done:?}");
+                let done = done.map(|()| None).map_err(|e| system::why(&e));
+                self.say(Event::SetUp(done));
+            }
             Task::Play(at, build, folder) => self.play(at, &build, &folder),
             Task::Show(place) => self.show(place),
             Task::LookAtFiles(at) => {
@@ -169,7 +186,6 @@ impl Engine {
                     done.map(|_| None).map_err(|e| system::why(&e)),
                 ));
             }
-            Task::LoadOwn => log::error!("{task:?}: there is nowhere to load from yet"),
             Task::Keep(_)
             | Task::AskFolder(_)
             | Task::Load(..)
@@ -186,22 +202,6 @@ impl Engine {
         all.into_iter().map(|(build, _)| build).collect()
     }
 
-    fn listed(&self, at: usize) -> Listed {
-        let file = (self.0.home.releases(&self.0.ports[at].id)).join("versions.toml");
-        let read = match fs::read_to_string(&file) {
-            Ok(text) => Releases::read(&text),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Listed::Nothing,
-            Err(e) => Err(e.to_string()),
-        };
-        match read {
-            Ok(list) => Listed::List(list),
-            Err(e) => {
-                log::warn!("{}: {e}", file.display());
-                Listed::Unreadable
-            }
-        }
-    }
-
     fn load(&self, at: usize, version: Version, stop: &AtomicBool) {
         let Inside { home, ports, .. } = &*self.0;
         let id = &ports[at].id;
@@ -212,7 +212,7 @@ impl Engine {
             return self.say(Event::Loaded(at, builds));
         }
         // the list is read anew: it may have changed since the launcher was opened
-        let listed = self.listed(at);
+        let listed = listed(&home.releases(id));
         let release = match &listed {
             Listed::List(list) => list.of(version),
             _ => None,
@@ -236,19 +236,13 @@ impl Engine {
                 log::info!("{id}: {version} is installed");
                 Event::Loaded(at, self.builds(at))
             }
-            Err(install::Failed::Stopped) => Event::Stopped(at),
-            Err(install::Failed::Damaged(why)) => {
-                log::error!("{id}: {version}: {why}");
-                Event::NotLoaded(at, NotLoaded::Damaged)
-            }
-            Err(install::Failed::Held(e)) => {
-                log::error!("{id}: {version}: {e}");
-                Event::NotLoaded(at, NotLoaded::System(Why::Busy))
-            }
-            Err(install::Failed::System(e)) => {
-                log::error!("{id}: {version}: {e}");
-                Event::NotLoaded(at, NotLoaded::System(system::why(&e)))
-            }
+            Err(failed) => match failed.why() {
+                None => Event::Stopped(at),
+                Some(why) => {
+                    log::error!("{id}: {version}: {failed}");
+                    Event::NotLoaded(at, why)
+                }
+            },
         });
     }
 
@@ -364,6 +358,23 @@ impl Engine {
             is_save.then_some((written, path, about.len()))
         });
         files.max().map(|(_, path, size)| (path, size))
+    }
+}
+
+/// The list of versions in that folder.
+fn listed(folder: &Path) -> Listed {
+    let file = folder.join("versions.toml");
+    let read = match fs::read_to_string(&file) {
+        Ok(text) => Releases::read(&text),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Listed::Nothing,
+        Err(e) => Err(e.to_string()),
+    };
+    match read {
+        Ok(list) => Listed::List(list),
+        Err(e) => {
+            log::warn!("{}: {e}", file.display());
+            Listed::Unreadable
+        }
     }
 }
 

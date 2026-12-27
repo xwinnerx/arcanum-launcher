@@ -147,7 +147,15 @@ impl Place {
             file
         });
 
-        if let Err(e) = self.put(files, &new) {
+        let done = (self.put(files)).and_then(|()| match self.tell_windows(files, &new) {
+            // the new program is in its place and opens; only the line in "Apps" is that of the version before
+            Err(e) if !first => {
+                log::warn!("\"Apps\": {e}");
+                Ok(())
+            }
+            done => done,
+        });
+        if let Err(e) = done {
             forget(&folder.join(COMING));
             if first {
                 // nothing is left of what did not come to its end
@@ -202,16 +210,15 @@ impl Place {
         }
     }
 
-    /// The files, the program last, and then "Apps": from there on there is something to be removed.
-    fn put(&self, files: &Files<'_>, shortcuts: &[Option<PathBuf>; 2]) -> io::Result<()> {
+    /// The files, the program last.
+    fn put(&self, files: &Files<'_>) -> io::Result<()> {
         let folder = self.folder();
         let coming = folder.join(COMING);
         fs::create_dir_all(&folder)?;
         write(&coming, files.program)?;
         fs::write(folder.join(LICENCES), files.licences)?;
         write(&self.icon(files.icon), files.icon)?;
-        fs::rename(&coming, self.exe())?;
-        self.tell_windows(files, shortcuts)
+        fs::rename(&coming, self.exe())
     }
 
     fn tell_windows(&self, files: &Files<'_>, shortcuts: &[Option<PathBuf>; 2]) -> io::Result<()> {
@@ -297,6 +304,18 @@ impl Place {
             }
         }
     }
+}
+
+/// Puts the launcher over the program `exe`, one that is carried about and not installed: Windows is not told of it.
+pub fn put_over(exe: &Path, files: &Files<'_>) -> io::Result<()> {
+    let coming = exe.with_file_name(COMING);
+    let done = write(&coming, files.program)
+        .and_then(|()| fs::write(exe.with_file_name(LICENCES), files.licences))
+        .and_then(|()| fs::rename(&coming, exe));
+    if done.is_err() {
+        forget(&coming);
+    }
+    done
 }
 
 fn rest_name() -> String {
@@ -487,6 +506,18 @@ mod tests {
         assert!(stage.1.install(&files, true).is_err());
         assert!(stage.1.has_desktop_shortcut());
         fs::remove_dir(licences).unwrap();
+        stage.1.remove().unwrap();
+        assert!(stage.all().is_empty(), "{:?}", stage.all());
+    }
+
+    #[test]
+    fn a_new_program_in_its_place_is_no_failure() {
+        let mut stage = Stage::new("untold");
+        stage.install("one", "0.1.0", true);
+        let key = std::mem::replace(&mut stage.1.key, format!(r"Software\{}", "x".repeat(300)));
+        stage.install("two", "0.2.0", true);
+        assert_eq!(fs::read(stage.1.exe()).unwrap(), b"two");
+        stage.1.key = key;
         stage.1.remove().unwrap();
         assert!(stage.all().is_empty(), "{:?}", stage.all());
     }

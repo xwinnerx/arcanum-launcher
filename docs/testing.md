@@ -8,7 +8,9 @@
 | `cargo xtask live <file.png> [seconds]` | opens the real window of the release build for a second, or for so many, takes a picture of it and closes it; with `setup` or `uninstall` at the end it is the window that installs or removes, and nothing is installed. Tell the owner first: a window that goes away by itself looks like a failure |
 | `cargo xtask licences` | `licences/launcher.txt`: the licences of the libraries; an error when one has no text |
 | `cargo xtask pack <version>` | the game as that version in `dist/home/releases`: the launcher in `dist/` offers it as an update when it is newer than what is installed there |
-| `cargo xtask setup` | `dist/setup/`: made anew: the file that installs the launcher, and beside it the packed versions of the game, without which it is not made. Both go together. Not to be given out yet: the game names the folders of this computer |
+| `cargo xtask setup [version]` | `dist/setup/`: made anew: the file that installs the launcher, and beside it the packed versions of the game, without which it is not made. Both go together. With a version, the launcher goes along as that one too, for the installed one to update itself to. Not to be given out yet: the game names the folders of this computer |
+| `cargo xtask update [version]` | the launcher as that version (without one, as that of the sources) in `dist/home/releases/launcher`: the launcher in `dist/` offers to update itself when it is newer |
+| `cargo xtask live-update <file.png>` | the whole update with real windows, in `target/live`: the launcher of the sources is told to update itself to a version 99.0.0, and that one takes the picture. Three windows open and close by themselves: tell the owner first |
 | `cargo xtask icon` | draws `crates/app/launcher.ico` anew, and `shots/icon.png` to look at |
 | `cargo xtask dist` | the folder `dist/` with the game, ready to be started |
 
@@ -20,6 +22,8 @@
 - **Installing**: tests of `engine` make archives of their own: a right one, a damaged one, one that leads out of its folder.
 - **Installing the launcher**: into a temporary folder and under a key of its own in the registry, both gone after the test. Windows
   itself reads the shortcut and opens it, with Russian letters in the path.
+- **Updating the launcher**: tests of `engine` replace an installed launcher and one that still runs; the start of one program by the other
+  is seen only by `cargo xtask live-update`.
 - **Presses**: tests of `ui` give it events of the mouse and letters, without a window.
 - **The look**: the frames in `shots/`. What stands in them is made up in `crates/app/src/shots.rs`; a new page is a new line there.
 - **The start of the real game**: a test draws a frame of its menu and opens no window. It needs `dist` and the original on the computer.

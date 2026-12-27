@@ -6,8 +6,12 @@ mod icon;
 mod licences;
 mod pack;
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::time::{Duration, Instant};
+
+use launcher_core::OWN;
 
 const HELP: &str = "\
 cargo xtask verify            canon, formatting, clippy and all the tests
@@ -17,11 +21,16 @@ cargo xtask live <file.png> [seconds]
                               opens the window, writes what is on the screen, closes it, after that many seconds
                               (setup or uninstall after it: the windows that install and remove)
 cargo xtask icon              crates/app/launcher.ico: draws the icon of the program anew, and shots/icon.png to look at
-cargo xtask setup             dist/setup/: the one file that installs the launcher, and beside it the versions of the game
+cargo xtask setup [version]   dist/setup/: the one file that installs the launcher, and beside it the versions of the game;
+                              with a version, the launcher as that one too, to try how it updates itself
 cargo xtask licences          licences/launcher.txt: those of the libraries the launcher is built with
 cargo xtask dist [game.exe]   dist/: the launcher with the game built beside it, ready to be started
 cargo xtask pack <version> [game.exe]
-                              the game as that version, where the launcher in dist/ finds it as an update";
+                              the game as that version, where the launcher in dist/ finds it as an update
+cargo xtask update [version]  the launcher as that version, or as that of the sources, where the one in dist/ finds it as an update
+cargo xtask live-update <file.png>
+                              a launcher in target/live updates itself to a newer one, which writes what is on the screen;
+                              three windows open and close by themselves";
 
 pub type Done = Result<(), String>;
 
@@ -35,13 +44,17 @@ fn main() -> ExitCode {
         ["shots", folder] => shots(folder),
         ["live", file, ref more @ ..] => live(&[&[file], more].concat()),
         ["icon"] => icon::make(&root()),
-        ["setup"] => dist::setup(&root()),
+        ["setup"] => dist::setup(&root(), None),
+        ["setup", newer] => dist::setup(&root(), Some(newer)),
         ["licences"] => {
             let file = root().join("licences/launcher.txt");
             licences::write(&root(), "launcher", &file)
         }
         ["pack", version] => pack::make(&root(), version, None),
         ["pack", version, game] => pack::make(&root(), version, Some(PathBuf::from(game))),
+        ["update"] => pack::launcher(&root(), None),
+        ["update", version] => pack::launcher(&root(), Some(version)),
+        ["live-update", file] => live_update(&root(), file),
         ["dist"] => dist::make(&root(), None),
         ["dist", game] => dist::make(&root(), Some(PathBuf::from(game))),
         _ => {
@@ -96,9 +109,53 @@ fn live(args: &[&str]) -> Done {
     dist::release(&["run", "--quiet"], &[&["--", "--live"], args].concat())
 }
 
+/// The whole of an update, with real windows: the launcher of the sources in a folder of its own finds a newer one, is told to take it,
+/// closes, and the new one opens in its place.
+fn live_update(root: &Path, file: &str) -> Done {
+    let say = |what: &Path, e: std::io::Error| format!("{}: {e}", what.display());
+    let folder = root.join("target/live");
+    if let Err(e) = fs::remove_dir_all(&folder)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(say(&folder, e));
+    }
+    let releases = folder.join("home/releases").join(OWN);
+    let newer = "99.0.0".parse()?;
+    pack::launcher_to(root, newer, &releases)?;
+    dist::release(&["build"], &[])?;
+    let exe = folder.join("launcher.exe");
+    dist::copy(&root.join("target/release/launcher.exe"), &exe)?;
+    let file = std::path::absolute(file).map_err(|e| e.to_string())?;
+    let _ = fs::remove_file(&file);
+    let mut old = Command::new(&exe)
+        .arg("--live")
+        .arg(&file)
+        .args(["2", "update"])
+        .spawn()
+        .map_err(|e| say(&exe, e))?;
+    let until = Instant::now() + Duration::from_secs(40);
+    while !file.is_file() {
+        if Instant::now() > until {
+            let _ = old.kill();
+            return Err("the new launcher did not open: see target/live/home/*.log".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    match newer.is_of(&fs::read(&exe).map_err(|e| say(&exe, e))?) {
+        true => println!("{}: the launcher is {newer} now", exe.display()),
+        false => return Err(format!("{}: it is the old one still", exe.display())),
+    }
+    Ok(())
+}
+
 pub fn cargo(args: &[&str]) -> Done {
+    cargo_with(None, args)
+}
+
+pub fn cargo_with(variable: Option<(&str, String)>, args: &[&str]) -> Done {
     let status = Command::new(env!("CARGO"))
         .args(args)
+        .envs(variable)
         .current_dir(root())
         .status();
     match status {

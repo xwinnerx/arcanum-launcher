@@ -27,6 +27,11 @@ words! {
     feedback: "Отзыв", "Feedback";
     settings: "Настройки", "Settings";
     update_own: "Обновить лаунчер", "Update launcher";
+    own_after_game: "Сначала закройте игру: для обновления лаунчер перезапустится", "Close the game first: the launcher restarts to update";
+    own_after_install: "Сначала дождитесь установки игры: для обновления лаунчер перезапустится", "Let the game finish installing first: the launcher restarts to update";
+    own_after_report: "Сначала сохраните отзыв или сотрите его текст: лаунчер перезапустится", "Save the feedback or erase its text first: the launcher will restart";
+    own_damaged: "Лаунчер не обновился: файл новой версии повреждён", "The launcher was not updated: the file of the new version is damaged";
+    own_not_loaded: "Лаунчер не обновился", "The launcher was not updated";
     minimise: "Свернуть", "Minimise";
     maximise: "Развернуть", "Maximise";
     restore: "Вернуть размер", "Restore";
@@ -44,6 +49,10 @@ words! {
     setup_done: "Готово. Лаунчер есть в меню «Пуск».", "Done. The launcher is in the Start menu.";
     setup_done_bare: "Лаунчер установлен.", "The launcher is installed.";
     setup_no_shortcut: "Ярлык не создан", "A shortcut was not made";
+    own_update_about: "Лаунчер обновляется и сейчас откроется снова. Сохранения, настройки и установленная игра останутся.", "The launcher is being updated and will open again in a moment. Saves, settings and the installed game stay.";
+    own_not_updated_about: "Прежняя версия осталась на месте, ей можно пользоваться дальше.", "The version before is still in its place and works as it did.";
+    own_updating: "Обновляем…", "Updating…";
+    try_again: "Повторить", "Try again";
     remove: "Удалить", "Remove";
     remove_title: "Удалить лаунчер?", "Remove the launcher?";
     remove_about: "Лаунчер и установленная через него игра будут удалены. Сохранения, настройки и отзывы останутся.", "The launcher and the game installed with it will be removed. Saves, settings and feedback stay.";
@@ -159,6 +168,17 @@ impl Words {
         self.say(
             format!("Обновить до {version}"),
             format!("Update to {version}"),
+        )
+    }
+
+    pub fn own_loading(&self, percent: u8) -> String {
+        format!("{} {percent}%", self.own_updating)
+    }
+
+    pub fn own_updated(&self, version: Version) -> String {
+        self.say(
+            format!("Лаунчер обновлён до версии {version}"),
+            format!("The launcher is updated to version {version}"),
         )
     }
 

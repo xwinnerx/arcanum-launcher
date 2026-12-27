@@ -5,6 +5,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use launcher_core::OWN;
 use launcher_core::build::Version;
 use launcher_core::release::{Releases, is_inside};
 use launcher_core::setup::{Left, Setup, Stage, What};
@@ -32,6 +33,16 @@ pub fn to_install(place: &Place) -> Setup {
         ticked: have.is_none() || place.has_desktop_shortcut(),
         left: Left::Other,
         stage: Stage::Asking,
+    }
+}
+
+/// The window of the new launcher while it takes the place of the one before.
+pub fn to_update() -> Setup {
+    Setup {
+        what: What::Update,
+        ticked: false,
+        left: Left::Other,
+        stage: Stage::Working,
     }
 }
 
@@ -66,7 +77,7 @@ pub(crate) fn install(
 
 const LIST: &str = "versions.toml";
 
-/// Takes along the versions of games that lie beside the program `exe`: until there is a place on the internet they come with it.
+/// Takes along the versions of games, and of the launcher, that lie beside the program `exe`: until there is a place on the internet they come with it.
 pub(crate) fn bring_games(home: &Home, exe: &Path) -> io::Result<()> {
     let beside = exe.with_file_name("releases");
     for game in fs::read_dir(&beside).into_iter().flatten().flatten() {
@@ -142,8 +153,9 @@ pub(crate) fn remove<'a>(
         }
         clear(&aside)?;
     }
-    for id in ids.clone() {
+    for id in ids.clone().chain([OWN]) {
         clear(&home.releases(id))?;
+        clear(&home.loading(id))?;
         clear(&parent(&home.game_log(id)))?;
         for folder in [home.versions(id), home.loading(id), home.releases(id)] {
             drop_empty(&parent(&folder));

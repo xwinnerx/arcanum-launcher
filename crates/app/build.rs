@@ -10,6 +10,10 @@ fn main() -> io::Result<()> {
     println!("cargo::rerun-if-changed=launcher.ico");
     println!("cargo::rerun-if-changed=build.rs");
     let of = |name: &str| env::var(name).unwrap_or_default();
+    // `cargo xtask update` builds a launcher of another version than the sources are of
+    println!("cargo::rerun-if-env-changed=LAUNCHER_AS");
+    let own = env::var("LAUNCHER_AS").unwrap_or_else(|_| of("CARGO_PKG_VERSION"));
+    println!("cargo::rustc-env=LAUNCHER_VERSION={own}");
     if of("CARGO_CFG_TARGET_OS") != "windows" || of("CARGO_CFG_TARGET_ENV") != "msvc" {
         return Ok(());
     }
@@ -27,7 +31,7 @@ fn main() -> io::Result<()> {
         group.extend((n + 1).to_le_bytes());
     }
     res.extend(resource(ICONS, 1, &group));
-    res.extend(resource(VERSION, 1, &version(&of("CARGO_PKG_VERSION"))));
+    res.extend(resource(VERSION, 1, &version(&own)));
     let file = Path::new(&of("OUT_DIR")).join("launcher.res");
     fs::write(&file, res)?;
     println!("cargo::rustc-link-arg-bins={}", file.display());

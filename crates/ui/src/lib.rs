@@ -115,6 +115,11 @@ impl View {
         scene.said
     }
 
+    /// Is there a letter that would be lost with the window?
+    pub fn has_letter(&self) -> bool {
+        self.draft.is_told()
+    }
+
     /// Fills the form in, for a frame of it.
     pub fn draft(&mut self, draft: Draft) {
         self.draft = draft;

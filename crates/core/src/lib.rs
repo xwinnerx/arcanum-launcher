@@ -14,3 +14,5 @@ pub mod words;
 
 /// The name of the launcher on its window, its shortcuts and in "Apps", the same in both languages.
 pub const NAME: &str = "Winner Remake";
+/// Its own versions lie among those of the games under this name; no port may have it.
+pub const OWN: &str = "launcher";

@@ -7,6 +7,8 @@ use crate::model::Why;
 pub enum What {
     /// The version that is installed already, if there is one.
     Install(Option<Version>),
+    /// Take the place of the version before, which the player has left for this one. It is done without asking.
+    Update,
     Remove,
 }
 
@@ -28,6 +30,16 @@ pub enum Left {
     Saves,
     /// Settings and feedback, or what the launcher does not know of.
     Other,
+}
+
+/// What is opened when the window is closed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Next {
+    #[default]
+    Nothing,
+    Launcher,
+    /// The launcher, which is new and says so.
+    Updated,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,7 +70,9 @@ impl Setup {
     pub fn steps(&self, own: Version) -> (Option<Step>, Option<Step>) {
         match (self.stage, self.what) {
             (Stage::Working, _) => (None, None),
-            (Stage::Done(_), What::Install(_)) => (None, Some(Step::Open)),
+            (Stage::Done(_), What::Install(_) | What::Update) => (None, Some(Step::Open)),
+            // the version before is still in its place
+            (_, What::Update) => (Some(Step::Open), Some(Step::Install)),
             // nothing stays to be shown
             (Stage::Done(_), What::Remove) if self.left == Left::Nothing => {
                 (None, Some(Step::Close))
@@ -75,7 +89,8 @@ impl Setup {
 
     /// Is there still something to choose?
     pub fn has_box(&self, own: Version) -> bool {
-        self.offers(Step::Install, own) || self.offers(Step::Remove, own)
+        self.what != What::Update
+            && (self.offers(Step::Install, own) || self.offers(Step::Remove, own))
     }
 
     /// The window is not closed then: the work would be cut off in the middle.

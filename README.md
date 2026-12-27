@@ -18,6 +18,8 @@ Works:
 
 - **Installs itself**: no separate installer, one file (and beside it the game, while there is nowhere to download it from), shortcuts, removal through "Apps", no administrator rights.
 
+- **Updates itself**: by a button, from a folder on the disk.
+
 Not there yet: downloading from the internet, sending feedback, a signature. The order of work is in the [plan](docs/plan.md).
 
 ## Run it
@@ -38,12 +40,17 @@ To see an update, pack the game as a newer version and open the launcher again:
 cargo xtask pack 0.1.1
 ```
 
+and to see the launcher update itself, `cargo xtask update 0.1.2`: a version higher than that of the launcher in `dist`.
+
 `dist/licences.txt` and the `licences.txt` beside the game name the work of others both are built with.
 
 ## Licences
 
-The libraries of the launcher and their licences are in [licences/launcher.txt](licences/launcher.txt). The launcher itself has no
-licence yet: until it has one, all rights to it are reserved.
+The launcher is under the [MIT licence](LICENSE). Its libraries and their licences are in
+[licences/launcher.txt](licences/launcher.txt).
+
+The licence is for the code. *Arcanum* and its sign belong to their owners: the cover in `ports/arcanum` and the icon follow the
+original, and the licence gives no rights to it. The remake itself is a project of its own and is not here.
 
 ## Read on
 

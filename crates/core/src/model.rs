@@ -8,7 +8,7 @@ use crate::card::{Copy, Deed, Found, Game, Listed, Loading, Newer, NotLoaded, St
 use crate::port::Lang;
 use crate::report::Draft;
 use crate::settings::Settings;
-use crate::setup::{Left, Setup, Stage, Step, What};
+use crate::setup::{Left, Next, Setup, Stage, Step, What};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
@@ -32,6 +32,28 @@ pub struct Own {
     /// A newer launcher is out; the player takes it when they want to.
     pub newer: Option<Version>,
     pub home: PathBuf,
+    /// The program on the disk; while this one updates it, that which it takes the place of.
+    pub exe: PathBuf,
+    pub update: Update,
+}
+
+/// How far the launcher is with updating itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Update {
+    #[default]
+    No,
+    /// In per cent.
+    Loading(u8),
+    /// The new one is being started; this one closes.
+    Starting,
+}
+
+/// What the launcher would cut off if it started anew to update itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Busy {
+    Game,
+    Installing,
+    Report,
 }
 
 /// Why the system did not do what it was asked. Its own words go to the log of the launcher: they are in the language of Windows, not
@@ -60,6 +82,11 @@ pub enum Note {
     /// The version before is played again; the copies of the saves are those of this game.
     Back(Version, usize),
     NoCopies,
+    /// The launcher is not updated until that is over.
+    OwnWaits(Busy),
+    OwnNotLoaded(NotLoaded),
+    /// This is the new version.
+    Updated(Version),
 }
 
 /// What can go with feedback: how long the log is, and the name and length of the last save.
@@ -80,6 +107,8 @@ pub struct Model {
     pub own: Own,
     pub note: Option<Note>,
     pub attached: Attached,
+    /// There is a letter that is not saved yet, in an open form or in one that was closed: only the window has its text.
+    pub letter: bool,
     pub settings: Settings,
     /// The launcher is being installed or taken away: the window shows only that.
     pub setup: Option<Setup>,
@@ -150,6 +179,14 @@ pub enum Event {
     /// The saves were not copied yet.
     NoCopies,
     NotKept(Why),
+    /// What launchers there are to be had.
+    OwnListed(Listed),
+    /// So much of the new launcher is here, in per cent.
+    OwnLoading(u8),
+    OwnLoaded,
+    /// It runs, and waits for this one to be closed.
+    OwnStarted,
+    OwnNotLoaded(NotLoaded),
     /// The versions of the games are taken along.
     Brought(Result<(), Why>),
     /// What there still is after removing.
@@ -168,15 +205,21 @@ pub enum Task {
     Play(usize, Build, PathBuf),
     Load(usize, Version),
     StopLoading(usize),
-    LoadOwn,
+    LookForOwn,
+    /// Bring the program of a newer launcher.
+    LoadOwn(Version),
+    /// Start it; it takes the place of this one.
+    StartOwn,
+    /// Take the place of that program.
+    ReplaceOwn(PathBuf),
     /// Take the versions of the games that lie beside this program to the launcher that is installed.
     BringGames,
     /// Install the launcher itself, with a shortcut on the desktop or without.
     InstallOwn(bool),
     /// Take the launcher away; with the saves, settings and feedback, or without.
     RemoveOwn(bool),
-    /// Close the window; and then open the launcher that is installed.
-    Leave(bool),
+    /// Close the window.
+    Leave(Next),
     Show(Place),
     LookAtFiles(usize),
     Save(usize, Draft, Lang),
@@ -200,6 +243,7 @@ impl Model {
             own,
             note: None,
             attached: Attached::default(),
+            letter: false,
             settings,
             setup: None,
         };
@@ -208,6 +252,7 @@ impl Model {
                 let disk = [Task::LookAtDisk(at), Task::LookForNewer(at)];
                 model.search(at).into_iter().chain(disk)
             })
+            .chain([Task::LookForOwn])
             .collect();
         (model, tasks)
     }
@@ -235,6 +280,8 @@ impl Model {
                 self.page = page;
                 self.over = None;
             }
+            // the window is about to be closed
+            Msg::Open(_) if self.own.update == Update::Starting => {}
             Msg::Open(over) => {
                 self.forget_folders();
                 self.over = Some(over);
@@ -255,7 +302,7 @@ impl Model {
                 return vec![Task::Save(self.about, draft, self.lang)];
             }
             Msg::Send(_) => {}
-            Msg::UpdateOwn => return vec![Task::LoadOwn],
+            Msg::UpdateOwn => return self.update_own(),
             Msg::Setup(step) => return self.step(step),
             Msg::Tick(ticked) => {
                 if let Some(setup) = &mut self.setup {
@@ -268,12 +315,42 @@ impl Model {
         vec![]
     }
 
+    fn update_own(&mut self) -> Vec<Task> {
+        let Some(version) = self.own.newer else {
+            return vec![];
+        };
+        if self.own.update != Update::No {
+            return vec![];
+        }
+        if let Some(busy) = self.busy() {
+            self.note = Some(Note::OwnWaits(busy));
+            return vec![];
+        }
+        self.own.update = Update::Loading(0);
+        self.note = None;
+        vec![Task::LoadOwn(version)]
+    }
+
+    fn busy(&self) -> Option<Busy> {
+        if self.games.iter().any(|game| game.running) {
+            Some(Busy::Game)
+        } else if self.games.iter().any(|game| game.loading.is_some()) {
+            Some(Busy::Installing)
+        } else {
+            (self.letter || self.over == Some(Over::Report)).then_some(Busy::Report)
+        }
+    }
+
     fn step(&mut self, step: Step) -> Vec<Task> {
         let own = self.own.version;
         let Some(setup) = self.setup.as_mut().filter(|it| it.offers(step, own)) else {
             return vec![];
         };
         vec![match step {
+            Step::Install if setup.what == What::Update => {
+                setup.stage = Stage::Working;
+                Task::ReplaceOwn(self.own.exe.clone())
+            }
             Step::Install => {
                 setup.stage = Stage::Working;
                 Task::InstallOwn(setup.ticked)
@@ -287,13 +364,17 @@ impl Model {
                 setup.stage = Stage::Working;
                 Task::BringGames
             }
-            Step::Open => Task::Leave(true),
+            Step::Open => Task::Leave(Next::Launcher),
             Step::ShowRest => Task::Show(Place::Home),
-            Step::Close => Task::Leave(false),
+            Step::Close => Task::Leave(Next::Nothing),
         }]
     }
 
     fn deed(&mut self, at: usize, deed: Deed) -> Vec<Task> {
+        if self.own.update == Update::Starting {
+            // the window is about to be closed
+            return vec![];
+        }
         let Some(game) = self.games.get_mut(at) else {
             return vec![];
         };
@@ -365,6 +446,30 @@ impl Model {
             Event::NoLog => self.note = Some(Note::NoLog),
             Event::NoCopies => self.note = Some(Note::NoCopies),
             Event::NotKept(why) => self.note = Some(Note::NotKept(why)),
+            Event::OwnListed(listed) => {
+                let own = self.own.version;
+                let newest = match &listed {
+                    Listed::List(list) => list.newest_for(own).map(|release| release.version),
+                    _ => None,
+                };
+                self.own.newer = newest.filter(|version| *version > own);
+            }
+            Event::OwnLoading(percent) => self.own.update = Update::Loading(percent),
+            Event::OwnLoaded => {
+                // the player has not been waiting idly
+                if let Some(busy) = self.busy() {
+                    self.own.update = Update::No;
+                    self.note = Some(Note::OwnWaits(busy));
+                    return vec![];
+                }
+                self.own.update = Update::Starting;
+                return vec![Task::StartOwn];
+            }
+            Event::OwnStarted => return vec![Task::Leave(Next::Nothing)],
+            Event::OwnNotLoaded(why) => {
+                self.own.update = Update::No;
+                self.note = Some(Note::OwnNotLoaded(why));
+            }
             Event::Brought(done) => {
                 let Some(setup) = &mut self.setup else {
                     return vec![];
@@ -372,7 +477,7 @@ impl Model {
                 match done {
                     Ok(()) => {
                         setup.stage = Stage::Asking;
-                        return vec![Task::Leave(true)];
+                        return vec![Task::Leave(Next::Launcher)];
                     }
                     Err(why) => setup.stage = Stage::NotBrought(why),
                 }
@@ -385,6 +490,9 @@ impl Model {
             Event::SetUp(done) => {
                 if let Some(setup) = &mut self.setup {
                     setup.stage = done.map_or_else(Stage::Failed, Stage::Done);
+                    if setup.what == What::Update && done.is_ok() {
+                        return vec![Task::Leave(Next::Updated)];
+                    }
                 }
             }
             Event::Searched(at, found) => self.with(at, |game| {
@@ -541,6 +649,8 @@ mod tests {
             version: version("0.1.0"),
             newer: None,
             home: "C:/L".into(),
+            exe: "launcher.exe".into(),
+            update: Update::No,
         };
         Model::new(Settings::default(), Lang::Ru, vec![game], own).0
     }
@@ -583,7 +693,10 @@ mod tests {
         let tasks = model.update(Msg::Setup(Step::Install));
         assert_eq!(tasks, [Task::InstallOwn(false)]);
         model.update(Msg::Happened(Event::SetUp(Ok(None))));
-        assert_eq!(model.update(Msg::Setup(Step::Open)), [Task::Leave(true)]);
+        assert_eq!(
+            model.update(Msg::Setup(Step::Open)),
+            [Task::Leave(Next::Launcher)]
+        );
     }
 
     #[test]
@@ -607,6 +720,107 @@ mod tests {
             // nothing is written again that is being removed
             assert_eq!(model.update(Msg::Speak(Lang::Ru)), []);
         }
+    }
+
+    fn launchers(all: &[&str]) -> Msg {
+        let all = all.iter().map(|number| Release {
+            version: version(number),
+            built: None,
+            archive: "launcher.exe".to_owned(),
+            size: 1,
+            sha256: String::new(),
+            launcher: None,
+            news: None,
+        });
+        let list = Releases { all: all.collect() };
+        Msg::Happened(Event::OwnListed(Listed::List(list)))
+    }
+
+    #[test]
+    fn the_launcher_updates_itself_when_the_player_says_so() {
+        let mut model = model(ready());
+        let own = model.own.version;
+        // its own version and an older one are nothing new
+        model.update(launchers(&[&own.to_string(), "0.0.1"]));
+        assert_eq!(model.own.newer, None);
+        assert_eq!(model.update(Msg::UpdateOwn), []);
+        model.update(launchers(&["9.0.0", "10.0.0", &own.to_string()]));
+        assert_eq!(model.own.newer, Some(version("10.0.0")));
+
+        let tasks = model.update(Msg::UpdateOwn);
+        assert_eq!(tasks, [Task::LoadOwn(version("10.0.0"))]);
+        // a second press is not a second one
+        assert_eq!(model.update(Msg::UpdateOwn), []);
+        assert_eq!(
+            model.update(Msg::Happened(Event::OwnLoaded)),
+            [Task::StartOwn]
+        );
+        // the window is about to be closed: no game is started now
+        assert_eq!(model.update(Msg::Do(0, Deed::Play)), []);
+        // and no letter begun
+        assert_eq!(model.update(Msg::Open(Over::Report)), []);
+        assert_eq!(model.over, None);
+        let tasks = model.update(Msg::Happened(Event::OwnStarted));
+        assert_eq!(tasks, [Task::Leave(Next::Nothing)]);
+    }
+
+    #[test]
+    fn a_launcher_that_was_not_updated_works_on() {
+        let mut model = model(ready());
+        model.update(launchers(&["9.0.0"]));
+        model.update(Msg::UpdateOwn);
+        let failed = Event::OwnNotLoaded(NotLoaded::Damaged);
+        assert_eq!(model.update(Msg::Happened(failed)), []);
+        assert_eq!(model.note, Some(Note::OwnNotLoaded(NotLoaded::Damaged)));
+        assert_eq!(model.update(Msg::UpdateOwn).len(), 1);
+        assert_eq!(model.note, None);
+        model.update(Msg::Happened(Event::OwnNotLoaded(NotLoaded::Damaged)));
+        assert_eq!(model.update(Msg::Do(0, Deed::Play)).len(), 1);
+    }
+
+    #[test]
+    fn an_update_cuts_off_neither_a_game_nor_a_letter() {
+        let mut model = model(ready());
+        model.update(launchers(&["9.0.0"]));
+        model.update(Msg::Do(0, Deed::Play));
+        assert_eq!(model.update(Msg::UpdateOwn), []);
+        assert_eq!(model.note, Some(Note::OwnWaits(Busy::Game)));
+        model.update(Msg::Happened(Event::Ended(0, Some(0))));
+        // the player goes on while the new one is on its way
+        assert_eq!(model.update(Msg::UpdateOwn).len(), 1);
+        model.update(Msg::Open(Over::Report));
+        assert_eq!(model.update(Msg::Happened(Event::OwnLoaded)), []);
+        assert_eq!(model.note, Some(Note::OwnWaits(Busy::Report)));
+        // a closed form keeps what was written in it, and so does one that is being saved
+        model.update(Msg::Close);
+        model.letter = true;
+        assert_eq!(model.update(Msg::UpdateOwn), []);
+        assert_eq!(model.note, Some(Note::OwnWaits(Busy::Report)));
+        model.letter = false;
+        assert_eq!(model.update(Msg::UpdateOwn).len(), 1);
+    }
+
+    #[test]
+    fn the_new_launcher_takes_its_place_and_opens_or_says_why_not() {
+        let mut model = model(ready());
+        model.setup = Some(Setup {
+            what: What::Update,
+            ticked: false,
+            left: Left::Other,
+            stage: Stage::Working,
+        });
+        assert_eq!(
+            model.update(Msg::Happened(Event::SetUp(Err(Why::Busy)))),
+            []
+        );
+        let again = model.update(Msg::Setup(Step::Install));
+        assert_eq!(again, [Task::ReplaceOwn(model.own.exe.clone())]);
+        model.update(Msg::Happened(Event::SetUp(Err(Why::Busy))));
+        // the version before is there all the same
+        let tasks = model.update(Msg::Setup(Step::Open));
+        assert_eq!(tasks, [Task::Leave(Next::Launcher)]);
+        let tasks = model.update(Msg::Happened(Event::SetUp(Ok(None))));
+        assert_eq!(tasks, [Task::Leave(Next::Updated)]);
     }
 
     #[test]
@@ -640,12 +854,15 @@ mod tests {
         model.setup = Some(asking);
         assert_eq!(model.update(Msg::Setup(Step::Open)), [Task::BringGames]);
         let brought = |done| Msg::Happened(Event::Brought(done));
-        assert_eq!(model.update(brought(Ok(()))), [Task::Leave(true)]);
+        assert_eq!(model.update(brought(Ok(()))), [Task::Leave(Next::Launcher)]);
         // told once; the launcher can be opened without it
         model.setup = Some(asking);
         model.update(Msg::Setup(Step::Open));
         assert_eq!(model.update(brought(Err(Why::DiskFull))), []);
-        assert_eq!(model.update(Msg::Setup(Step::Open)), [Task::Leave(true)]);
+        assert_eq!(
+            model.update(Msg::Setup(Step::Open)),
+            [Task::Leave(Next::Launcher)]
+        );
     }
 
     #[test]
@@ -659,7 +876,8 @@ mod tests {
             [
                 Task::Search(0, Some("D:/A".into())),
                 Task::LookAtDisk(0),
-                Task::LookForNewer(0)
+                Task::LookForNewer(0),
+                Task::LookForOwn
             ]
         );
     }

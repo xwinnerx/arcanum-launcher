@@ -70,6 +70,7 @@ A version made for a newer launcher is told of in the line and not offered. The 
 | beside a folder `home` | the launcher; it is carried about whole |
 | in `%LOCALAPPDATA%\Programs\arcanum-launcher` | the launcher; with `--uninstall` the window that removes it |
 | anywhere else | the window that installs it |
+| started with `--update <launcher>` | the window that takes the place of that launcher and opens it again ([why so](docs/adr/0007-the-new-launcher-replaces-the-old.md)) |
 
 `core::setup::Setup` is the state of that window, `platform::installed::Place` knows the folder, the shortcuts and the key in the registry
 ([why so](docs/adr/0006-the-launcher-installs-itself.md)). The name of the launcher is written once, `launcher_core::NAME`; the folder
@@ -116,6 +117,8 @@ Of several versions the newest is started, unless the player went back to an old
 | an update never takes "Play" away | a test |
 | nothing of a version is unpacked before its SHA-256 is right, and it comes into its place whole | tests |
 | another version is not started before the saves are copied | a test |
+| the launcher does not close itself for an update while a game runs or there is feedback that is not saved | tests |
+| a new launcher is started only when its SHA-256 and its version are right, and writes over no other program | tests |
 | removing the launcher leaves the saves unless the player ticks the box, and does nothing while the game runs | tests |
 
 Once there are downloads the list of versions has to be signed: nothing is taken from it before its signature is verified.

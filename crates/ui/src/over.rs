@@ -5,8 +5,8 @@ use egui::{
     Align2, Color32, CornerRadius, CursorIcon, Frame, Margin, Rect, Sense, Stroke, StrokeKind,
     TextEdit, Ui, UiBuilder, Vec2, pos2, vec2,
 };
-use launcher_core::card::{Deed, Trouble};
-use launcher_core::model::{Msg, Note, Over, Page, Place, Why};
+use launcher_core::card::{Deed, NotLoaded, Trouble};
+use launcher_core::model::{Busy, Msg, Note, Over, Page, Place, Why};
 use launcher_core::report::{Draft, Kind};
 
 use crate::draw::{self, BODY, Button, HEADING, Hand, SMALL};
@@ -400,6 +400,21 @@ pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
         }
         Note::NotSaved(why) => (failed(words.not_saved, why), theme::ERROR, None),
         Note::NotShown(why) => (failed(words.not_shown, why), theme::ERROR, None),
+        Note::OwnWaits(busy) => {
+            let text = match busy {
+                Busy::Game => words.own_after_game,
+                Busy::Installing => words.own_after_install,
+                Busy::Report => words.own_after_report,
+            };
+            (text.to_owned(), theme::WARN, None)
+        }
+        Note::OwnNotLoaded(NotLoaded::Damaged) => {
+            (words.own_damaged.to_owned(), theme::ERROR, None)
+        }
+        Note::OwnNotLoaded(NotLoaded::System(why)) => {
+            (failed(words.own_not_loaded, why), theme::ERROR, None)
+        }
+        Note::Updated(version) => (words.own_updated(*version), theme::GOOD, None),
         Note::NoLog => (words.no_log.to_owned(), theme::WARN, None),
         Note::NoCopies => (words.no_copies.to_owned(), theme::WARN, None),
         Note::NotKept(why) => (failed(words.not_kept, why), theme::ERROR, None),

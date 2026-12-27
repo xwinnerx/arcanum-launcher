@@ -38,6 +38,8 @@ impl Window {
             version: "0.1.0".parse().unwrap(),
             newer: None,
             home: "C:/L".into(),
+            exe: "C:/L/launcher.exe".into(),
+            update: Default::default(),
         };
         let (model, _) = Model::new(Settings::default(), Lang::Ru, vec![game], own);
         let ctx = Context::default();
@@ -316,4 +318,35 @@ fn the_window_that_installs_says_what_is_pressed() {
     window.model.setup.as_mut().unwrap().stage = Stage::Working;
     window.frame(vec![]);
     assert!(window.press(640.0, 800.0 - 48.0).is_empty());
+}
+
+#[test]
+fn the_launcher_is_updated_from_the_bar() {
+    let mut window = Window::new();
+    let find = |window: &mut Window| {
+        let mut said = vec![];
+        // along the bar, wherever the button stands
+        for x in (700..1140).step_by(10) {
+            said.extend(window.press(x as f32, 36.0));
+        }
+        said.iter().any(|msg| matches!(msg, Msg::UpdateOwn))
+    };
+    assert!(!find(&mut window));
+    window.model.own.newer = Some("0.2.0".parse().unwrap());
+    assert!(find(&mut window));
+    window.model.own.update = launcher_core::model::Update::Loading(40);
+    assert!(!find(&mut window), "it is on its way already");
+}
+
+#[test]
+fn a_letter_in_a_closed_form_is_not_forgotten() {
+    let mut window = Window::new();
+    assert!(!window.view.has_letter());
+    window.model.over = Some(Over::Report);
+    window.frame(vec![]);
+    window.frame(vec![]);
+    window.frame(vec![Event::Text("Пропала музыка".to_owned())]);
+    window.model.over = None;
+    window.frame(vec![]);
+    assert!(window.view.has_letter());
 }

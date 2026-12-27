@@ -17,9 +17,12 @@ use std::path::{Path, PathBuf};
 pub struct Home(PathBuf);
 
 impl Home {
-    /// `home` beside the program if it is there (a launcher that is carried about whole), else the player's own folder.
     pub fn find() -> io::Result<Home> {
-        let exe = std::env::current_exe()?;
+        Home::of(&std::env::current_exe()?)
+    }
+
+    /// That of the launcher `exe`: `home` beside it if it is there (a launcher that is carried about whole), else the player's own folder.
+    pub fn of(exe: &Path) -> io::Result<Home> {
         let beside = exe.with_file_name("home");
         if beside.is_dir() {
             return Ok(Home(beside));
@@ -29,9 +32,9 @@ impl Home {
         Ok(Home(PathBuf::from(local).join("Launcher")))
     }
 
-    /// Is it carried about with the program, and not that of an installed one?
-    pub fn is_beside(&self) -> bool {
-        std::env::current_exe().is_ok_and(|exe| exe.with_file_name("home") == self.0)
+    /// Is it carried about with the launcher `exe`, and not that of an installed one?
+    pub fn is_beside(&self, exe: &Path) -> bool {
+        exe.with_file_name("home") == self.0
     }
 
     pub fn at(folder: impl Into<PathBuf>) -> Home {

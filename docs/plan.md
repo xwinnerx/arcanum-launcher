@@ -11,6 +11,8 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 - Feedback is saved to a folder. Settings, news, credits.
 - A version of the game is installed and updated from a folder on the disk, and the player can go back to the one before.
 - The launcher installs itself on Windows from one file and is removed through "Apps"; the saves stay.
+- The launcher updates itself by a button, from a folder on the disk.
+- The launcher is under the MIT licence (the owner's choice, 2026-12-27).
 - The project was looked through from four sides (2026-12-27) and what was found is fixed, or stands below.
 - The licences of the libraries of the launcher and of the game are collected into files beside them.
 
@@ -22,6 +24,7 @@ Seen only on the screen; the owner checks it:
 - The window is moved, stretched by its edges and maximised without covering the taskbar.
 - An update: "Update to …", the bar, Play of the new version, and the way back in the menu of the card.
 - Installing from `dist/setup`: the shortcuts, the line in "Apps" with its icon, removing.
+- "Update launcher": the launcher closes, the new one opens and says its version; the shortcuts still work.
 - Choosing a folder, and opening folders in Explorer.
 
 ## Permissions
@@ -35,29 +38,34 @@ sending. It never turns a protection off by itself.
 
 - A launcher that was closed and opened again does not know that the game is still running, and lets a second one be started.
 - Old versions and copies of the saves stay on the disk until the player removes them.
+- `dist/setup` was given to the owner with 0.1.2 as a trial update: the next launcher is 0.1.3 or higher, or it is not offered there.
 
 ## Next, in this order
 
-1. **Publish versions and send feedback**, once the owner has decided where. The private repository with the sources will not do:
-   players do not see it. To be done with it: the list of versions signed (a library and a key the owner keeps), a download that can be
-   resumed, the list kept for a start without the internet, and the launcher does not update itself while the game runs.
-2. **Update the launcher itself** by the button "Update launcher": download, check, replace the program, start again. The button is
-   there already and is seen only when a newer version is known. The installed program is replaced the way installing does it.
-3. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
+1. **Open the repository of the launcher.** The owner has decided (2026-12-27) that it will be public; the game stays in its own, private
+   one. Before that: look through all commits for what is not for others, decide about the cover and the icon (below), say in
+   `CONTRIBUTING.md` how others send changes. It is opened by the owner, or on their word.
+2. **Publish versions through GitHub Releases.** A tag of a version starts a build at GitHub, which runs `cargo xtask verify`, builds the
+   file and publishes it with the list; the launcher takes both from there, those of the game too. To be done with it: the list signed (a
+   library, and a key that is only in the secrets of the repository and with the owner; builds of other people's changes do not get it),
+   a download that can be resumed, the list kept for a start without the internet. The game is built from its private project, so its
+   versions are put there by hand or from there.
+3. **Send feedback**, once the owner has decided where to.
+4. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing
    are never in the repository.
-4. **A package for Linux.** The owner wants one file for Unix too. First build and check the game there: it has code for
+5. **A package for Linux.** The owner wants one file for Unix too. First build and check the game there: it has code for
    systems other than Windows, but there is no record of a Linux build. The launcher needs its own folders, search for the original, font and opening of folders for Linux (`platform`), and
    words without "Windows".
-5. **The Russian translation of the game** by a tick on the card. The game has to accept a layer of data over the original; that is work
+6. **The Russian translation of the game** by a tick on the card. The game has to accept a layer of data over the original; that is work
    in its own project.
 
 Later: mods and enlarged pictures as add-ons, a site, multiplayer.
 
 ## Waits for the owner
 
-- The licence of the launcher itself, and of the game.
-- Where new versions lie and where feedback goes.
+- The licence of the game.
+- Where feedback goes.
 - Whether a package for macOS is needed: it takes a Mac to build and check it.
 - The names of the translators for the credits: the translation may be given away only if they are named.
 

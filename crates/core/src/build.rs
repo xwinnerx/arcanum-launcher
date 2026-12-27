@@ -25,6 +25,18 @@ impl FromStr for Version {
     }
 }
 
+impl Version {
+    /// Is this program of that version, by its own word? Every program of Windows carries it among its resources (VS_FIXEDFILEINFO).
+    pub fn is_of(self, program: &[u8]) -> bool {
+        const SIGNATURE: u32 = 0xFEEF_04BD;
+        const OF_THE_BLOCK: u32 = 0x0001_0000;
+        let [major, minor, patch] = self.0;
+        let block = [SIGNATURE, OF_THE_BLOCK, (major << 16) | minor, patch << 16];
+        let block: Vec<u8> = block.into_iter().flat_map(u32::to_le_bytes).collect();
+        program.starts_with(b"MZ") && program.windows(block.len()).any(|part| part == block)
+    }
+}
+
 impl TryFrom<String> for Version {
     type Error = String;
 

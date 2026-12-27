@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use launcher_core::NAME;
 use launcher_core::build::{Build, Run, Version};
+use launcher_core::{NAME, OWN};
 
-use crate::{Done, cargo, licences};
+use crate::{Done, cargo_with, licences, pack};
 
 /// The game built beside this project, and the enlarged pictures and movies it takes from there.
 pub const GAME: &str = "../arcanum/arc-dat/target/release/arc-dat.exe";
@@ -42,7 +42,10 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
 
 /// The file that installs the launcher: it is the launcher itself. It lies in a folder of its own, for beside `home` it would not
 /// install but use it. The versions of the game packed for `dist` go with it: there is no other place to take them from yet.
-pub fn setup(root: &Path) -> Done {
+///
+/// With a `newer` version the launcher of these sources goes along as that one too, for the installed one to update itself to.
+pub fn setup(root: &Path, newer: Option<&str>) -> Done {
+    let newer: Option<Version> = newer.map(str::parse).transpose()?;
     let releases = root.join("dist/home/releases/arcanum");
     if !releases.join("versions.toml").is_file() {
         return Err("no version of the game to go with it: cargo xtask pack <version>".to_owned());
@@ -59,16 +62,17 @@ pub fn setup(root: &Path) -> Done {
         return Err(format!("{folder}: {e}\nIs something from it still open?"));
     }
     let to = folder.join("releases/arcanum");
-    fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
-    let version = version_of(root)?;
-    let file = folder.join(format!(
-        "{}-{version}-setup.exe",
-        NAME.to_lowercase().replace(' ', "-")
-    ));
+    fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let version = own_version(root)?;
+    let file = folder.join(file_name(version));
     copy(&program, &file)?;
-    for entry in fs::read_dir(&releases).map_err(|e| format!("{}: {e}", releases.display()))? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        copy(&entry.path(), &to.join(entry.file_name()))?;
+    copy_all(&releases, &to)?;
+    if let Some(newer) = newer {
+        if newer <= version {
+            return Err(format!("{newer} is not newer than the launcher, {version}"));
+        }
+        pack::launcher_to(root, newer, &folder.join("releases").join(OWN))?;
+        println!("with launcher {newer} beside it, to be updated to");
     }
     println!("{}", file.display());
     println!(
@@ -80,6 +84,11 @@ pub fn setup(root: &Path) -> Done {
 /// Builds or runs the launcher as it is given out. The folders of this computer, which the messages of the libraries name, are left out
 /// of it.
 pub fn release(what: &[&str], args: &[&str]) -> Done {
+    release_as(None, what, args)
+}
+
+/// The same as another version than the sources are of.
+pub fn release_as(version: Option<Version>, what: &[&str], args: &[&str]) -> Done {
     let user = std::env::var("USERPROFILE").map_err(|e| format!("USERPROFILE: {e}"))?;
     // added to the flags in .cargo/config.toml; the variable RUSTFLAGS would take their place
     let flags = format!("target.x86_64-pc-windows-msvc.rustflags=['--remap-path-prefix={user}=~']");
@@ -89,10 +98,11 @@ pub fn release(what: &[&str], args: &[&str]) -> Done {
         &["--release", "--package", "launcher"],
         args,
     ];
-    cargo(&all.concat())
+    let version = version.map(|version| ("LAUNCHER_AS", version.to_string()));
+    cargo_with(version, &all.concat())
 }
 
-fn says_nothing_of_this_computer(program: &Path) -> Done {
+pub fn says_nothing_of_this_computer(program: &Path) -> Done {
     let user = std::env::var("USERPROFILE").map_err(|e| format!("USERPROFILE: {e}"))?;
     let bytes = fs::read(program).map_err(|e| format!("{}: {e}", program.display()))?;
     let is_there =
@@ -136,7 +146,7 @@ pub fn not_older_than(version: Version, games: &Path) -> Option<PathBuf> {
 }
 
 /// A program that is running cannot be written over, and the message of the system does not say so.
-fn copy(from: &Path, to: &Path) -> Done {
+pub fn copy(from: &Path, to: &Path) -> Done {
     fs::copy(from, to).map(drop).map_err(|e| {
         let (from, to) = (from.display(), to.display());
         format!("{from} -> {to}: {e}\nIs the launcher or the game still open?")
@@ -151,6 +161,26 @@ fn project_of(exe: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("{}: no Cargo.toml above it", exe.display()))
 }
 
+/// The version the sources of the launcher are of.
+pub fn own_version(root: &Path) -> Result<Version, String> {
+    version_of(root)?.parse()
+}
+
+/// How the file is called that installs the launcher.
+pub fn file_name(version: Version) -> String {
+    let name = NAME.to_lowercase().replace(' ', "-");
+    format!("{name}-{version}-setup.exe")
+}
+
+fn copy_all(from: &Path, to: &Path) -> Done {
+    fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    for entry in fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        copy(&entry.path(), &to.join(entry.file_name()))?;
+    }
+    Ok(())
+}
+
 fn version_of(project: &Path) -> Result<String, String> {
     let project = project.join("Cargo.toml");
     let text = fs::read_to_string(&project).map_err(|e| e.to_string())?;
@@ -163,7 +193,7 @@ fn version_of(project: &Path) -> Result<String, String> {
 }
 
 /// The day the program was built, `2026-12-27`.
-fn day_of(exe: &Path) -> Result<String, String> {
+pub fn day_of(exe: &Path) -> Result<String, String> {
     let time = (fs::metadata(exe).and_then(|m| m.modified()))
         .map_err(|e| format!("{}: {e}", exe.display()))?;
     let since = time

@@ -1,5 +1,6 @@
 //! Programs: the game, and Explorer to show a folder.
 
+use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -32,9 +33,9 @@ pub fn game(start: &Start, folder: &Path, log: Option<File>) -> io::Result<Child
 
 /// Starts a program that goes on by itself, in its own folder: the folder a program stands in can be neither deleted nor taken out with its
 /// disk.
-pub fn program(exe: &Path) -> io::Result<()> {
+pub fn program(exe: &Path, args: &[OsString]) -> io::Result<()> {
     let folder = exe.parent().unwrap_or(Path::new("."));
-    (Command::new(exe).current_dir(folder).spawn()).map(drop)
+    (Command::new(exe).args(args).current_dir(folder).spawn()).map(drop)
 }
 
 /// Deletes a program that still runs: a program cannot delete itself, so the shell of Windows waits for its end, half a minute at most.

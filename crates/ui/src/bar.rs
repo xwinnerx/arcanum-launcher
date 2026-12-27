@@ -6,7 +6,7 @@ use egui::{
     ViewportCommand, pos2, vec2,
 };
 use launcher_core::NAME;
-use launcher_core::model::{Msg, Over, Page};
+use launcher_core::model::{Msg, Over, Page, Update};
 use launcher_core::port::Lang;
 
 use crate::draw::{self, Button, Hand, Icon, LABEL};
@@ -59,10 +59,16 @@ pub fn show(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
         scene.say(Msg::Open(Over::Report));
     }
     if scene.model.own.newer.is_some() {
-        let width = draw::width(ui, words.update_own, LABEL) + 28.0;
+        let rect = place(draw::width(ui, words.update_own, LABEL) + 28.0);
         let kind = Button::Offered(theme::ACCENT);
-        if draw::button(ui, id("update own"), place(width), kind, words.update_own) {
-            scene.say(Msg::UpdateOwn);
+        match scene.model.own.update {
+            Update::Loading(percent) => draw::button_off(ui, rect, &words.own_loading(percent)),
+            Update::Starting => draw::button_off(ui, rect, &words.own_loading(100)),
+            Update::No => {
+                if draw::button(ui, id("update own"), rect, kind, words.update_own) {
+                    scene.say(Msg::UpdateOwn);
+                }
+            }
         }
     }
 }

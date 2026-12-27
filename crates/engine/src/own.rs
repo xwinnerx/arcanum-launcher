@@ -1,0 +1,128 @@
+//! The launcher updates itself. It brings the program of the new version and starts it; that one waits for this one to be closed, takes its
+//! place and opens it again. So the new version itself knows what belongs to it and how it is installed.
+
+use std::ffi::OsString;
+use std::fs::{self, File};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+use launcher_core::OWN;
+use launcher_core::build::Version;
+use launcher_core::card::{Listed, NotLoaded};
+use launcher_core::model::{Event, Why};
+use launcher_platform::installed::{self, Files, Place};
+use launcher_platform::{Home, run, system};
+
+use crate::install::{self, clear};
+use crate::patience::{LONG, patiently, shortly};
+use crate::setup::Beside;
+use crate::{Engine, listed};
+
+/// What the new launcher is started with, and after it the program it takes the place of.
+pub const UPDATE: &str = "--update";
+/// What it opens the launcher with then.
+pub const UPDATED: &str = "--updated";
+
+impl Engine {
+    pub(crate) fn look_for_own(&self) {
+        let home = &self.0.home;
+        // the one that has just updated this launcher
+        let rest = home.loading(OWN);
+        if let Err(e) = clear(&rest) {
+            log::warn!("{}: {e}", rest.display());
+        }
+        self.say(Event::OwnListed(listed(&home.releases(OWN))));
+    }
+
+    pub(crate) fn load_own(&self, version: Version) {
+        let (from, aside) = (self.0.home.releases(OWN), self.0.home.loading(OWN));
+        let listed = listed(&from);
+        let release = match &listed {
+            Listed::List(list) => list.of(version),
+            _ => None,
+        };
+        let Some(release) = release else {
+            log::warn!("launcher {version} is not in the list any more");
+            return self.say(Event::OwnNotLoaded(NotLoaded::System(Why::Gone)));
+        };
+        log::info!("bringing launcher {version}");
+        let tell = |percent| self.say(Event::OwnLoading(percent));
+        self.say(
+            match install::program(release, &from, &aside, &self.new_own(), &tell) {
+                Ok(()) => Event::OwnLoaded,
+                Err(failed) => {
+                    log::error!("launcher {version}: {failed}");
+                    // no one can stop it
+                    let why = failed.why().unwrap_or(NotLoaded::System(Why::Other(None)));
+                    Event::OwnNotLoaded(why)
+                }
+            },
+        );
+    }
+
+    /// The program of the new launcher, until it is in its place.
+    fn new_own(&self) -> PathBuf {
+        self.0.home.loading(OWN).join("launcher.exe")
+    }
+
+    pub(crate) fn start_own(&self) {
+        let started = std::env::current_exe().and_then(|exe| {
+            // what this one was started with goes on to the next one
+            let more = std::env::args_os().skip(1).filter(|arg| arg != UPDATED);
+            let args: Vec<OsString> = [UPDATE.into(), exe.into()]
+                .into_iter()
+                .chain(more)
+                .collect();
+            start(&self.new_own(), &args)
+        });
+        log::info!("the new launcher: {started:?}");
+        self.say(match started {
+            Ok(()) => Event::OwnStarted,
+            Err(e) => Event::OwnNotLoaded(NotLoaded::System(system::why(&e))),
+        });
+    }
+}
+
+/// Starts a program that was written a moment ago: the antivirus may still have it.
+pub fn start(exe: &Path, args: &[OsString]) -> io::Result<()> {
+    shortly(|| run::program(exe, args))
+}
+
+/// Puts the program `exe`, this one, in the place of the launcher `target`, whose files are in `home`. The shortcuts stay as they were.
+pub(crate) fn replace(
+    place: &Place,
+    home: &Home,
+    exe: &Path,
+    target: &Path,
+    beside: Beside,
+    version: Version,
+) -> io::Result<()> {
+    let is_carried = home.is_beside(target);
+    // no other program is written over, whatever this one is started with
+    if !target.is_file() || !(is_carried || place.is(target)) {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    let program = fs::read(exe)?;
+    let files = Files {
+        program: &program,
+        icon: beside.icon,
+        licences: beside.licences,
+        version,
+    };
+    // its window is closed, but it may not have come to its end; a program that runs cannot be written to
+    let never = AtomicBool::new(false);
+    patiently(LONG, &never, || {
+        File::options().write(true).open(target).map(drop)
+    })?;
+    shortly(|| match is_carried {
+        true => installed::put_over(target, &files),
+        false => {
+            let shortcut = place.install(&files, place.has_desktop_shortcut())?;
+            if let Some(e) = shortcut {
+                log::warn!("the shortcut: {e}");
+            }
+            Ok(())
+        }
+    })
+}

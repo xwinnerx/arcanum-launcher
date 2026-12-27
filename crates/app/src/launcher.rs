@@ -2,18 +2,17 @@
 
 use std::fs::File;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use eframe::Frame;
 use egui::{Context, IconData, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, vec2};
 use launcher_core::NAME;
 use launcher_core::build::Version;
-use launcher_core::model::{Event, Model, Msg, Own, Task};
+use launcher_core::model::{Event, Model, Msg, Note, Own, Task, Update};
 use launcher_core::settings::Settings;
-use launcher_core::setup::Setup;
+use launcher_core::setup::{Next, Setup, What};
 use launcher_core::words::Words;
 use launcher_engine::setup::Beside;
 use launcher_engine::{Engine, settings};
@@ -24,7 +23,11 @@ use crate::{ports, raster};
 
 /// Goes with the program into the folder it is installed in.
 const BESIDE: Beside = Beside {
-    licences: include_str!("../../../licences/launcher.txt"),
+    licences: concat!(
+        include_str!("../../../LICENSE"),
+        "\n\n",
+        include_str!("../../../licences/launcher.txt")
+    ),
     icon: crate::icon::FILE,
 };
 
@@ -36,8 +39,8 @@ struct Launcher {
     live: Option<Live>,
     /// The window was fitted to the monitor.
     fitted: bool,
-    /// The launcher that is installed is to be opened when this window is closed.
-    open_next: Arc<AtomicBool>,
+    /// What is to be opened when this window is closed.
+    next: Arc<Mutex<Next>>,
     home: Home,
     /// The folder of the launcher's files is this window's while it has this.
     taken: Option<File>,
@@ -48,26 +51,46 @@ struct Live {
     file: PathBuf,
     wait: u32,
     until: Instant,
+    /// "Update launcher" is pressed first, and the picture is that of the new one.
+    update: bool,
+}
+
+/// What the window is opened with.
+pub struct Opening {
+    /// This program, or that which it takes the place of.
+    pub exe: PathBuf,
+    pub setup: Option<Setup>,
+    /// This launcher has just been updated.
+    pub updated: bool,
+    pub live: Option<Look>,
+}
+
+/// A picture of the window is written to that file after so many seconds; `update` is that of [`Live`].
+pub struct Look {
+    pub file: PathBuf,
+    pub seconds: u64,
+    pub update: bool,
 }
 
 pub fn version() -> Version {
-    (env!("CARGO_PKG_VERSION").parse()).expect("the version of the crate is three numbers")
+    (env!("LAUNCHER_VERSION").parse()).expect("build.rs gives three numbers")
 }
 
-/// Opens the window; is another launcher to be opened after it?
-pub fn open(
-    home: Home,
-    taken: File,
-    setup: Option<Setup>,
-    live: Option<(PathBuf, u64)>,
-) -> Result<bool, Box<dyn std::error::Error>> {
+/// Opens the window, and says what is to be opened after it.
+pub fn open(home: Home, taken: File, opening: Opening) -> Result<Next, Box<dyn std::error::Error>> {
+    let Opening {
+        exe,
+        setup,
+        updated,
+        live,
+    } = opening;
     let (games, covers) = ports::all()?;
     let (size, least) = match setup {
         Some(_) => (theme::SETUP, theme::SETUP),
         None => (theme::WINDOW, theme::WINDOW_MIN),
     };
-    let open_next = Arc::new(AtomicBool::new(false));
-    let opens = open_next.clone();
+    let next = Arc::new(Mutex::new(Next::Nothing));
+    let opens = next.clone();
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_title(NAME)
@@ -80,10 +103,11 @@ pub fn open(
         centered: true,
         ..Default::default()
     };
-    let live = live.map(|(file, seconds)| Live {
-        file,
+    let live = live.map(|look| Live {
+        file: look.file,
         wait: 40,
-        until: Instant::now() + Duration::from_secs(seconds),
+        until: Instant::now() + Duration::from_secs(look.seconds),
+        update: look.update,
     });
     eframe::run_native(
         NAME,
@@ -95,6 +119,8 @@ pub fn open(
                 version: version(),
                 newer: None,
                 home: home.path().to_owned(),
+                exe: exe.clone(),
+                update: Update::No,
             };
             let ports = games.iter().map(|game| game.port.clone()).collect();
             let (mut model, mut tasks) =
@@ -104,6 +130,12 @@ pub fn open(
                 // it is not about the games
                 model.setup = setup;
                 tasks.clear();
+            }
+            if setup.is_some_and(|setup| setup.what == What::Update) {
+                tasks.push(Task::ReplaceOwn(exe));
+            }
+            if updated {
+                model.note = Some(Note::Updated(version()));
             }
             let files = home.clone();
             let engine = Engine::new(home, ports, version(), BESIDE, move |event| {
@@ -120,7 +152,7 @@ pub fn open(
                 events,
                 live,
                 fitted: setup.is_some(),
-                open_next: opens,
+                next: opens,
                 home: files,
                 taken: Some(taken),
             }))
@@ -128,7 +160,8 @@ pub fn open(
     )?;
     // without this line the launcher did not close, it was ended
     log::info!("closed");
-    Ok(open_next.load(Ordering::Relaxed))
+    let next = *next.lock().unwrap_or_else(PoisonError::into_inner);
+    Ok(next)
 }
 
 /// The fonts and colours, the same for the window and for the frames without one.
@@ -175,8 +208,16 @@ impl eframe::App for Launcher {
         }
         if let Some(live) = &mut self.live {
             live.wait = live.wait.saturating_sub(1);
-            if live.wait == 0 && live.until <= Instant::now() {
-                shoot(ui.ctx(), self.live.take());
+            let is_time = live.wait == 0 && live.until <= Instant::now();
+            if is_time && self.model.own.update == Update::No {
+                match live.update {
+                    true => {
+                        // should it come to nothing, the picture is of the note that says why
+                        live.update = false;
+                        self.update(Msg::UpdateOwn, ui.ctx(), frame);
+                    }
+                    false => shoot(ui.ctx(), self.live.take()),
+                }
             }
             ui.ctx().request_repaint();
         }
@@ -185,12 +226,13 @@ impl eframe::App for Launcher {
 
 impl Launcher {
     fn update(&mut self, msg: Msg, ctx: &Context, frame: &Frame) {
+        self.model.letter = self.view.has_letter();
         for task in self.model.update(msg) {
             match task {
                 Task::AskFolder(at) => self.ask_folder(at, frame),
-                Task::Leave(open_next) => {
+                Task::Leave(next) => {
                     self.taken = None;
-                    self.open_next.store(open_next, Ordering::Relaxed);
+                    *self.next.lock().unwrap_or_else(PoisonError::into_inner) = next;
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 }
                 Task::Keep(mine) if self.taken.is_none() => {

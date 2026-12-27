@@ -6,7 +6,7 @@ use std::path::Path;
 use egui::{ColorImage, Event, RawInput, Rect, Vec2, ViewportInfo, pos2, vec2};
 use launcher_core::build::{Build, Run, Version};
 use launcher_core::card::{Copy, Found, Game, Loading, Newer, NotLoaded, Store, Trouble};
-use launcher_core::model::{Attached, Model, Note, Over, Own, Page, Why};
+use launcher_core::model::{Attached, Busy, Model, Note, Over, Own, Page, Update, Why};
 use launcher_core::port::Lang;
 use launcher_core::report::Draft;
 use launcher_core::settings::Settings;
@@ -176,6 +176,28 @@ const SHOTS: &[Shot] = &[
     })
     .sized(SMALL)
     .en(),
+    shot("own_loading", |m, _| {
+        m.own.newer = Some(version("0.2.0"));
+        m.own.update = Update::Loading(42);
+    }),
+    shot("own_waits_small_en", |m, _| {
+        m.own.newer = Some(version("0.2.0"));
+        m.note = Some(Note::OwnWaits(Busy::Installing));
+    })
+    .sized(SMALL)
+    .en(),
+    shot("own_waits_small", |m, _| {
+        m.own.newer = Some(version("0.2.0"));
+        m.note = Some(Note::OwnWaits(Busy::Installing));
+    })
+    .sized(SMALL),
+    shot("own_damaged", |m, _| {
+        m.own.newer = Some(version("0.2.0"));
+        m.note = Some(Note::OwnNotLoaded(NotLoaded::Damaged));
+    }),
+    shot("own_updated", |m, _| {
+        m.note = Some(Note::Updated(version("0.2.0")))
+    }),
     shot("menu", |m, v| {
         with_before(m);
         v.open_menu(0);
@@ -228,6 +250,8 @@ fn setups() -> Vec<Setup> {
         (What::Install(None), Stage::Done(Some(Why::Denied))),
         (What::Install(None), Stage::Failed(Why::DiskFull)),
         (What::Install(Some(own)), Stage::NotBrought(Why::DiskFull)),
+        (What::Update, Stage::Working),
+        (What::Update, Stage::Failed(Why::Busy)),
         (What::Remove, Stage::Asking),
         (What::Remove, Stage::Failed(Why::Busy)),
         (What::Remove, Stage::Working),
@@ -320,6 +344,8 @@ fn ready(mut games: Vec<Game>, lang: Lang) -> Model {
         version: launcher::version(),
         newer: None,
         home: r"C:\Launcher\home".into(),
+        exe: r"C:\Launcher\launcher.exe".into(),
+        update: Update::No,
     };
     Model::new(Settings::default(), lang, games, own).0
 }

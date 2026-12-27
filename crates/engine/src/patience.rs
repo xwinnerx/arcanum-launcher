@@ -10,6 +10,9 @@ use launcher_platform::system;
 /// For what the player waits for with a button pressed.
 pub(crate) const SHORT: Duration = Duration::from_secs(3);
 
+/// For what is done meanwhile, or cannot be done without.
+pub(crate) const LONG: Duration = Duration::from_secs(20);
+
 /// Tries again while another program may be in the way, for so long or until it is stopped.
 pub(crate) fn patiently<T>(
     long: Duration,

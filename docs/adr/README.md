@@ -10,3 +10,4 @@ One decision, one file: what was decided, why, and what follows from it. A decis
 | [0004](0004-own-copy-of-the-original.md) | The player has their own copy of the original |
 | [0005](0005-a-version-is-an-archive-in-a-list.md) | A version is an archive, named in a list with its SHA-256 |
 | [0006](0006-the-launcher-installs-itself.md) | The launcher installs itself |
+| [0007](0007-the-new-launcher-replaces-the-old.md) | The new launcher takes the place of the old one |

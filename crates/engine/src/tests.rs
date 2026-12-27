@@ -2,6 +2,7 @@
 
 use std::sync::mpsc::{Receiver, channel};
 
+use launcher_core::OWN;
 use launcher_core::build::Run;
 use launcher_core::model::Why;
 use launcher_core::port::Lang;
@@ -692,7 +693,7 @@ fn the_packed_version_is_installed() {
     for entry in fs::read_dir(from).expect("cargo xtask pack").flatten() {
         fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
     }
-    let Listed::List(list) = stage.engine.listed(0) else {
+    let Listed::List(list) = listed(&stage.engine.0.home.releases("arcanum")) else {
         panic!("no list")
     };
     let version = list.newest().unwrap().version.to_string();
@@ -807,7 +808,7 @@ fn an_older_file_does_not_hide_a_newer_game() {
         }
         setup::bring_games(home, &exe).unwrap();
     }
-    let Listed::List(list) = stage.engine.listed(0) else {
+    let Listed::List(list) = listed(&stage.engine.0.home.releases("arcanum")) else {
         panic!("no list");
     };
     let versions: Vec<String> = (list.all.iter()).map(|it| it.version.to_string()).collect();
@@ -1000,4 +1001,209 @@ fn while_the_game_runs_nothing_is_removed() {
     game.wait().unwrap();
     own.remove().unwrap();
     assert!(!own.1.folder().exists());
+}
+
+/// What a program says of its version, as the build of the launcher writes it.
+fn program(version: &str) -> Vec<u8> {
+    let numbers: Vec<u32> = version.split('.').map(|n| n.parse().unwrap()).collect();
+    let mut bytes = b"MZ program ".to_vec();
+    let block = [
+        0xFEEF_04BD,
+        0x0001_0000,
+        (numbers[0] << 16) | numbers[1],
+        numbers[2] << 16,
+    ];
+    bytes.extend(block.into_iter().flat_map(u32::to_le_bytes));
+    bytes
+}
+
+/// Puts a launcher where the stage looks for new ones; the list says it is `version`.
+fn publish_own(stage: &Stage, version: &str, bytes: &[u8]) -> Release {
+    let folder = stage.engine.0.home.releases(OWN);
+    fs::create_dir_all(&folder).unwrap();
+    let release = Release {
+        version: version.parse().unwrap(),
+        built: None,
+        archive: "new-setup.exe".to_owned(),
+        size: bytes.len() as u64,
+        sha256: sum(bytes),
+        launcher: None,
+        news: None,
+    };
+    fs::write(folder.join(&release.archive), bytes).unwrap();
+    let list = Releases {
+        all: vec![release.clone()],
+    };
+    fs::write(folder.join("versions.toml"), list.write().unwrap()).unwrap();
+    release
+}
+
+impl Stage {
+    fn load_own(&self, version: &str) -> Event {
+        self.engine.run(Task::LoadOwn(version.parse().unwrap()));
+        loop {
+            match self.next() {
+                Event::OwnLoading(_) => {}
+                event => return event,
+            }
+        }
+    }
+}
+
+#[test]
+fn a_new_launcher_is_found_and_brought_whole() {
+    let stage = Stage::new("own-new");
+    let home = &stage.engine.0.home;
+    stage.engine.run(Task::LookForOwn);
+    assert!(matches!(stage.next(), Event::OwnListed(Listed::Nothing)));
+    publish_own(&stage, "0.2.0", &program("0.2.0"));
+    // what the last update left
+    let rest = home.loading(OWN);
+    fs::create_dir_all(&rest).unwrap();
+    fs::write(rest.join("launcher.exe"), "old").unwrap();
+    stage.engine.run(Task::LookForOwn);
+    assert!(matches!(stage.next(), Event::OwnListed(Listed::List(list)) if list.all.len() == 1));
+    assert!(!rest.exists());
+
+    assert!(matches!(stage.load_own("0.2.0"), Event::OwnLoaded));
+    assert_eq!(
+        fs::read(rest.join("launcher.exe")).unwrap(),
+        program("0.2.0")
+    );
+    // one that has gone from the list meanwhile
+    let gone = stage.load_own("0.3.0");
+    assert!(matches!(
+        gone,
+        Event::OwnNotLoaded(NotLoaded::System(Why::Gone))
+    ));
+}
+
+#[test]
+fn a_launcher_that_is_not_what_the_list_says_is_not_brought() {
+    let stage = Stage::new("own-bad");
+    let home = &stage.engine.0.home;
+    let damaged = |stage: &Stage| {
+        let said = stage.load_own("0.2.0");
+        assert!(
+            matches!(said, Event::OwnNotLoaded(NotLoaded::Damaged)),
+            "{said:?}"
+        );
+        assert!(!stage.engine.0.home.loading(OWN).exists());
+    };
+    // another version, and no program at all
+    publish_own(&stage, "0.2.0", &program("0.1.0"));
+    damaged(&stage);
+    publish_own(&stage, "0.2.0", &program("0.2.0")[2..]);
+    damaged(&stage);
+    // longer, and changed in one byte
+    let release = publish_own(&stage, "0.2.0", &program("0.2.0"));
+    let file = home.releases(OWN).join(&release.archive);
+    let mut bytes = fs::read(&file).unwrap();
+    bytes[5] ^= 1;
+    fs::write(&file, &bytes).unwrap();
+    damaged(&stage);
+    bytes.push(0);
+    fs::write(&file, &bytes).unwrap();
+    damaged(&stage);
+    fs::remove_file(&file).unwrap();
+    assert!(matches!(
+        stage.load_own("0.2.0"),
+        Event::OwnNotLoaded(NotLoaded::System(Why::Gone))
+    ));
+}
+
+#[test]
+#[cfg(windows)]
+fn an_installed_launcher_is_replaced_by_the_new_one() {
+    let stage = Stage::new("own-replaced");
+    let own = Own::new(&stage, "replaced");
+    let home = &stage.engine.0.home;
+    own.install();
+    let new = home.loading(OWN).join("launcher.exe");
+    fs::create_dir_all(new.parent().unwrap()).unwrap();
+    fs::write(&new, "new program").unwrap();
+    // the player has thrown the shortcut away: it does not come back
+    let shortcut = stage.folder.join("windows/Desktop/Winner Remake.lnk");
+    fs::remove_file(&shortcut).unwrap();
+    let target = own.1.exe();
+    let version: Version = "0.2.0".parse().unwrap();
+    let beside = Beside {
+        icon: b"new icon",
+        ..Default::default()
+    };
+    own::replace(&own.1, home, &new, &target, beside, version).unwrap();
+    assert_eq!(fs::read(&target).unwrap(), b"new program");
+    assert_eq!(own.1.version(), Some(version));
+    assert!(!shortcut.exists());
+    assert!(
+        stage
+            .folder
+            .join("windows/Menu/Winner Remake.lnk")
+            .is_file()
+    );
+    // removing takes along what updates have left
+    publish_own(&stage, "0.3.0", &program("0.3.0"));
+    assert_eq!(own.remove_with(true).unwrap(), Left::Nothing);
+}
+
+#[test]
+#[cfg(windows)]
+fn a_launcher_that_is_still_closing_is_waited_for() {
+    let stage = Stage::new("own-carried");
+    let own = Own::new(&stage, "carried");
+    let home = &stage.engine.0.home;
+    let new = stage.folder.join("new.exe");
+    fs::write(&new, "new program").unwrap();
+    // it is carried about with its folder `home`, and runs
+    let target = stage.folder.join("launcher.exe");
+    let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+    fs::copy(system.join("cmd.exe"), &target).unwrap();
+    let mut runs = std::process::Command::new(&target)
+        .args(["/d", "/c", "set /p x="])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let version = "0.2.0".parse().unwrap();
+    let done = std::thread::scope(|scope| {
+        let place = &own.1;
+        let (new, target) = (&new, &target);
+        let waits =
+            scope.spawn(move || own::replace(place, home, new, target, Beside::default(), version));
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(!waits.is_finished());
+        drop(runs.stdin.take());
+        runs.wait().unwrap();
+        waits.join().unwrap()
+    });
+    done.unwrap();
+    assert_eq!(fs::read(&target).unwrap(), b"new program");
+    assert!(stage.folder.join("licences.txt").is_file());
+    // Windows is not told of it
+    assert!(own.1.version().is_none());
+}
+
+#[test]
+#[cfg(windows)]
+fn no_other_program_is_written_over() {
+    let stage = Stage::new("own-other");
+    let own = Own::new(&stage, "other");
+    own.install();
+    let home = &stage.engine.0.home;
+    fs::create_dir_all(stage.folder.join("other")).unwrap();
+    let other = stage.folder.join("other/program.exe");
+    fs::write(&other, "other").unwrap();
+    let version: Version = "0.2.0".parse().unwrap();
+    for target in [&other, &stage.folder.join("other/none.exe")] {
+        let refused = own::replace(
+            &own.1,
+            home,
+            &stage.exe(),
+            target,
+            Beside::default(),
+            version,
+        );
+        assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+    assert_eq!(fs::read(&other).unwrap(), b"other");
 }

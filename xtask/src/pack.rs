@@ -6,6 +6,7 @@ use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use launcher_core::OWN;
 use launcher_core::build::Version;
 use launcher_core::port::News;
 use launcher_core::release::{Release, Releases, is_inside};
@@ -18,13 +19,7 @@ use crate::{Done, dist};
 pub fn make(root: &Path, version: &str, game: Option<PathBuf>) -> Done {
     let version: Version = version.parse()?;
     let place = root.join("dist/home/releases/arcanum");
-    let list = place.join("versions.toml");
-    let mut releases = match fs::read_to_string(&list) {
-        Ok(text) => Releases::read(&text)?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Releases::default(),
-        Err(e) => return Err(format!("{}: {e}", list.display())),
-    };
-    raised(version, &releases)?;
+    raised(version, &list_in(&place)?)?;
 
     let exe = game.unwrap_or_else(|| root.join(dist::GAME));
     let folder = root.join("target/pack");
@@ -33,27 +28,16 @@ pub fn make(root: &Path, version: &str, game: Option<PathBuf>) -> Done {
     fs::create_dir_all(&place).map_err(|e| format!("{}: {e}", place.display()))?;
     let archive = format!("arcanum-{version}.zip");
     zip(&folder, &place.join(&archive)).map_err(|e| format!("{archive}: {e}"))?;
-    let bytes = fs::read(place.join(&archive)).map_err(|e| format!("{archive}: {e}"))?;
-    let sum = Sha256::digest(&bytes);
     let news = fs::read_to_string(root.join("ports/arcanum/news.toml"));
     let news = News::read(&news.map_err(|e| e.to_string())?)?;
-    releases.all.insert(
-        0,
-        Release {
-            version,
-            built: build.built,
-            archive,
-            size: bytes.len() as u64,
-            sha256: sum.iter().map(|b| format!("{b:02x}")).collect(),
-            launcher: None,
-            news: news.into_iter().next(),
-        },
-    );
-    // the archive first: a list that tells of what is not there yet would be a lie
-    let aside = list.with_extension("new");
-    fs::write(&aside, releases.write()?).map_err(|e| format!("{}: {e}", aside.display()))?;
-    fs::rename(&aside, &list).map_err(|e| format!("{}: {e}", list.display()))?;
-    println!("{}: Arcanum {version}", list.display());
+    tell_of(
+        &place,
+        version,
+        build.built,
+        archive,
+        news.into_iter().next(),
+    )?;
+    println!("{}: Arcanum {version}", place.join(LIST).display());
     let games = root.join("dist/home/games/arcanum");
     if let Some(here) = dist::not_older_than(version, &games) {
         println!(
@@ -62,6 +46,72 @@ pub fn make(root: &Path, version: &str, game: Option<PathBuf>) -> Done {
         );
     }
     Ok(())
+}
+
+const LIST: &str = "versions.toml";
+
+/// The launcher as that version, where the one in dist/ looks for a newer one; without a version it is that of the sources. It is the
+/// same file that installs it.
+pub fn launcher(root: &Path, version: Option<&str>) -> Done {
+    let place = root.join("dist/home/releases").join(OWN);
+    let version = match version {
+        Some(version) => version.parse()?,
+        None => dist::own_version(root)?,
+    };
+    launcher_to(root, version, &place)?;
+    println!("{}: launcher {version}", place.join(LIST).display());
+    Ok(())
+}
+
+pub fn launcher_to(root: &Path, version: Version, place: &Path) -> Done {
+    raised(version, &list_in(place)?)?;
+    dist::release_as(Some(version), &["build"], &[])?;
+    let program = root.join("target/release/launcher.exe");
+    dist::says_nothing_of_this_computer(&program)?;
+    let bytes = fs::read(&program).map_err(|e| format!("{}: {e}", program.display()))?;
+    if !version.is_of(&bytes) {
+        return Err(format!("{}: it is not {version}", program.display()));
+    }
+    let name = dist::file_name(version);
+    fs::create_dir_all(place).map_err(|e| format!("{}: {e}", place.display()))?;
+    fs::write(place.join(&name), &bytes).map_err(|e| format!("{name}: {e}"))?;
+    tell_of(place, version, Some(dist::day_of(&program)?), name, None)
+}
+
+fn list_in(place: &Path) -> Result<Releases, String> {
+    let list = place.join(LIST);
+    match fs::read_to_string(&list) {
+        Ok(text) => Releases::read(&text),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Releases::default()),
+        Err(e) => Err(format!("{}: {e}", list.display())),
+    }
+}
+
+/// Adds a version to the list. Its file is there already: a list that tells of what is not there yet would be a lie.
+fn tell_of(
+    place: &Path,
+    version: Version,
+    built: Option<String>,
+    archive: String,
+    news: Option<News>,
+) -> Done {
+    let bytes = fs::read(place.join(&archive)).map_err(|e| format!("{archive}: {e}"))?;
+    let release = Release {
+        version,
+        built,
+        size: bytes.len() as u64,
+        sha256: (Sha256::digest(&bytes).iter())
+            .map(|b| format!("{b:02x}"))
+            .collect(),
+        archive,
+        launcher: None,
+        news,
+    };
+    let mut releases = list_in(place)?;
+    releases.all.insert(0, release);
+    let (list, aside) = (place.join(LIST), place.join("versions.new"));
+    fs::write(&aside, releases.write()?).map_err(|e| format!("{}: {e}", aside.display()))?;
+    fs::rename(&aside, &list).map_err(|e| format!("{}: {e}", list.display()))
 }
 
 /// Only the version says that something is newer, so each one is higher than all before it.

@@ -2,7 +2,8 @@
 //! with its folder `home` opens the window that installs it; Windows starts the installed one with `--uninstall` to take it away.
 //!
 //! For work on it: `--shots <folder>` writes the frames of all its states without a window,
-//! `--live <file.png> [seconds] [setup | uninstall]` opens a window, writes what is on the screen and closes it.
+//! `--live <file.png> [seconds] [setup | uninstall | update]` opens a window, writes what is on the screen and closes it; `update` presses
+//! "Update launcher" first, and the picture is that of the new one.
 
 // a program with a window has no console; a build for work keeps it
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -14,31 +15,40 @@ mod ports;
 mod raster;
 mod shots;
 
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use launcher_core::NAME;
+use launcher_core::setup::Next;
 use launcher_core::words::Words;
-use launcher_engine::setup;
+use launcher_engine::own::{UPDATE, UPDATED};
+use launcher_engine::{own, setup};
 use launcher_platform::installed::{Place, REMOVE};
 use launcher_platform::{Home, run, system};
 
+use crate::launcher::{Look, Opening};
+
 fn main() -> ExitCode {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let args: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
-    let args: Vec<&str> = args.iter().map(|arg| &**arg).collect();
-    let done = match args[..] {
-        ["--shots", folder] => shots::write(&PathBuf::from(folder)),
-        ["--live", file, ref more @ ..] => {
-            let seconds = more.iter().find_map(|word| word.parse().ok());
-            let window = match more.last() {
-                Some(&"setup") => Window::Install,
-                Some(&"uninstall") => Window::Remove,
-                _ => Window::Launcher,
-            };
-            open(window, Some((file.into(), seconds.unwrap_or(0))))
+    let mut args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    // the program whose place this one is to take; what follows is for the launcher that is opened then
+    let target = match args.first() {
+        Some(first) if first == UPDATE && args.len() > 1 => {
+            let target = PathBuf::from(args.remove(1));
+            args.remove(0);
+            Some(target)
         }
-        _ => open(which(args.contains(&REMOVE)), None),
+        _ => None,
+    };
+    let done = match target {
+        Some(target) => update(&target, args),
+        None => {
+            let args: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
+            start(&args.iter().map(|arg| &**arg).collect::<Vec<_>>())
+        }
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -56,6 +66,30 @@ fn main() -> ExitCode {
 
 type Done = Result<(), Box<dyn std::error::Error>>;
 
+fn start(args: &[&str]) -> Done {
+    let updated = args.contains(&UPDATED);
+    let args: Vec<&str> = (args.iter().copied())
+        .filter(|arg| *arg != UPDATED)
+        .collect();
+    match args[..] {
+        ["--shots", folder] => shots::write(&PathBuf::from(folder)),
+        ["--live", file, ref more @ ..] => {
+            let window = match more.last() {
+                Some(&"setup") => Window::Install,
+                Some(&"uninstall") => Window::Remove,
+                _ => Window::Launcher,
+            };
+            let look = Look {
+                file: file.into(),
+                seconds: more.iter().find_map(|word| word.parse().ok()).unwrap_or(0),
+                update: more.last() == Some(&"update") && !updated,
+            };
+            open(window, updated, Some(look))
+        }
+        _ => open(which(args.contains(&REMOVE)), updated, None),
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Window {
     Launcher,
@@ -65,10 +99,10 @@ enum Window {
 
 /// Which window this program opens, by where it lies.
 fn which(remove: bool) -> Window {
-    let beside = Home::find().is_ok_and(|home| home.is_beside());
     let (Ok(place), Ok(exe)) = (Place::of_player(), std::env::current_exe()) else {
         return Window::Launcher;
     };
+    let beside = Home::of(&exe).is_ok_and(|home| home.is_beside(&exe));
     match (beside, place.is(&exe), remove) {
         // only what was installed is taken away
         (false, true, true) => Window::Remove,
@@ -77,15 +111,12 @@ fn which(remove: bool) -> Window {
     }
 }
 
-fn open(window: Window, live: Option<(PathBuf, u64)>) -> Done {
-    let home = Home::find()?;
+fn open(window: Window, updated: bool, live: Option<Look>) -> Done {
+    let exe = std::env::current_exe()?;
+    let home = Home::of(&exe)?;
     let of_player = home.clone();
-    let words = || {
-        let lang = launcher_engine::settings(&of_player).lang;
-        Words::of(lang.unwrap_or_else(system::language))
-    };
     let Some(taken) = home.take()? else {
-        let words = words();
+        let words = words(&of_player);
         return Err(match window {
             Window::Launcher => words.open_already.into(),
             _ => words.close_first.into(),
@@ -97,11 +128,14 @@ fn open(window: Window, live: Option<(PathBuf, u64)>) -> Done {
         Window::Install => Some(setup::to_install(&Place::of_player()?)),
         Window::Remove => Some(setup::to_remove()),
     };
-    if launcher::open(home, taken, setup, live)?
-        && let Err(e) = run::program(&Place::of_player()?.exe())
-    {
-        log::error!("the installed launcher: {e}");
-        return Err(words().not_opened(system::why(&e)).into());
+    let opening = Opening {
+        exe,
+        setup,
+        updated,
+        live,
+    };
+    if launcher::open(home, taken, opening)? != Next::Nothing {
+        open_next(&Place::of_player()?.exe(), &[], &of_player)?;
     }
     if window == Window::Remove
         && let Some(rest) = Place::of_player()?.rest()
@@ -110,4 +144,50 @@ fn open(window: Window, live: Option<(PathBuf, u64)>) -> Done {
         log::warn!("{}: {e}", rest.display());
     }
     Ok(())
+}
+
+/// This program was started by the launcher `target` to take its place.
+fn update(target: &Path, mut args: Vec<OsString>) -> Done {
+    let home = Home::of(target)?;
+    let of_player = home.clone();
+    let Some(taken) = taken_soon(&home)? else {
+        return Err(words(&of_player).close_first.into());
+    };
+    logger::start(&home);
+    let opening = Opening {
+        exe: target.to_owned(),
+        setup: Some(setup::to_update()),
+        updated: false,
+        live: None,
+    };
+    match launcher::open(home, taken, opening)? {
+        Next::Nothing => return Ok(()),
+        Next::Launcher => args.clear(),
+        Next::Updated => args.insert(0, UPDATED.into()),
+    }
+    open_next(target, &args, &of_player)
+}
+
+/// The folder of the launcher's files, when the launcher that has it is closing.
+fn taken_soon(home: &Home) -> io::Result<Option<File>> {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        let taken = home.take()?;
+        if taken.is_some() || Instant::now() > until {
+            return Ok(taken);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn open_next(exe: &Path, args: &[OsString], home: &Home) -> Done {
+    own::start(exe, args).map_err(|e| {
+        log::error!("the installed launcher: {e}");
+        words(home).not_opened(system::why(&e)).into()
+    })
+}
+
+fn words(home: &Home) -> &'static Words {
+    let lang = launcher_engine::settings(home).lang;
+    Words::of(lang.unwrap_or_else(system::language))
 }

@@ -34,7 +34,7 @@ pub fn start(home: &Home) {
         && log::set_boxed_logger(Box::new(Logger(Mutex::new(file)))).is_ok()
     {
         log::set_max_level(log::LevelFilter::Info);
-        log::info!("launcher {}", env!("CARGO_PKG_VERSION"));
+        log::info!("launcher {}", env!("LAUNCHER_VERSION"));
         // a program without a console has nowhere else to say it
         let usual = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |about| {

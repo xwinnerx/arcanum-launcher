@@ -41,6 +41,8 @@ pub fn show(ui: &Ui, below: Rect, setup: Setup, cover: Option<&mut Cover>, scene
             (words.remove_title, words.remove_all_about.to_owned())
         }
         (What::Remove, _) => (words.remove_title, words.remove_about.to_owned()),
+        (What::Update, Stage::Failed(_)) => (NAME, words.own_not_updated_about.to_owned()),
+        (What::Update, _) => (NAME, words.own_update_about.to_owned()),
         (What::Install(_), Stage::Done(None)) => (NAME, words.setup_done.to_owned()),
         (What::Install(_), Stage::Done(Some(_))) => (NAME, words.setup_done_bare.to_owned()),
         (What::Install(have), _) => {
@@ -56,7 +58,7 @@ pub fn show(ui: &Ui, below: Rect, setup: Setup, cover: Option<&mut Cover>, scene
         }
     };
     let title = draw::text(ui.painter(), inner.min, Align2::LEFT_TOP, title, TITLE);
-    if matches!(setup.what, What::Install(_)) {
+    if setup.what != What::Remove {
         let at = pos2(inner.right(), title.center().y + 4.0);
         let version = words.version_only(own);
         draw::text(ui.painter(), at, Align2::RIGHT_CENTER, &version, SMALL);
@@ -72,6 +74,7 @@ pub fn show(ui: &Ui, below: Rect, setup: Setup, cover: Option<&mut Cover>, scene
         Stage::Failed(why) => {
             let what = match setup.what {
                 What::Install(_) => words.not_loaded,
+                What::Update => words.own_not_loaded,
                 What::Remove => words.not_removed,
             };
             Some((format!("{what}: {}", words.why(why)), theme::ERROR))
@@ -95,7 +98,7 @@ pub fn show(ui: &Ui, below: Rect, setup: Setup, cover: Option<&mut Cover>, scene
         let mut ticked = setup.ticked;
         let at = pos2(inner.left(), row.top() - 36.0);
         let name = match setup.what {
-            What::Install(_) => words.setup_desktop,
+            What::Install(_) | What::Update => words.setup_desktop,
             What::Remove => words.remove_box,
         };
         if draw::check(ui, id("box"), at, &mut ticked, name, theme::ACCENT).1 {
@@ -111,6 +114,7 @@ fn buttons(ui: &Ui, row: Rect, setup: Setup, scene: &mut Scene<'_>) {
     if setup.stage == Stage::Working {
         let name = match setup.what {
             What::Install(_) => words.setup_working,
+            What::Update => words.own_updating,
             What::Remove => words.removing,
         };
         draw::button_off(ui, row, name);
@@ -133,6 +137,7 @@ fn buttons(ui: &Ui, row: Rect, setup: Setup, scene: &mut Scene<'_>) {
         let again = plain == Some(Step::Install);
         let asked = !matches!(setup.stage, Stage::Done(_));
         let name = match step {
+            Step::Install if setup.what == What::Update => words.try_again,
             Step::Install if again => words.setup_again,
             Step::Install => words.install,
             Step::Remove => words.remove,
