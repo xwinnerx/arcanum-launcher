@@ -417,6 +417,9 @@ pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
         Note::OwnNotLoaded(NotLoaded::Withdrawn) => {
             (words.own_withdrawn.to_owned(), theme::ERROR, None)
         }
+        Note::OwnNotLoaded(NotLoaded::Missing) => {
+            (failed(words.own_not_loaded, &Why::Gone), theme::ERROR, None)
+        }
         Note::OwnNotLoaded(NotLoaded::System(why)) => {
             (failed(words.own_not_loaded, why), theme::ERROR, None)
         }

@@ -128,14 +128,34 @@ pub fn says_nothing_of_this_computer(file: &Path) -> Done {
 /// The same of what is in a file called `name`.
 pub fn say_nothing(name: &str, bytes: &[u8]) -> Done {
     let user = user()?;
-    let is_there =
-        |text: &[u8]| (bytes.windows(text.len())).any(|it| it.eq_ignore_ascii_case(text));
-    let wide: Vec<u8> = user.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    if is_there(user.as_bytes()) || is_there(user.replace('\\', "/").as_bytes()) || is_there(&wide)
-    {
-        return Err(format!("{name}: it names {user}"));
+    let ways = ways_to_write(&user);
+    // one way through the file for all of them: there are gigabytes
+    let begins = |at: usize| {
+        let mut ways = ways.iter();
+        ways.any(|way| {
+            (bytes.get(at..at + way.len())).is_some_and(|it| it.eq_ignore_ascii_case(way))
+        })
+    };
+    let first = |byte: &u8| ways.iter().any(|way| way[0].eq_ignore_ascii_case(byte));
+    match (bytes.iter().enumerate()).any(|(at, byte)| first(byte) && begins(at)) {
+        true => Err(format!("{name}: it names {user}")),
+        false => Ok(()),
     }
-    Ok(())
+}
+
+/// A folder as programs write it: with the slashes of Windows or the others, with the first of them twice (JSON, the code of most
+/// languages), in one byte to a letter or two. The disk is left out, for the shell of git calls it `/c`; but not of a folder that lies on
+/// it alone, whose name would be found everywhere.
+fn ways_to_write(folder: &str) -> Vec<Vec<u8>> {
+    let path = (folder.split_once(':').map(|(_, path)| path))
+        .filter(|path| path.matches('\\').count() > 1)
+        .unwrap_or(folder);
+    let slashes = ["\\", "/", "\\\\"].map(|slash| path.replace('\\', slash));
+    let wide = |text: &String| text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut ways: Vec<Vec<u8>> = slashes.iter().map(wide).collect();
+    ways.extend(slashes.map(String::into_bytes));
+    ways.retain(|way| !way.is_empty());
+    ways
 }
 
 /// A version of the game as it lies on the disk, in the folder `app`: the program `exe`, built from `project`, what it is told and how many
@@ -260,7 +280,32 @@ fn pictures(root: &Path) -> BTreeMap<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::day;
+    use super::*;
+
+    #[test]
+    fn the_name_of_the_user_is_found_however_it_is_written() {
+        let user = user().unwrap();
+        let path = user.split_once(':').unwrap().1;
+        let wide =
+            |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+        for text in [
+            format!("{user}\\hd"),
+            user.to_uppercase(),
+            user.replace('\\', "/"),
+            // in JSON, and in the code of most languages
+            user.replace('\\', "\\\\"),
+            // as the shell of git has it
+            format!("/c{}", path.replace('\\', "/")),
+        ] {
+            let text = format!("\"{text}\"");
+            assert!(say_nothing("a", text.as_bytes()).is_err(), "{text}");
+            assert!(say_nothing("a", &wide(&text)).is_err(), "wide {text}");
+        }
+        for right in ["", "C:", r"C:\Users", "~/hd", "/usr/bin"] {
+            assert_eq!(say_nothing("a", right.as_bytes()), Ok(()));
+            assert_eq!(say_nothing("a", &wide(right)), Ok(()));
+        }
+    }
 
     #[test]
     fn days_are_counted_from_1970() {

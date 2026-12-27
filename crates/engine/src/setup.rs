@@ -12,8 +12,8 @@ use launcher_core::setup::{Left, Setup, Stage, What};
 use launcher_platform::Home;
 use launcher_platform::installed::{Files, Place};
 
-use crate::install::{clear, is_whole};
-use crate::patience::shortly;
+use crate::install::{clear, cleared, is_whole};
+use crate::patience::{LONG, shortly};
 use crate::web::LIST;
 use crate::{packs, versions};
 
@@ -72,31 +72,66 @@ pub(crate) fn install(
         licences: beside.licences,
         version,
     };
-    bring_games(home, exe)?;
-    shortly(|| place.install(&files, desktop))
+    let mut brought = Brought::default();
+    let done = (brought.games(home, exe)).and_then(|()| shortly(|| place.install(&files, desktop)));
+    done.inspect_err(|_| brought.take_back())
 }
 
 /// Takes along the versions of games, and of the launcher, that lie beside the program `exe`: they may come with it.
 pub(crate) fn bring_games(home: &Home, exe: &Path) -> io::Result<()> {
-    let beside = exe.with_file_name("releases");
-    for game in fs::read_dir(&beside).into_iter().flatten().flatten() {
-        let game = game.file_name();
-        let from = beside.join(&game);
-        if from.join(LIST).is_file() {
-            let id = game.to_string_lossy();
-            bring(&from, &home.releases(&id), &home.versions(&id))?;
-        }
-    }
-    Ok(())
+    let mut brought = Brought::default();
+    (brought.games(home, exe)).inspect_err(|_| brought.take_back())
 }
 
-/// The files of those versions, but for what is there or whole in a version that is installed. Those that are `made` are told of when it fails too.
+/// What was put into the launcher's folder. When it comes to nothing it is taken back: these are gigabytes, and where no launcher is
+/// installed nothing would tell of them.
+#[derive(Default)]
+struct Brought {
+    files: Vec<PathBuf>,
+    /// The lists that were written, each with its text from before.
+    lists: Vec<(PathBuf, Option<String>)>,
+}
+
+impl Brought {
+    fn games(&mut self, home: &Home, exe: &Path) -> io::Result<()> {
+        let beside = exe.with_file_name("releases");
+        for game in fs::read_dir(&beside).into_iter().flatten().flatten() {
+            let game = game.file_name();
+            let from = beside.join(&game);
+            if from.join(LIST).is_file() {
+                let id = game.to_string_lossy();
+                bring(&from, &home.releases(&id), &home.versions(&id), self)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The lists first: they may not tell of what is not there.
+    fn take_back(&self) {
+        for (list, before) in &self.lists {
+            let done = match before {
+                Some(text) => fs::write(list, text),
+                None => gone(list),
+            };
+            if let Err(e) = done {
+                log::warn!("{}: {e}", list.display());
+            }
+        }
+        for file in &self.files {
+            if let Err(e) = gone(file) {
+                log::warn!("{}: {e}", file.display());
+            }
+        }
+    }
+}
+
+/// The files of those versions, but for what is there or whole in a version that is installed.
 fn bring_files(
     coming: &Releases,
     from: &Path,
     to: &Path,
     versions: &Path,
-    made: &mut Vec<PathBuf>,
+    brought: &mut Brought,
 ) -> io::Result<()> {
     for release in &coming.all {
         // one that lost a file since is taken from here again
@@ -109,7 +144,7 @@ fn bring_files(
             }
             // it may be another name of the file it was copied from, which is not to be written over
             gone(&copy)?;
-            made.push(copy.clone());
+            brought.files.push(copy.clone());
             if fs::hard_link(&file, &copy).is_err() {
                 shortly(|| fs::copy(&file, &copy))?;
             }
@@ -119,30 +154,27 @@ fn bring_files(
 }
 
 /// What is there already stays in the list: the file may be older than what the player has.
-fn bring(from: &Path, to: &Path, versions: &Path) -> io::Result<()> {
+fn bring(from: &Path, to: &Path, versions: &Path, brought: &mut Brought) -> io::Result<()> {
     let coming = Releases::read(&fs::read_to_string(from.join(LIST))?).map_err(io::Error::other)?;
-    let mut have = match shortly(|| fs::read_to_string(to.join(LIST))) {
-        // one that cannot be understood is of no use to the launcher either
-        Ok(text) => Releases::read(&text).unwrap_or_default(),
+    let before = match shortly(|| fs::read_to_string(to.join(LIST))) {
+        Ok(text) => Some(text),
         Err(e)
             if matches!(
                 e.kind(),
                 io::ErrorKind::NotFound | io::ErrorKind::InvalidData
             ) =>
         {
-            Releases::default()
+            None
         }
         Err(e) => return Err(e),
     };
+    // one that cannot be understood is of no use to the launcher either
+    let mut have = before
+        .as_deref()
+        .and_then(|text| Releases::read(text).ok())
+        .unwrap_or_default();
     fs::create_dir_all(to)?;
-    let mut made = vec![];
-    if let Err(e) = bring_files(&coming, from, to, versions, &mut made) {
-        // gigabytes that nothing would tell of
-        for file in made {
-            let _ = fs::remove_file(file);
-        }
-        return Err(e);
-    }
+    bring_files(&coming, from, to, versions, brought)?;
     for release in coming.all {
         if have.of(release.version) != Some(&release) {
             have.all.retain(|it| it.version != release.version);
@@ -153,7 +185,9 @@ fn bring(from: &Path, to: &Path, versions: &Path) -> io::Result<()> {
     // the list last: it may not tell of an archive that is not there yet
     let (list, aside) = (to.join(LIST), to.join("versions.new"));
     fs::write(&aside, have.write().map_err(io::Error::other)?)?;
-    shortly(|| fs::rename(&aside, &list))
+    shortly(|| fs::rename(&aside, &list))?;
+    brought.lists.push((list, before));
+    Ok(())
 }
 
 /// Takes the launcher away with the versions of the games `ids`, their archives and the logs; the saves, settings and feedback only
@@ -187,7 +221,8 @@ pub(crate) fn remove<'a>(
         clear(&aside)?;
     }
     clear(&home.parts())?;
-    clear(&home.leavings())?;
+    // the launcher may be deleting it at this moment, and one is in the way of the other
+    cleared(&home.leavings(), LONG)?;
     for id in ids.clone().chain([OWN]) {
         // the other is one that was being written
         for list in [home.list(id), home.list(id).with_extension("new")] {

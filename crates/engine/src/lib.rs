@@ -307,7 +307,7 @@ impl Engine {
         places
     }
 
-    /// Does `deed` with a version from the first of its places, and with that from the next one when it is damaged there or cannot be read.
+    /// Does `deed` with a version from the first of its places, and with that from the next one when it is damaged there, or not all there.
     /// None when no list tells of that version.
     fn with_version(
         &self,
@@ -320,7 +320,9 @@ impl Engine {
         let mut places = self.places(id, address, version).into_iter().peekable();
         while let Some((release, source)) = places.next() {
             match deed(&release, &source) {
-                Err(e @ (Failed::Damaged(_) | Failed::Unread(_))) if places.peek().is_some() => {
+                Err(e @ (Failed::Damaged(_) | Failed::Unread(_) | Failed::Missing))
+                    if places.peek().is_some() =>
+                {
                     log::warn!("{id}: {version} in {source}: {e}; there is another place");
                     // it begins anew
                     tell(0);
@@ -674,7 +676,9 @@ fn sweep(home: &Home, ports: &[Port]) {
         let versions = home.versions(&port.id);
         for before in fs::read_dir(&versions).into_iter().flatten().flatten() {
             let name = before.file_name().to_string_lossy().into_owned();
-            let Some(version) = name.strip_suffix(BEFORE) else {
+            // what is called in another way is not the launcher's
+            let version = name.strip_suffix(BEFORE);
+            let Some(version) = version.filter(|it| it.parse::<Version>().is_ok()) else {
                 continue;
             };
             let (before, place) = (before.path(), versions.join(version));

@@ -560,10 +560,12 @@ fn an_archive_that_is_gone_is_told_of() {
             .join(release.archive),
     )
     .unwrap();
-    for version in ["0.2.0", "0.7.0"] {
+    // and one that no list tells of
+    let gone = NotLoaded::System(Why::Gone);
+    for (version, why) in [("0.2.0", NotLoaded::Missing), ("0.7.0", gone)] {
         let (event, _) = stage.load(version);
-        let gone = matches!(event, Event::NotLoaded(0, NotLoaded::System(Why::Gone)));
-        assert!(gone, "{version}: {event:?}");
+        let told = matches!(event, Event::NotLoaded(0, it) if it == why);
+        assert!(told, "{version}: {event:?}");
     }
 }
 
@@ -714,6 +716,24 @@ fn what_a_closed_launcher_left_is_cleared_away() {
     panic!("it is still there");
 }
 
+/// Only what is called as the launcher calls it is its own.
+#[test]
+fn a_folder_the_launcher_does_not_know_stays() {
+    let stage = Stage::new("rest-foreign");
+    let home = stage.engine.0.home.clone();
+    let versions = home.versions("arcanum");
+    let names = ["my mod", "my mod.before", "notes.before"];
+    for name in names {
+        fs::create_dir_all(versions.join(name)).unwrap();
+        fs::write(versions.join(name).join("a.txt"), name).unwrap();
+    }
+    let ports = stage.engine.0.ports.clone();
+    let version = "0.1.0".parse().unwrap();
+    let online = Online::default();
+    Engine::new(home, ports, version, Beside::default(), online, |_| ());
+    assert_eq!(stage.folders(), names);
+}
+
 /// It was closed after the old folder of a version was moved away: before the new one was there, and after.
 #[test]
 fn a_folder_that_was_moved_away_does_not_stay_there() {
@@ -782,6 +802,48 @@ fn the_packed_version_is_installed() {
     for (name, value) in start.env.iter().filter(|(_, value)| !value.is_empty()) {
         assert!(Path::new(value).exists(), "{name}: {}", value.display());
     }
+}
+
+/// Where a file cannot have two names it is copied, and another program may hold it for a moment. Here it has all the names it can have.
+#[test]
+#[cfg(windows)]
+fn a_shared_file_that_is_held_for_a_moment_is_waited_for() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let stage = Stage::new("packs-held");
+    let home = &stage.engine.0.home;
+    let bytes = zipped(&[("hd/a.art", "a")]);
+    let offer = |version: &str| {
+        let text = about(version);
+        let release = publish(&stage, version, &[("game.toml", &text), ("game.exe", "MZ")]);
+        fs::write(home.releases("arcanum").join("people.zip"), &bytes).unwrap();
+        let packs = vec![piece("people.zip", &bytes)];
+        list(&stage, &Release { packs, ..release });
+    };
+    offer("0.2.0");
+    assert!(matches!(stage.load("0.2.0").0, Event::Loaded(0, _)));
+    let versions = home.versions("arcanum");
+    let file = versions.join("0.2.0/hd/a.art");
+    let mut names = 0;
+    while fs::hard_link(&file, stage.folder.join(format!("name-{names}"))).is_ok() {
+        names += 1;
+    }
+    let held = File::options()
+        .read(true)
+        .share_mode(0)
+        .open(&file)
+        .unwrap();
+    let other = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        drop(held);
+    });
+    offer("0.3.0");
+    let (event, _) = stage.load("0.3.0");
+    assert!(matches!(event, Event::Loaded(0, _)), "{event:?}");
+    assert_eq!(
+        fs::read_to_string(versions.join("0.3.0/hd/a.art")).unwrap(),
+        "a"
+    );
+    other.join().unwrap();
 }
 
 /// The launcher installed into the folder of the stage, under a key of its own in the registry.
@@ -925,6 +987,105 @@ fn without_its_game_the_launcher_is_not_installed() {
     assert_eq!(system::why(&refused.unwrap_err()), Why::Gone);
     assert!(own.1.version().is_none() && !own.1.folder().exists());
     assert!(!releases.join("versions.toml").exists());
+}
+
+/// What this run has brought goes again when it comes to nothing: there would be no launcher to tell of it, or to take it away.
+#[test]
+#[cfg(windows)]
+fn a_setup_that_failed_leaves_no_archives() {
+    let stage = Stage::new("own-half");
+    let own = Own::new(&stage, "half");
+    let home = &stage.engine.0.home;
+    let releases = home.releases("arcanum");
+    let beside = stage.folder.join("download/releases/arcanum");
+    let publish_beside = |version: &str| {
+        let aside = stage.folder.join("aside");
+        let there = releases.exists();
+        if there {
+            fs::rename(&releases, &aside).unwrap();
+        }
+        let text = about(version);
+        publish(&stage, version, &[("game.toml", &text), ("game.exe", "MZ")]);
+        let _ = fs::remove_dir_all(&beside);
+        fs::create_dir_all(beside.parent().unwrap()).unwrap();
+        fs::rename(&releases, &beside).unwrap();
+        if there {
+            fs::rename(&aside, &releases).unwrap();
+        }
+    };
+    let install = || {
+        let version = "0.1.0".parse().unwrap();
+        setup::install(&own.1, home, &stage.exe(), Beside::default(), version, true)
+    };
+    let names = || -> Vec<String> {
+        let all = fs::read_dir(&releases).into_iter().flatten().flatten();
+        let mut all: Vec<_> = all
+            .map(|it| it.file_name().into_string().unwrap())
+            .collect();
+        all.sort();
+        all
+    };
+
+    publish_beside("0.2.0");
+    // something stands where the list is written
+    let taken = releases.join("versions.new");
+    fs::create_dir_all(&taken).unwrap();
+    assert!(install().is_err());
+    assert_eq!(names(), ["versions.new"]);
+    fs::remove_dir_all(&releases).unwrap();
+
+    // and where the folder of the programs is
+    let programs = stage.folder.join("windows/Programs");
+    fs::create_dir_all(programs.parent().unwrap()).unwrap();
+    fs::write(&programs, "").unwrap();
+    assert!(install().is_err());
+    assert_eq!(names(), [""; 0]);
+    fs::remove_file(&programs).unwrap();
+    assert!(install().unwrap().is_none());
+    assert_eq!(names(), ["arcanum-0.2.0.zip", "versions.toml"]);
+
+    // what was there before stays, and is told of as before
+    let list = fs::read_to_string(releases.join("versions.toml")).unwrap();
+    publish_beside("0.3.0");
+    fs::remove_dir_all(&programs).unwrap();
+    fs::write(&programs, "").unwrap();
+    assert!(install().is_err());
+    assert_eq!(names(), ["arcanum-0.2.0.zip", "versions.toml"]);
+    assert_eq!(
+        fs::read_to_string(releases.join("versions.toml")).unwrap(),
+        list
+    );
+    // the next one brings it all the same
+    fs::remove_file(&programs).unwrap();
+    assert!(install().unwrap().is_none());
+    let all = ["arcanum-0.2.0.zip", "arcanum-0.3.0.zip", "versions.toml"];
+    assert_eq!(names(), all);
+}
+
+/// At its start the launcher deletes what an interrupted one has left, on a thread of its own. Two that delete one folder deny it to each
+/// other, and it may take long.
+#[test]
+#[cfg(windows)]
+fn removing_waits_for_what_is_being_deleted() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let stage = Stage::new("own-meanwhile");
+    let own = Own::new(&stage, "meanwhile");
+    own.install();
+    let rest = stage.engine.0.home.leavings().join("arcanum-1");
+    fs::create_dir_all(&rest).unwrap();
+    fs::write(rest.join("a.art"), "a").unwrap();
+    let held = File::options()
+        .read(true)
+        .share_mode(1)
+        .open(rest.join("a.art"))
+        .unwrap();
+    let other = std::thread::spawn(move || {
+        std::thread::sleep(patience::SHORT + Duration::from_millis(1500));
+        drop(held);
+    });
+    own.remove().unwrap();
+    assert!(!rest.exists());
+    other.join().unwrap();
 }
 
 #[test]

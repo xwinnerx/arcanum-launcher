@@ -178,6 +178,11 @@ const STATES: &[(&str, Set)] = &[
         out(m);
         game(m).trouble = Some(Trouble::NotLoaded(NotLoaded::System(Why::DiskFull)));
     }),
+    ("files_gone", |m, _| {
+        game(m).build = None;
+        out(m);
+        game(m).trouble = Some(Trouble::NotLoaded(NotLoaded::Missing));
+    }),
     ("for_newer_launcher", |m, _| {
         game(m).newer = Newer::ForNewerLauncher(version("0.4.0"));
     }),

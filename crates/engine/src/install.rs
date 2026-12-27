@@ -6,6 +6,7 @@ use std::fs::{self, File};
 use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use launcher_core::build::Build;
 use launcher_core::card::NotLoaded;
@@ -17,7 +18,7 @@ use zip::ZipArchive;
 use zip::result::ZipError;
 
 use crate::packs::{self, Here, LISTS, List};
-use crate::patience::{LONG, patiently, shortly};
+use crate::patience::{LONG, SHORT, patiently, shortly};
 use crate::web::{Web, forget};
 
 /// Where the file of a version is taken from.
@@ -60,6 +61,7 @@ impl Source<'_> {
                 way.done = done;
                 self.bring(piece, way)
             }
+            Err(Failed::Unread(e)) if e.kind() == io::ErrorKind::NotFound => Err(Failed::Missing),
             done => done.map(|()| to.to_owned()),
         }
     }
@@ -108,6 +110,8 @@ pub(crate) enum Failed {
     Damaged(String),
     /// What it is read from does not give it: a disk that fails, or another program that holds it.
     Unread(io::Error),
+    /// It is not in the folder any more: it came with the setup file.
+    Missing,
     System(io::Error),
     /// Another program holds what was written.
     Held(io::Error),
@@ -126,6 +130,7 @@ impl Failed {
             Failed::Held(_) => Some(NotLoaded::System(Why::Busy)),
             Failed::Lost(_) => Some(NotLoaded::NoConnection),
             Failed::Withdrawn => Some(NotLoaded::Withdrawn),
+            Failed::Missing => Some(NotLoaded::Missing),
             Failed::Unread(e) | Failed::System(e) => Some(NotLoaded::System(system::why(e))),
         }
     }
@@ -137,6 +142,7 @@ impl fmt::Display for Failed {
             Failed::Stopped => f.write_str("stopped"),
             Failed::Damaged(why) | Failed::Lost(why) => f.write_str(why),
             Failed::Withdrawn => f.write_str("it is not on the server any more"),
+            Failed::Missing => f.write_str("it is not in the folder any more"),
             Failed::Held(e) | Failed::Unread(e) | Failed::System(e) => e.fmt(f),
         }
     }
@@ -292,7 +298,13 @@ pub(crate) fn program(
 }
 
 pub(crate) fn clear(folder: &Path) -> io::Result<()> {
-    match shortly(|| fs::remove_dir_all(folder)) {
+    cleared(folder, SHORT)
+}
+
+/// The same, waiting so long for who holds something in it.
+pub(crate) fn cleared(folder: &Path, long: Duration) -> io::Result<()> {
+    let never = AtomicBool::new(false);
+    match patiently(long, &never, || fs::remove_dir_all(folder)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         done => done,
     }

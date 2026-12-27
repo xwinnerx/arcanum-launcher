@@ -5,9 +5,12 @@ use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use launcher_core::model::Why;
 use launcher_core::release::{Piece, is_inside};
+use launcher_platform::system;
 
 use crate::install::Failed;
+use crate::patience::shortly;
 
 /// In the folder of a version: for each pack a list of its files, called by its SHA-256.
 pub(crate) const LISTS: &str = "packs";
@@ -116,17 +119,32 @@ impl Here {
             match fs::hard_link(&from, &to) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(twice(name)),
                 // not every disk can give a file two names
-                Err(_) => copy(&from, &to, name)?,
+                Err(_) => copy(&from, &to, name).inspect_err(|e| self.doubt(pack, e))?,
                 Ok(()) => {}
             }
         }
         Ok(self.list.write(folder, pack)?)
     }
+
+    /// What cannot be read here is not looked for here again: the next time the pack is brought. A file that another program holds is as it
+    /// should be.
+    fn doubt(&self, pack: &Piece, why: &Failed) {
+        if let Failed::Unread(e) = why
+            && system::why(e) != Why::Busy
+        {
+            let list = list_of(&self.app, pack);
+            log::warn!("{}: {e}; it is not believed any more", list.display());
+            if let Err(e) = fs::remove_file(&list) {
+                log::warn!("{}: {e}", list.display());
+            }
+        }
+    }
 }
 
 fn copy(from: &Path, to: &Path, name: &str) -> Result<(), Failed> {
+    let bytes = shortly(|| fs::read(from)).map_err(Failed::Unread)?;
     let mut out = new(to, name)?;
-    io::copy(&mut File::open(from)?, &mut out)?;
+    out.write_all(&bytes)?;
     Ok(out.sync_all()?)
 }
 

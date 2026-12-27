@@ -99,13 +99,18 @@ pub enum NotLoaded {
     NoConnection,
     /// The file is not on the server any more.
     Withdrawn,
+    /// The archives that came with the setup file are not on the disk any more, and no other place has the version.
+    Missing,
     System(Why),
 }
 
 impl NotLoaded {
     /// The list told of what is not there any more: it is an old one.
     pub(crate) fn is_gone(self) -> bool {
-        matches!(self, NotLoaded::Withdrawn | NotLoaded::System(Why::Gone))
+        matches!(
+            self,
+            NotLoaded::Withdrawn | NotLoaded::Missing | NotLoaded::System(Why::Gone)
+        )
     }
 }
 

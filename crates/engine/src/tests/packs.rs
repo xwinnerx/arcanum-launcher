@@ -330,3 +330,43 @@ fn a_pack_that_is_not_whole_is_taken_from_beside_the_setup() {
     installed(stage.load("0.3.0").0);
     assert_eq!(stage.text_in("0.3.0", "hd/b.art"), "b");
 }
+
+/// The packs that came with the setup file go when they are in a version. Without that version there is nothing left to install it from,
+/// and the player is told what to do.
+#[test]
+fn a_version_that_was_thrown_away_is_not_simply_gone() {
+    let stage = Stage::new("packs-thrown-away");
+    let people = stage.pack("people.zip", &[("hd/a.art", "a")]);
+    stage.with_packs("0.2.0", &[&people]);
+    installed(stage.load("0.2.0").0);
+    fs::remove_dir_all(stage.in_version("0.2.0", "")).unwrap();
+    let (event, _) = stage.load("0.2.0");
+    let missing = matches!(event, Event::NotLoaded(0, NotLoaded::Missing));
+    assert!(missing, "{event:?}");
+    // the setup file brings them again
+    stage.pack("people.zip", &[("hd/a.art", "a")]);
+    installed(stage.load("0.2.0").0);
+}
+
+/// A bad spot on the disk: the pack is not taken from there again and again.
+#[test]
+fn a_shared_file_that_cannot_be_read_is_brought_the_next_time() {
+    let stage = Stage::new("packs-unread");
+    let people = stage.pack("people.zip", &[("hd/a.art", "a")]);
+    stage.with_packs("0.2.0", &[&people]);
+    installed(stage.load("0.2.0").0);
+    let versions = stage.engine.0.home.versions("arcanum");
+    let here = crate::packs::find(&versions, &people).unwrap();
+    // a folder in its place can be neither given another name nor read
+    let file = stage.in_version("0.2.0", "hd/a.art");
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    let to = stage.folder.join("to");
+    let done = here.share(&people, &to, || Ok(()));
+    assert!(matches!(done, Err(Failed::Unread(_))), "{done:?}");
+    assert!(
+        !stage
+            .in_version("0.2.0", &format!("packs/{}.txt", people.sha256))
+            .exists()
+    );
+}

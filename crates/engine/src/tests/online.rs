@@ -916,6 +916,24 @@ fn what_lies_on_the_disk_is_not_asked_for() {
     assert_eq!(server.asked_for("arcanum/walls.zip"), [0]);
 }
 
+/// The packs that came with the setup file are gone, and the version with them: only its small archive still lies there.
+#[test]
+fn what_is_gone_from_the_disk_is_brought() {
+    let server = Server::new();
+    let stage = stage("web-packs-gone", &server);
+    let packs = [("people.zip", zipped(&[("hd/a.art", "a")]))];
+    let release = publish_with(&server, "0.2.0", &packs);
+    let folder = stage.engine.0.home.releases("arcanum");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("arcanum-0.2.0.zip"), archive("0.2.0")).unwrap();
+    list(&stage, &release);
+    assert_eq!(stage.look().2, Ok(()));
+    let (event, _) = stage.load("0.2.0");
+    assert!(matches!(event, Event::Loaded(0, _)), "{event:?}");
+    assert!(server.asked_for(NAME).is_empty());
+    assert_eq!(server.asked_for("arcanum/people.zip"), [0]);
+}
+
 /// When the power goes, what was written last may be there as zeros only.
 #[test]
 fn zeros_at_the_end_of_a_part_are_not_gone_on_with() {

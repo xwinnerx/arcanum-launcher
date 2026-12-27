@@ -248,6 +248,7 @@ fn told(trouble: &Trouble, words: &Words) -> String {
         Trouble::NotLoaded(NotLoaded::Damaged) => words.damaged.to_owned(),
         Trouble::NotLoaded(NotLoaded::NoConnection) => words.connection_lost.to_owned(),
         Trouble::NotLoaded(NotLoaded::Withdrawn) => words.withdrawn.to_owned(),
+        Trouble::NotLoaded(NotLoaded::Missing) => words.missing.to_owned(),
         Trouble::NotLoaded(NotLoaded::System(why)) => {
             format!("{}: {}", words.not_loaded, words.why(*why))
         }

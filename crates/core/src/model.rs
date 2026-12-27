@@ -1370,7 +1370,11 @@ mod tests {
     #[test]
     fn a_version_that_is_gone_is_not_offered_for_ever() {
         let mut model = model(ready());
-        for gone in [NotLoaded::Withdrawn, NotLoaded::System(Why::Gone)] {
+        for gone in [
+            NotLoaded::Withdrawn,
+            NotLoaded::Missing,
+            NotLoaded::System(Why::Gone),
+        ] {
             let own = model.update(Msg::Happened(Event::OwnNotLoaded(gone)));
             assert_eq!(own, [Task::LookForOwn]);
             assert_eq!(model.note, Some(Note::OwnNotLoaded(gone)));

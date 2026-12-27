@@ -24,5 +24,6 @@ back too.
 why a list from the internet is signed. Old versions and copies of the saves are not removed by the launcher.
 Each version has the names of all its files in its own folder, so any other may be thrown away. While the first one is installed the
 archives and what comes out of them are on the disk together, about 8 GB; installed it takes 4.5 GB. Packs that came with the file that
-installs the launcher are deleted once they are in a version; a launcher carried about with its `home` keeps them. On a disk that cannot
-give a file two names (exFAT) everything is copied, and it takes that much more.
+installs the launcher are deleted once they are in a version; a launcher carried about with its `home` keeps them. When that version is
+thrown away and is not on the internet, the launcher says that the setup file has to be opened again. On a disk that cannot give a file
+two names (exFAT) everything is copied, and it takes that much more.

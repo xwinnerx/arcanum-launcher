@@ -95,6 +95,7 @@ words! {
     no_connection: "Нет связи с сервером обновлений", "No connection to the update server";
     connection_lost: "Связь прервалась. Нажмите ещё раз: скачанное сохранилось", "The connection was lost. Press again: what came is kept";
     withdrawn: "Этой версии на сервере больше нет", "This version is no longer on the server";
+    missing: "Файлов версии нет. Откройте установщик ещё раз", "The files of this version are gone. Open the setup file again";
     unchecked: "обновления не проверены", "updates not checked";
     crashed: "Игра закрылась с ошибкой", "The game closed with an error";
     damaged: "Архив новой версии повреждён, она не установлена", "The archive of the new version is damaged, nothing was installed";
