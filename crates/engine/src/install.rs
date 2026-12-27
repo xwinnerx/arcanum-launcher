@@ -239,7 +239,7 @@ pub(crate) fn install(
             return Err(Failed::Stopped);
         }
         fs::create_dir_all(versions)?;
-        put(&folder, versions, &release.version.to_string(), stop)
+        put(&folder, versions, &release.version.to_string(), aside, stop)
     });
     if let Err(e) = clear(aside) {
         log::warn!("{}: {e}", aside.display());
@@ -298,24 +298,32 @@ pub(crate) fn clear(folder: &Path) -> io::Result<()> {
     }
 }
 
+/// After the name of a version: its folder from before, while a new one is put into its place.
+pub(crate) const BEFORE: &str = ".before";
+
 /// Puts a version into its place. What is there is no whole version, for a whole one is not installed again, but it may have the only copy
 /// of a pack: until the new one is there it lies beside, where `packs::find` sees it, and it comes back when the new one does not come.
+/// Then it goes to `aside`, where nothing stays. What a launcher closed meanwhile leaves of it, the next one puts right: see `sweep`.
 pub(crate) fn put(
     folder: &Path,
     versions: &Path,
     name: &str,
+    aside: &Path,
     stop: &AtomicBool,
 ) -> Result<(), Failed> {
-    let (place, before) = (versions.join(name), versions.join(format!("{name}.before")));
+    let (place, before) = (
+        versions.join(name),
+        versions.join(format!("{name}{BEFORE}")),
+    );
     if place.exists() {
         clear(&before)?;
         moved(&place, &before, stop)?;
     }
     let done = moved(folder, &place, stop);
     let after = match &done {
-        Ok(()) => clear(&before),
+        Ok(()) if before.exists() => shortly(|| fs::rename(&before, aside.join("before"))),
         Err(_) if before.exists() => shortly(|| fs::rename(&before, &place)),
-        Err(_) => Ok(()),
+        _ => Ok(()),
     };
     if let Err(e) = after {
         log::warn!("{}: {e}", before.display());
@@ -557,9 +565,13 @@ fn check(release: &Release, folder: &Path, has: impl Fn(&str) -> bool) -> Result
     if !file.is_file() {
         return Err(Failed::Damaged(format!("{exe:?} is no program")));
     }
-    // what the game is told of has to be there too: without its pictures it would start, and look as if they had never been
-    for name in build.run.parts() {
-        shortly(|| fs::metadata(folder.join(name))).map_err(|e| lacks(name, e))?;
+    // without its pictures it would start, and look as if they had never been
+    match release.packs.len() < build.packs {
+        true => Err(Failed::Damaged(format!(
+            "the list names {} packs of {}",
+            release.packs.len(),
+            build.packs
+        ))),
+        false => Ok(()),
     }
-    Ok(())
 }

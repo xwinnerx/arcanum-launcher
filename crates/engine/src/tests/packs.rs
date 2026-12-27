@@ -243,17 +243,25 @@ fn a_pack_of_another_version_writes_over_nothing() {
     assert_eq!(stage.text_in("0.2.0", "hd/a.art"), "a");
 }
 
-/// The list of an older launcher names no packs: without the pictures the game would start and look like the original.
+/// The list of an older launcher names no packs: without the pictures the game would start and look like the original. The lists of what
+/// they were made of are in the archive of the version itself, so the folders of the pictures are there all the same.
 #[test]
-fn a_version_without_what_it_names_is_not_installed() {
+fn a_version_without_its_packs_is_not_installed() {
     let stage = Stage::new("packs-named");
-    let text = about("0.2.0") + "env = { HD = \"{app}/hd/art\", NONE = \"\" }\n";
-    let files = [("game.toml", text.as_str()), ("game.exe", "MZ")];
+    let text = "packs = 1\n".to_owned()
+        + &about("0.2.0")
+        + "env = { HD = \"{app}/hd/art\", PLAYER = \"{app}/ffmpeg.exe\", NONE = \"\" }\n";
+    let files = [
+        ("game.toml", text.as_str()),
+        ("game.exe", "MZ"),
+        ("hd/art/made-of.txt", "a"),
+    ];
     let release = publish(&stage, "0.2.0", &files);
     let (event, _) = stage.load("0.2.0");
     assert!(is_damaged(&event), "{event:?}");
     let packs = vec![stage.pack("art.zip", &[("hd/art/a.art", "a")])];
     list(&stage, &Release { packs, ..release });
+    // the antivirus has taken the player of the movies: the game does without it
     installed(stage.load("0.2.0").0);
 }
 
@@ -298,7 +306,27 @@ fn the_folder_that_was_there_comes_back_when_the_new_one_does_not_come() {
     let never = AtomicBool::new(false);
     // there is nothing to be moved there
     let nothing = stage.folder.join("nothing");
-    assert!(install::put(&nothing, &versions, "0.2.0", &never).is_err());
+    let aside = &stage.folder;
+    assert!(install::put(&nothing, &versions, "0.2.0", aside, &never).is_err());
     assert_eq!(stage.folders(), ["0.2.0"]);
     assert_eq!(fs::read_to_string(place.join("a.art")).unwrap(), "a");
+}
+
+/// The antivirus took a file of the version there is, and what was installed is not in the folder of the launcher any more.
+#[test]
+fn a_pack_that_is_not_whole_is_taken_from_beside_the_setup() {
+    let stage = Stage::new("packs-repair");
+    let people = || stage.pack("people.zip", &[("hd/a.art", "a"), ("hd/b.art", "b")]);
+    stage.with_packs("0.2.0", &[&people()]);
+    installed(stage.load("0.2.0").0);
+    fs::remove_file(stage.in_version("0.2.0", "hd/b.art")).unwrap();
+    let home = &stage.engine.0.home;
+    fs::remove_dir_all(home.releases("arcanum")).unwrap();
+    stage.with_packs("0.3.0", &[&people()]);
+    let beside = stage.folder.join("download/releases");
+    fs::create_dir_all(&beside).unwrap();
+    fs::rename(home.releases("arcanum"), beside.join("arcanum")).unwrap();
+    setup::bring_games(home, &stage.folder.join("download/setup.exe")).unwrap();
+    installed(stage.load("0.3.0").0);
+    assert_eq!(stage.text_in("0.3.0", "hd/b.art"), "b");
 }

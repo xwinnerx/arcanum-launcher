@@ -112,6 +112,10 @@ impl Parts {
         }
     }
 
+    pub fn count(&self) -> usize {
+        self.packs.len()
+    }
+
     /// The files written after that moment: what the pictures were made of is in no history, and unfinished work may be among them.
     pub fn after(&self, moment: SystemTime) -> Vec<&str> {
         let files = self.packs.values().flatten().chain(&self.lists);

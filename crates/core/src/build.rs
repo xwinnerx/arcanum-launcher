@@ -66,7 +66,14 @@ pub struct Build {
     /// The day it was built, `2026-12-27`: versions of a game in the making change slower than its builds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built: Option<String>,
+    /// How many packs go with it. A list that names fewer was written by a launcher that does not know of them.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub packs: usize,
     pub run: Run,
+}
+
+fn is_none(packs: &usize) -> bool {
+    *packs == 0
 }
 
 /// The command that starts the game. In its arguments and variables `{app}` is the folder of this version, `{original}` that of the
@@ -107,12 +114,6 @@ impl Build {
 }
 
 impl Run {
-    /// What of the version itself the command names, by its name in the folder.
-    pub fn parts(&self) -> impl Iterator<Item = &str> {
-        let words = self.args.iter().chain(self.env.values());
-        words.filter_map(|word| word.strip_prefix("{app}/"))
-    }
-
     pub fn start(&self, places: &Places<'_>) -> Start {
         Start {
             exe: places.app.join(&self.exe),
@@ -223,6 +224,7 @@ mod tests {
         let build = Build {
             version: version("0.1.0"),
             built: Some("2026-12-27".to_owned()),
+            packs: 6,
             run: Run {
                 exe: "arc-dat.exe".to_owned(),
                 args: vec!["game".to_owned()],

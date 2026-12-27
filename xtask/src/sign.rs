@@ -76,9 +76,9 @@ fn look_through(list: &Releases, folder: &Path) -> Done {
                 let file = file.display();
                 return Err(format!("{file}: it is not there as the list says"));
             }
+            packs::say_nothing(&file)
+                .map_err(|e| format!("{e}\n{} is not to be given out", release.version))?;
         }
-        packs::say_nothing(&folder.join(&release.archive))
-            .map_err(|e| format!("{e}\n{} is not to be given out", release.version))?;
     }
     Ok(())
 }
@@ -125,6 +125,17 @@ mod tests {
         assert!(look_through(&named, &folder).is_err());
         let right = of("nothing of it");
         assert_eq!(look_through(&right, &folder), Ok(()));
+        // a pack is given out too
+        let mut with_pack = right.clone();
+        let pack = named.all[0].own();
+        of(&crate::dist::user().unwrap());
+        fs::rename(folder.join("a.zip"), folder.join("b.zip")).unwrap();
+        of("nothing of it");
+        with_pack.all[0].packs = vec![launcher_core::release::Piece {
+            archive: "b.zip".to_owned(),
+            ..pack
+        }];
+        assert!(look_through(&with_pack, &folder).is_err());
         // it is another file by now
         of("something else");
         assert!(look_through(&right, &folder).is_err());

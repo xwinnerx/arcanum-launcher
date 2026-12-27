@@ -38,6 +38,7 @@ impl Window {
         game.build = Some(Build {
             version: "0.3.0".parse().unwrap(),
             built: None,
+            packs: 0,
             run: Run {
                 exe: String::new(),
                 args: vec![],

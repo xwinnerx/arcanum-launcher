@@ -429,6 +429,7 @@ fn build(number: &str) -> Build {
     Build {
         version: version(number),
         built: Some("2026-12-27".to_owned()),
+        packs: 0,
         run: Run {
             exe: String::new(),
             args: vec![],

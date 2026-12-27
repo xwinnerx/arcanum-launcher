@@ -90,7 +90,7 @@ pub(crate) fn bring_games(home: &Home, exe: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The files of those versions, but for what is there or in a version that is installed. Those that are `made` are told of when it fails too.
+/// The files of those versions, but for what is there or whole in a version that is installed. Those that are `made` are told of when it fails too.
 fn bring_files(
     coming: &Releases,
     from: &Path,
@@ -98,10 +98,9 @@ fn bring_files(
     versions: &Path,
     made: &mut Vec<PathBuf>,
 ) -> io::Result<()> {
-    let installed = packs::all(versions);
     for release in &coming.all {
-        let packs = (release.packs.iter())
-            .filter(|pack| !installed.contains(&pack.sha256.to_ascii_lowercase()));
+        // one that lost a file since is taken from here again
+        let packs = (release.packs.iter()).filter(|pack| packs::find(versions, pack).is_none());
         for piece in [release.own()].iter().chain(packs) {
             let (file, copy) = (from.join(&piece.archive), to.join(&piece.archive));
             // another version may have brought a pack already

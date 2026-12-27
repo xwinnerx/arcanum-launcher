@@ -26,7 +26,7 @@ use launcher_core::settings::Settings;
 use launcher_platform::installed::Place;
 use launcher_platform::{Home, original, run, system};
 
-use crate::install::{Failed, Source, lies_in};
+use crate::install::{BEFORE, Failed, Source, lies_in};
 use crate::patience::shortly;
 use crate::setup::Beside;
 pub use crate::web::Online;
@@ -655,15 +655,34 @@ fn put(file: &Path, text: &str) -> io::Result<()> {
 fn sweep(home: &Home, ports: &[Port]) {
     let old = home.leavings();
     let now = SystemTime::UNIX_EPOCH.elapsed().unwrap_or_default();
+    let away = |folder: &Path, name: &str| {
+        fs::create_dir_all(&old)?;
+        fs::rename(folder, old.join(format!("{name}-{}", now.as_nanos())))
+    };
+    let tell = |folder: &Path, done: io::Result<()>| {
+        if let Err(e) = done {
+            log::warn!("{}: {e}", folder.display());
+        }
+    };
     for port in ports {
         let rest = home.loading(&port.id);
-        if !rest.exists() {
-            continue;
+        if rest.exists() {
+            let done = away(&rest, &port.id).or_else(|_| fs::remove_dir_all(&rest));
+            tell(&rest, done);
         }
-        let aside = old.join(format!("{}-{}", port.id, now.as_nanos()));
-        let moved = fs::create_dir_all(&old).and_then(|()| fs::rename(&rest, aside));
-        if let Err(e) = moved.or_else(|_| fs::remove_dir_all(&rest)) {
-            log::warn!("{}: {e}", rest.display());
+        // a version was being put into the place of an older folder: the new one is there, or the older one is to come back
+        let versions = home.versions(&port.id);
+        for before in fs::read_dir(&versions).into_iter().flatten().flatten() {
+            let name = before.file_name().to_string_lossy().into_owned();
+            let Some(version) = name.strip_suffix(BEFORE) else {
+                continue;
+            };
+            let (before, place) = (before.path(), versions.join(version));
+            let done = match place.exists() {
+                true => away(&before, &format!("{}-{name}", port.id)),
+                false => fs::rename(&before, place),
+            };
+            tell(&before, done);
         }
     }
     if old.exists() {

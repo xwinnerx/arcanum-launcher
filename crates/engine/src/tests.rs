@@ -72,6 +72,7 @@ impl Stage {
         let build = Build {
             version: version.parse().unwrap(),
             built: None,
+            packs: 0,
             run: Run {
                 exe: shell,
                 args: ["/c", r".\game.cmd", "{saves}"].map(str::to_owned).to_vec(),
@@ -711,6 +712,28 @@ fn what_a_closed_launcher_left_is_cleared_away() {
         std::thread::sleep(Duration::from_millis(50));
     }
     panic!("it is still there");
+}
+
+/// It was closed after the old folder of a version was moved away: before the new one was there, and after.
+#[test]
+fn a_folder_that_was_moved_away_does_not_stay_there() {
+    let stage = Stage::new("rest-before");
+    let home = stage.engine.0.home.clone();
+    let versions = home.versions("arcanum");
+    for name in ["0.2.0", "0.2.0.before", "0.3.0.before"] {
+        fs::create_dir_all(versions.join(name)).unwrap();
+        fs::write(versions.join(name).join("a.art"), name).unwrap();
+    }
+    let ports = stage.engine.0.ports.clone();
+    let version = "0.1.0".parse().unwrap();
+    let online = Online::default();
+    Engine::new(home, ports, version, Beside::default(), online, |_| ());
+    assert_eq!(stage.folders(), ["0.2.0", "0.3.0"]);
+    let of = |name: &str| fs::read_to_string(versions.join(name).join("a.art")).unwrap();
+    assert_eq!(
+        (of("0.2.0"), of("0.3.0")),
+        ("0.2.0".to_owned(), "0.3.0.before".to_owned())
+    );
 }
 
 #[test]

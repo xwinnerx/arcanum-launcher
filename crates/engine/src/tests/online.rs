@@ -997,3 +997,26 @@ fn it_is_told_what_is_on_the_disk() {
     assert!(matches!(stage.next(), Event::Installed(0, builds) if builds.is_empty()));
     assert_eq!(release.to_bring(&stage.stock.borrow()), program);
 }
+
+/// The power went when the last of it was written, and not yet on the disk.
+#[test]
+fn zeros_at_the_end_of_a_whole_part_are_brought_again() {
+    let server = Server::new();
+    let stage = stage("web-zeros-whole", &server);
+    let bytes = archive("0.2.0");
+    server.publish("arcanum", "0.2.0", "arcanum-0.2.0.zip", &bytes);
+    assert_eq!(stage.look().2, Ok(()));
+    let parts = stage.engine.0.home.parts();
+    fs::create_dir_all(&parts).unwrap();
+    let mut part = bytes[..150_000].to_vec();
+    part.resize(bytes.len(), 0);
+    fs::write(parts.join(sum(&bytes)), part).unwrap();
+    let (event, told) = stage.load("0.2.0");
+    assert!(matches!(event, Event::Loaded(0, _)), "{event:?}");
+    assert_eq!(told.last(), Some(&100));
+    let asked = server.asked_for(NAME);
+    assert!(
+        matches!(asked[..], [from] if (149_000..=150_000).contains(&from)),
+        "{asked:?}"
+    );
+}

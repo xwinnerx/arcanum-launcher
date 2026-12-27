@@ -140,6 +140,7 @@ impl Web {
         };
         let mut file = shortly(open)?;
         let (mut sum, mut have) = (Sha256::new(), file.metadata()?.len());
+        let was_whole = have == piece.size;
         if have > piece.size {
             file.set_len(0)?;
             have = 0;
@@ -209,6 +210,17 @@ impl Web {
         drop(file);
         let sum = hex(&sum.finalize());
         if !sum.eq_ignore_ascii_case(&piece.sha256) {
+            // it was all written, and the power went before the last of it was on the disk
+            if was_whole {
+                let mut file = shortly(open)?;
+                let sure = sure_end(&mut file, have)?;
+                if sure < have {
+                    file.set_len(sure)?;
+                    drop(file);
+                    way.back(have);
+                    return self.bring(address, piece, part, way);
+                }
+            }
             // of what is wrong nothing can be used
             forget(part);
             return Err(Failed::Damaged(format!("SHA-256 is {sum}")));

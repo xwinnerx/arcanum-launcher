@@ -30,7 +30,7 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
     let exe = game.unwrap_or_else(|| root.join(PROJECT).join(GAME));
     let version: Version = version_of(&project_of(&exe)?)?.parse()?;
     let app = home.join("games/arcanum").join(version.to_string());
-    lay_out(&exe, &project_of(&exe)?, version, pictures(root), &app)?;
+    lay_out(&exe, &project_of(&exe)?, version, (pictures(root), 0), &app)?;
     println!("{}: Arcanum {version}", dist.join("launcher.exe").display());
     // the launcher starts the newest one there is
     let newest = not_older_than(version, &home.join("games/arcanum"));
@@ -138,17 +138,19 @@ pub fn say_nothing(name: &str, bytes: &[u8]) -> Done {
     Ok(())
 }
 
-/// A version of the game as it lies on the disk, in the folder `app`: the program `exe`, built from `project`, and what it is told.
+/// A version of the game as it lies on the disk, in the folder `app`: the program `exe`, built from `project`, what it is told and how many
+/// packs go with it.
 pub fn lay_out(
     exe: &Path,
     project: &Path,
     version: Version,
-    env: BTreeMap<String, String>,
+    (env, packs): (BTreeMap<String, String>, usize),
     app: &Path,
 ) -> Result<Build, String> {
     let build = Build {
         version,
         built: Some(day_of(exe)?),
+        packs,
         run: Run {
             exe: "arc-dat.exe".to_owned(),
             args: ["game", "--game", "{original}", "--saves", "{saves}"]

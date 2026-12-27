@@ -91,6 +91,7 @@ home/
 ├─ games/arcanum/0.1.0/          a version of the game: the program, game.toml, the pictures and movies; in packs/ what came out of each pack
 ├─ releases/arcanum/             versions that came with the launcher: versions.toml, the archives and the packs
 ├─ lists/arcanum.toml            the list the internet gave last, with its signature; launcher.toml is that of the launcher
+├─ games/arcanum/0.1.0.before/   its folder from before, only while a new one is put into its place
 ├─ loading/arcanum/              a version being installed; gone when it is done
 ├─ loading/launcher/             a new launcher that was brought: it waits until the player is ready, and is gone when it took its place
 ├─ loading/old/                  what a launcher closed halfway has left, being deleted

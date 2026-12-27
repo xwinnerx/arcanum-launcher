@@ -38,8 +38,8 @@ pub fn make(root: &Path, version: &str) -> Done {
     }
     let folder = root.join("target/pack");
     let _ = fs::remove_dir_all(&folder);
-    let env = parts.env.clone();
-    let build = dist::lay_out(&game.exe, &game.sources, version, env, &folder)?;
+    let told = (parts.env.clone(), parts.count());
+    let build = dist::lay_out(&game.exe, &game.sources, version, told, &folder)?;
     let mut files = parts.lists.clone();
     for name in ["game.toml", "arc-dat.exe", "licences.txt"] {
         files.push((folder.join(name), name.to_owned()));

@@ -337,6 +337,7 @@ pub(crate) mod tests {
         Build {
             version: version(number),
             built: None,
+            packs: 0,
             run: Run {
                 exe: "arc-dat.exe".to_owned(),
                 args: vec![],
