@@ -79,14 +79,7 @@ pub fn find(root: &Path) -> Result<Parts, String> {
         walk(&player.join("bin"), "player/bin", &mut files)?;
         // it only shows movies in a window of its own
         files.retain(|(_, name)| !name.ends_with("/ffplay.exe"));
-        let words = root.join("licences");
-        for (from, name) in [
-            (player.join("LICENSE.txt"), "LICENSE.txt"),
-            (words.join("GPL-3.0.txt"), "GPL-3.0.txt"),
-            (words.join("ffmpeg.txt"), "README.txt"),
-        ] {
-            files.push((from, format!("player/{name}")));
-        }
+        files.extend(player_words(root, &player));
         parts.packs.insert("player", files);
         env.retain(|(name, _)| *name != "ARC_HD_MOVIES");
         env.extend([
@@ -100,6 +93,19 @@ pub fn find(root: &Path) -> Result<Parts, String> {
     let owned = |(name, value): (&str, &str)| (name.to_owned(), value.to_owned());
     parts.env = env.into_iter().map(owned).collect();
     Ok(parts)
+}
+
+/// The licences of what plays the movies, and what is built into it.
+fn player_words(root: &Path, player: &Path) -> Files {
+    let ours = root.join("licences");
+    [
+        (player.join("LICENSE.txt"), "LICENSE.txt"),
+        (ours.join("GPL-3.0.txt"), "GPL-3.0.txt"),
+        (ours.join("ffmpeg.txt"), "README.txt"),
+        (ours.join("ffmpeg-libraries.txt"), "LIBRARIES.txt"),
+    ]
+    .map(|(from, name)| (from, format!("player/{name}")))
+    .into()
 }
 
 impl Parts {
@@ -306,6 +312,22 @@ fn entries(folder: &Path) -> Result<Vec<PathBuf>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_plays_the_movies_goes_with_the_words_of_its_authors() {
+        let root = crate::root();
+        let words = player_words(&root, &root.join(PLAYER));
+        let names: Vec<_> = words.iter().map(|(_, name)| name.as_str()).collect();
+        assert!(names.contains(&"player/LICENSE.txt"));
+        assert!(names.contains(&"player/LIBRARIES.txt"));
+        let ours = words
+            .iter()
+            .filter(|(from, _)| from.starts_with(root.join("licences")));
+        assert!(ours.clone().count() >= 3);
+        for (from, _) in ours {
+            assert!(from.is_file(), "{} is not there", from.display());
+        }
+    }
 
     #[test]
     fn the_same_files_give_the_same_archive_and_it_is_made_once() {

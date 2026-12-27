@@ -61,7 +61,7 @@ cargo test -p launcher-engine -- --ignored
 
 `pack` takes it from `ext/ffmpeg`, which git does not keep. It is the build named in [licences/ffmpeg.txt](../licences/ffmpeg.txt), unpacked there
 so that `ext/ffmpeg/bin/ffmpeg.exe` is in its place. It has to be one under the LGPL, whose libraries are files of their own. With another
-build that text is changed too. Without the folder a version is packed without movies.
+build that text and the list of its libraries, [ffmpeg-libraries.txt](../licences/ffmpeg-libraries.txt), are changed too. Without the folder a version is packed without movies.
 
 ## Pitfalls
 

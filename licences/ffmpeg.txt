@@ -10,4 +10,4 @@ The build:    ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip of 2026-12-26, versio
 Its sources:  https://github.com/FFmpeg/FFmpeg/tree/aa9f7a5289
 How it was built, with which libraries inside and where from:
               https://github.com/BtbN/FFmpeg-Builds/tree/a205323295fe2ab7b3b7c459c73cd5b025fdce48
-              "ffmpeg.exe -version" names those libraries; each is under a licence of its own.
+              LIBRARIES.txt lists those libraries with their sources; each is under a licence of its own.
