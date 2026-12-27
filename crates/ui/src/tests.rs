@@ -1,0 +1,188 @@
+//! The window without a window: presses and letters are given to it, and what it says is looked at.
+
+use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
+use launcher_core::build::{Build, Run};
+use launcher_core::card::{Copy, Deed, Found, Game, Newer, Store};
+use launcher_core::model::{Model, Msg, Note, Over, Own, Page};
+use launcher_core::port::{Lang, Port};
+use launcher_core::settings::Settings;
+
+use crate::View;
+
+struct Window {
+    ctx: Context,
+    view: View,
+    model: Model,
+    time: f64,
+}
+
+impl Window {
+    fn new() -> Window {
+        let port = Port::read(include_str!("../../../ports/arcanum/port.toml")).unwrap();
+        let mut game = Game::new(port, vec![]);
+        game.copy = Copy::Found(Found {
+            folder: "C:/A".into(),
+            store: Store::Gog,
+        });
+        game.looked = true;
+        game.build = Some(Build {
+            version: "0.3.0".parse().unwrap(),
+            built: None,
+            run: Run {
+                exe: String::new(),
+                args: vec![],
+                env: Default::default(),
+            },
+        });
+        let own = Own {
+            version: "0.1.0".parse().unwrap(),
+            newer: None,
+            home: "C:/L".into(),
+        };
+        let (model, _) = Model::new(Settings::default(), Lang::Ru, vec![game], own);
+        let ctx = Context::default();
+        crate::theme::Fonts::default().install(&ctx);
+        crate::theme::install(&ctx);
+        let mut window = Window {
+            ctx,
+            view: View::new(vec![]),
+            model,
+            time: 0.0,
+        };
+        window.frame(vec![]);
+        window
+    }
+
+    fn frame(&mut self, events: Vec<Event>) -> Vec<Msg> {
+        // a press held for long is no click
+        self.time += 0.1;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
+            time: Some(self.time),
+            events,
+            ..RawInput::default()
+        };
+        let mut said = vec![];
+        let (view, model) = (&mut self.view, &self.model);
+        let mut out = self
+            .ctx
+            .run_ui(input, |ui| said.extend(view.show(ui, model)));
+        // nobody draws them here
+        out.textures_delta.clear();
+        said
+    }
+
+    fn press(&mut self, x: f32, y: f32) -> Vec<Msg> {
+        let pos = pos2(x, y);
+        let button = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(vec![Event::PointerMoved(pos)]);
+        let mut said = self.frame(vec![button(true)]);
+        said.extend(self.frame(vec![button(false)]));
+        said
+    }
+}
+
+/// The middle of the button of the first card, and of its right half.
+const PLAY: (f32, f32) = (232.0, 494.0);
+const UPDATE: (f32, f32) = (330.0, 494.0);
+
+#[test]
+fn play_is_one_press() {
+    let mut window = Window::new();
+    let said = window.press(PLAY.0, PLAY.1);
+    assert!(matches!(said[..], [Msg::Do(0, Deed::Play)]), "{said:?}");
+}
+
+#[test]
+fn beside_an_update_the_old_version_is_played() {
+    let mut window = Window::new();
+    let newer = "0.3.1".parse().unwrap();
+    window.model.games[0].newer = Newer::Out(newer);
+    window.frame(vec![]);
+    let said = window.press(130.0, PLAY.1);
+    assert!(matches!(said[..], [Msg::Do(0, Deed::Play)]), "{said:?}");
+    let said = window.press(UPDATE.0, UPDATE.1);
+    assert!(
+        matches!(said[..], [Msg::Do(0, Deed::Update(v))] if v == newer),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_running_game_has_no_button() {
+    let mut window = Window::new();
+    window.model.games[0].running = true;
+    assert!(window.press(PLAY.0, PLAY.1).is_empty());
+}
+
+#[test]
+fn the_page_under_a_window_is_not_pressed() {
+    let mut window = Window::new();
+    window.model.over = Some(Over::Settings);
+    let said = window.press(130.0, PLAY.1);
+    assert!(matches!(said[..], [Msg::Close]), "{said:?}");
+}
+
+#[test]
+fn feedback_is_written_and_handed_over() {
+    let mut window = Window::new();
+    window.model.over = Some(Over::Report);
+    window.frame(vec![]);
+    // the button is off while nothing is written
+    assert!(window.press(840.0, 631.0).is_empty());
+    window.press(640.0, 370.0);
+    window.frame(vec![Event::Text("Пропала музыка".to_owned())]);
+    let said = window.press(840.0, 631.0);
+    let [Msg::Send(draft)] = &said[..] else {
+        panic!("{said:?}");
+    };
+    assert_eq!(draft.text, "Пропала музыка");
+    // not saved: the words are still there; saved: the form is empty
+    window.model.note = Some(Note::NotSaved(String::new()));
+    window.frame(vec![]);
+    assert!(window.view.draft.is_told());
+    window.press(840.0, 631.0);
+    window.model.note = Some(Note::Saved("C:/L".into()));
+    window.frame(vec![]);
+    assert!(!window.view.draft.is_told());
+}
+
+#[test]
+fn the_other_language_and_the_news_are_one_press_away() {
+    let mut window = Window::new();
+    let ctx = window.ctx.clone();
+    let place = |name: &str| ctx.read_response(crate::id(name)).unwrap().rect.center();
+    let (english, news) = (place("EN"), place("Новости"));
+    let said = window.press(english.x, english.y);
+    assert!(matches!(said[..], [Msg::Speak(Lang::En)]), "{said:?}");
+    let said = window.press(news.x, news.y);
+    assert!(matches!(said[..], [Msg::Go(Page::News)]), "{said:?}");
+}
+
+#[test]
+fn the_menu_of_a_card_opens_and_closes() {
+    let mut window = Window::new();
+    let more = window
+        .ctx
+        .read_response(crate::id(("more", 0_usize)))
+        .unwrap();
+    let at = more.rect.center();
+    assert!(window.press(at.x, at.y).is_empty());
+    window.frame(vec![]);
+    assert!(window.view.menu.is_some());
+    // the last line of it lies over «Play», and it is the menu that is pressed
+    let said = window.press(at.x - 60.0, at.y + 153.0);
+    assert!(
+        matches!(said[..], [Msg::Do(0, Deed::ChooseFolder)]),
+        "{said:?}"
+    );
+    assert!(window.view.menu.is_none());
+    window.press(at.x, at.y);
+    window.press(at.x, at.y);
+    assert!(window.view.menu.is_none());
+}

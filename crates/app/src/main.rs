@@ -1,0 +1,51 @@
+//! The launcher: puts the parts together. Without arguments it opens its window; `--shots <folder>` writes the frames of all its
+//! states without one, `--live <file.png>` opens the window, writes what is on the screen and closes it.
+
+// a program with a window has no console; a build for work keeps it
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod launcher;
+mod logger;
+mod ports;
+mod raster;
+mod shots;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use launcher_platform::Home;
+
+fn main() -> ExitCode {
+    let mut args = std::env::args_os().skip(1);
+    let done = match args.next().as_deref().and_then(|a| a.to_str()) {
+        Some("--shots") => match args.next() {
+            Some(folder) => shots::write(&PathBuf::from(folder)),
+            None => Err("--shots <folder>".into()),
+        },
+        Some("--live") => match args.next() {
+            Some(file) => open(Some(file.into())),
+            None => Err("--live <file.png>".into()),
+        },
+        _ => open(None),
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            log::error!("{e}");
+            rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Error)
+                .set_title("Launcher")
+                .set_description(e.to_string())
+                .show();
+            ExitCode::FAILURE
+        }
+    }
+}
+
+type Done = Result<(), Box<dyn std::error::Error>>;
+
+fn open(live: Option<PathBuf>) -> Done {
+    let home = Home::find()?;
+    logger::start(&home);
+    launcher::open(home, live)
+}

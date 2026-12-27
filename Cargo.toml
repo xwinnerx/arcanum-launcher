@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "glow"] }
+egui = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+log = "0.4"
+rfd = "0.18.0"
+serde = { version = "1", features = ["derive"] }
+toml = "1.2.3"
+winreg = "0.56.0"
+launcher-core = { path = "crates/core" }
+launcher-platform = { path = "crates/platform" }
+launcher-engine = { path = "crates/engine" }
+launcher-ui = { path = "crates/ui" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev]
+opt-level = 1
+
+# What is compiled once is compiled well: a frame without a window is drawn by the processor.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

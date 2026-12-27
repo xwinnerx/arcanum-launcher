@@ -1,0 +1,7 @@
+[alias]
+# Checks, frames and the folder a player gets: cargo xtask help
+xtask = "run --quiet --package xtask --"
+
+# The program starts on a clean Windows: the C runtime is inside it.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

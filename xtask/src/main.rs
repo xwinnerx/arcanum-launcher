@@ -1,0 +1,86 @@
+//! Work on the launcher in one word: `cargo xtask help`.
+
+mod canon;
+mod dist;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+const HELP: &str = "\
+cargo xtask verify            everything below up to «canon», and the build without warnings
+cargo xtask canon             the rules of ARCHITECTURE.md that a search can check
+cargo xtask shots [folder]    frames of all the states without a window (shots/)
+cargo xtask live <file.png>   opens the window, writes what is on the screen, closes it
+cargo xtask dist [game.exe]   dist/: the launcher with the game built beside it, ready to be started";
+
+pub type Done = Result<(), String>;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let done = match args[..] {
+        ["verify"] => verify(),
+        ["canon"] => canon::check(&root()),
+        ["shots"] => shots("shots"),
+        ["shots", folder] => shots(folder),
+        ["live", file] => launcher(&["--live", file]),
+        ["dist"] => dist::make(&root(), None),
+        ["dist", game] => dist::make(&root(), Some(PathBuf::from(game))),
+        _ => {
+            println!("{HELP}");
+            Ok(())
+        }
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn root() -> PathBuf {
+    (Path::new(env!("CARGO_MANIFEST_DIR")).parent())
+        .expect("xtask is in the workspace")
+        .to_owned()
+}
+
+fn verify() -> Done {
+    canon::check(&root())?;
+    cargo(&["fmt", "--all", "--check"])?;
+    let clippy = [
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings",
+    ];
+    cargo(&clippy)?;
+    cargo(&["test", "--workspace", "--quiet"])?;
+    println!("verify: ok");
+    Ok(())
+}
+
+fn shots(folder: &str) -> Done {
+    launcher(&["--shots", folder])?;
+    println!("{folder}: written");
+    Ok(())
+}
+
+fn launcher(args: &[&str]) -> Done {
+    cargo(&[&["run", "--quiet", "--package", "launcher", "--"], args].concat())
+}
+
+pub fn cargo(args: &[&str]) -> Done {
+    let status = Command::new(env!("CARGO"))
+        .args(args)
+        .current_dir(root())
+        .status();
+    match status {
+        Ok(status) if status.success() => Ok(()),
+        Ok(_) => Err(format!("cargo {}: failed", args.join(" "))),
+        Err(e) => Err(format!("cargo: {e}")),
+    }
+}

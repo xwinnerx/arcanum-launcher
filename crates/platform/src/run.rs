@@ -1,0 +1,53 @@
+//! Programs: the game, and Explorer to show a folder.
+
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+
+use launcher_core::build::Start;
+
+/// Starts a game without a console; what it says goes to `log`. It lives on when the launcher is closed.
+pub fn game(start: &Start, folder: &Path, log: File) -> io::Result<Child> {
+    let mut command = Command::new(&start.exe);
+    command
+        .args(&start.args)
+        .envs(start.env.iter().map(|(name, value)| (name, value)))
+        .current_dir(folder)
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command.spawn()
+}
+
+/// Opens a folder, or a file in the program it belongs to.
+pub fn show(path: &Path) -> io::Result<()> {
+    explorer(path, "")
+}
+
+/// Opens the folder of a file with the file chosen in it.
+pub fn point_at(file: &Path) -> io::Result<()> {
+    explorer(file, "/select,")
+}
+
+fn explorer(path: &Path, key: &str) -> io::Result<()> {
+    // of a path that is not there Explorer shows another folder and says nothing
+    path.metadata()?;
+    // and it does not understand the other slashes
+    let path: PathBuf = path.components().collect();
+    let mut command = Command::new("explorer.exe");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        command.raw_arg(format!("{key}\"{}\"", path.display()));
+    }
+    #[cfg(not(windows))]
+    command.arg(format!("{key}{}", path.display()));
+    command.spawn().map(drop)
+}

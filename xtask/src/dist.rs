@@ -1,0 +1,125 @@
+//! The launcher as it is started: `dist/launcher.exe` and beside it `home/` with the game built on this computer. What the player keeps
+//! there (`home/data`, the settings, the reports) is never touched.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use launcher_core::build::{Build, Run};
+
+use crate::{Done, cargo};
+
+/// The game built beside this project, and the enlarged pictures and movies it takes from there.
+const GAME: &str = "../arcanum/arc-dat/target/release/arc-dat.exe";
+const PICTURES: &str = "../arcanum/hd-assets";
+
+pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
+    cargo(&["build", "--release", "--package", "launcher"])?;
+    let dist = root.join("dist");
+    let home = dist.join("home");
+    fs::create_dir_all(&home).map_err(|e| format!("{}: {e}", home.display()))?;
+    copy(
+        &root.join("target/release/launcher.exe"),
+        &dist.join("launcher.exe"),
+    )?;
+
+    let exe = game.unwrap_or_else(|| root.join(GAME));
+    let version = version_of(&exe)?;
+    let build = Build {
+        version: version.parse()?,
+        built: Some(day_of(&exe)?),
+        run: Run {
+            exe: "arc-dat.exe".to_owned(),
+            args: ["game", "--game", "{original}", "--saves", "{saves}"]
+                .map(str::to_owned)
+                .to_vec(),
+            env: pictures(root),
+        },
+    };
+    let app = home.join("games/arcanum").join(&version);
+    fs::create_dir_all(&app).map_err(|e| format!("{}: {e}", app.display()))?;
+    copy(&exe, &app.join("arc-dat.exe"))?;
+    let text = toml::to_string(&build).map_err(|e| e.to_string())?;
+    fs::write(app.join("game.toml"), text).map_err(|e| e.to_string())?;
+    println!("{}: Arcanum {version}", dist.join("launcher.exe").display());
+    Ok(())
+}
+
+/// A program that is running cannot be written over, and the message of the system does not say so.
+fn copy(from: &Path, to: &Path) -> Done {
+    fs::copy(from, to).map(drop).map_err(|e| {
+        let (from, to) = (from.display(), to.display());
+        format!("{from} -> {to}: {e}\nIs the launcher or the game still open?")
+    })
+}
+
+/// The version written in the project of the game the program was built from.
+fn version_of(exe: &Path) -> Result<String, String> {
+    let project = (exe.ancestors())
+        .map(|folder| folder.join("Cargo.toml"))
+        .find(|file| file.is_file())
+        .ok_or_else(|| format!("{}: no Cargo.toml above it", exe.display()))?;
+    let text = fs::read_to_string(&project).map_err(|e| e.to_string())?;
+    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let version = (table.get("workspace").and_then(|w| w.get("package")))
+        .or_else(|| table.get("package"))
+        .and_then(|package| package.get("version"))
+        .and_then(|version| version.as_str());
+    (version.map(str::to_owned)).ok_or_else(|| format!("{}: no version", project.display()))
+}
+
+/// The day the program was built, `2026-12-27`.
+fn day_of(exe: &Path) -> Result<String, String> {
+    let time = (fs::metadata(exe).and_then(|m| m.modified()))
+        .map_err(|e| format!("{}: {e}", exe.display()))?;
+    let since = time
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?;
+    Ok(day(since.as_secs() / 86400))
+}
+
+/// The date of a day counted from 1970 (Howard Hinnant, «civil_from_days»).
+fn day(since_1970: u64) -> String {
+    let z = since_1970 + 719_468;
+    let (era, doe) = (z / 146_097, z % 146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + u64::from(month <= 2);
+    format!("{year}-{month:02}-{:02}", doy - (153 * mp + 2) / 5 + 1)
+}
+
+/// The variables that show the game where the pictures of this computer are. A folder that is not there is left out: the game then
+/// draws the original's.
+fn pictures(root: &Path) -> BTreeMap<String, String> {
+    let folder = |name: &str| {
+        let path = std::path::absolute(root.join(PICTURES).join(name)).ok()?;
+        path.is_dir()
+            .then(|| path.components().collect::<PathBuf>().display().to_string())
+    };
+    let movies: Vec<String> = (["movies/community", "movies/own"].into_iter())
+        .filter_map(folder)
+        .collect();
+    let of = |name| folder(name).unwrap_or_default();
+    [
+        ("ARC_HD_ART", of("art")),
+        ("ARC_HD_WORLD", of("world")),
+        ("ARC_HD_MOVIES", movies.join(";")),
+    ]
+    .map(|(name, value)| (name.to_owned(), value))
+    .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::day;
+
+    #[test]
+    fn days_are_counted_from_1970() {
+        assert_eq!(day(0), "1970-01-01");
+        assert_eq!(day(19_782), "2024-02-29");
+        assert_eq!(day(20_814), "2026-12-27");
+        assert_eq!(day(20_819), "2027-01-01");
+    }
+}

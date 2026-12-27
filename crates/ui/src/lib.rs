@@ -1,0 +1,122 @@
+//! The window of the launcher: it shows the state (`launcher_core::model::Model`) and says what the player did. No disk and no
+//! network here; what stands on the screen stands there by its rectangle, as on the approved pictures (docs/design.md).
+
+mod bar;
+mod card;
+mod cover;
+mod draw;
+mod over;
+mod pages;
+pub mod theme;
+
+use egui::{ColorImage, Id, Key, Rect, Ui, UiBuilder};
+use launcher_core::model::{Model, Msg, Note, Page};
+use launcher_core::report::Draft;
+use launcher_core::words::Words;
+
+use cover::Cover;
+
+/// What the window keeps for itself: nothing of it matters to the launcher.
+pub struct View {
+    covers: Vec<Cover>,
+    draft: Draft,
+    /// The form was handed over: it is emptied when it is known to be saved.
+    sent: bool,
+    /// The card whose menu is open, and where its button is.
+    menu: Option<(usize, Rect)>,
+}
+
+/// What the parts of a page are given.
+pub(crate) struct Scene<'a> {
+    pub model: &'a Model,
+    pub words: &'static Words,
+    pub said: Vec<Msg>,
+}
+
+impl Scene<'_> {
+    pub fn say(&mut self, msg: Msg) {
+        self.said.push(msg);
+    }
+}
+
+impl View {
+    /// `covers` are the pictures of the games, in their order.
+    pub fn new(covers: Vec<ColorImage>) -> View {
+        View {
+            covers: covers.into_iter().map(Cover::new).collect(),
+            draft: Draft::default(),
+            sent: false,
+            menu: None,
+        }
+    }
+
+    /// Draws the window and tells what was done in it.
+    pub fn show(&mut self, ui: &mut Ui, model: &Model) -> Vec<Msg> {
+        let mut scene = Scene {
+            model,
+            words: Words::of(model.lang),
+            said: Vec::new(),
+        };
+        self.forget_sent(model);
+        let window = ui.ctx().viewport_rect();
+        ui.painter().rect_filled(window, 0, theme::BG);
+        bar::show(ui, window, &mut scene);
+
+        let below = window.with_min_y(window.top() + theme::TOP);
+        let mut page = ui.new_child(UiBuilder::new().max_rect(below).id_salt("page"));
+        page.set_clip_rect(below);
+        if model.over.is_some() {
+            page.disable();
+        }
+        match model.page {
+            Page::Games => pages::games(&mut page, &mut self.covers, &mut self.menu, &mut scene),
+            Page::News => pages::news(&mut page, &mut scene),
+            Page::Thanks => pages::thanks(&mut page, &mut scene),
+        }
+        if model.over.is_some() || model.page != Page::Games {
+            self.menu = None;
+        }
+        card::menu(ui, &mut self.menu, &mut scene);
+        if let Some(over) = model.over {
+            self.sent |= over::show(ui, below, over, &mut self.draft, &mut scene);
+        }
+        over::note(ui, window, &mut scene);
+        bar::edges(ui, window);
+
+        let escape = ui.input(|i| i.key_pressed(Key::Escape));
+        if escape && self.menu.take().is_none() && model.over.is_some() {
+            scene.say(Msg::Close);
+        }
+        scene.said
+    }
+
+    /// Fills the form in, for a frame of it.
+    pub fn draft(&mut self, draft: Draft) {
+        self.draft = draft;
+    }
+
+    /// Opens the menu of a card, for a frame of it.
+    pub fn open_menu(&mut self, game: usize) {
+        self.menu = Some((game, Rect::NOTHING));
+    }
+
+    /// A form that was saved is empty the next time; one that was not saved is as the player left it.
+    fn forget_sent(&mut self, model: &Model) {
+        match (&model.note, self.sent) {
+            (Some(Note::Saved(_)), true) => {
+                self.draft = Draft::default();
+                self.sent = false;
+            }
+            (Some(Note::NotSaved(_)), true) => self.sent = false,
+            _ => {}
+        }
+    }
+}
+
+/// The name of a thing that is pressed: the same in every frame, wherever it stands.
+pub(crate) fn id(of: impl std::hash::Hash + std::fmt::Debug) -> Id {
+    Id::unique(("launcher", of))
+}
+
+#[cfg(test)]
+mod tests;

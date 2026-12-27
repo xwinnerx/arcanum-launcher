@@ -1,0 +1,433 @@
+//! What opens over a page: the form of feedback, the settings, the line that says what came of a deed.
+
+use egui::text::LayoutJob;
+use egui::{
+    Align2, Color32, CornerRadius, CursorIcon, Frame, Margin, Rect, Sense, Stroke, StrokeKind,
+    TextEdit, Ui, UiBuilder, Vec2, pos2, vec2,
+};
+use launcher_core::card::Deed;
+use launcher_core::model::{Msg, Note, Over, Page, Place};
+use launcher_core::report::{Draft, Kind};
+
+use crate::draw::{self, BODY, Button, HEADING, Hand, SMALL};
+use crate::theme::{self, ACCENT, Weight};
+use crate::{Scene, id};
+
+const FORM: f32 = 600.0;
+const PAD: f32 = 25.0;
+const HIGH: f32 = 36.0;
+const FIELD: Hand = Hand::new(Weight::Bold, 12.0, theme::MUTED);
+
+/// The window over the page; true when the form was handed over.
+pub fn show(
+    ui: &mut Ui,
+    below: Rect,
+    over: Over,
+    draft: &mut Draft,
+    scene: &mut Scene<'_>,
+) -> bool {
+    ui.painter().rect_filled(below, 0, theme::VEIL);
+    let veil = ui.interact(below, id("veil"), Sense::click_and_drag());
+    let high = match over {
+        Over::Report => 478.0,
+        Over::Settings => 204.0 + 58.0 * scene.model.games.len() as f32,
+    };
+    let rect = Rect::from_center_size(below.center(), vec2(FORM, high));
+    ui.painter()
+        .add(theme::shadow().as_shape(rect, theme::ROUND_CARD));
+    draw::panel(ui.painter(), rect);
+    // a press on the window itself is not one beside it
+    ui.interact(rect, id("form"), Sense::click_and_drag());
+    if veil.clicked() {
+        scene.say(Msg::Close);
+    }
+    let inner = rect.shrink2(vec2(PAD, 19.0));
+    match over {
+        Over::Report => report(ui, inner, draft, scene),
+        Over::Settings => {
+            settings(ui, inner, scene);
+            false
+        }
+    }
+}
+
+fn report(ui: &mut Ui, inner: Rect, draft: &mut Draft, scene: &mut Scene<'_>) -> bool {
+    let words = scene.words;
+    let painter = ui.painter().clone();
+    draw::text(
+        &painter,
+        inner.min,
+        Align2::LEFT_TOP,
+        words.feedback,
+        HEADING,
+    );
+    let note = inner.min + vec2(0.0, 30.0);
+    draw::cut(&painter, note, inner.width(), words.feedback_note, SMALL);
+    kinds(ui, inner.min + vec2(0.0, 60.0), draft, scene);
+
+    let mut y = inner.top() + 105.0;
+    draw::text(
+        &painter,
+        pos2(inner.left(), y),
+        Align2::LEFT_TOP,
+        draft.kind.question(words),
+        FIELD,
+    );
+    y += 21.0;
+    let area = Rect::from_min_size(pos2(inner.left(), y), vec2(inner.width(), 80.0));
+    field(ui, area, "told", &mut draft.text, "", true);
+    y = area.bottom() + 12.0;
+    draw::text(
+        &painter,
+        pos2(inner.left(), y),
+        Align2::LEFT_TOP,
+        words.contact,
+        FIELD,
+    );
+    y += 21.0;
+    let line = Rect::from_min_size(pos2(inner.left(), y), vec2(inner.width(), 38.0));
+    field(
+        ui,
+        line,
+        "contact",
+        &mut draft.contact,
+        words.contact_hint,
+        false,
+    );
+
+    y = line.bottom() + 12.0;
+    draw::text(
+        &painter,
+        pos2(inner.left(), y),
+        Align2::LEFT_TOP,
+        words.attach,
+        FIELD,
+    );
+    y += 21.0;
+    y = attached(ui, inner, y, draft, scene);
+    if scene.model.attached.log.is_some() {
+        draw::cut(
+            &painter,
+            pos2(inner.left(), y + 2.0),
+            inner.width(),
+            words.anonymous,
+            SMALL,
+        );
+    }
+
+    let row = inner.with_min_y(inner.bottom() - HIGH);
+    let width = draw::width(ui, words.save_to_file, draw::LABEL) + 32.0;
+    let save = row.with_min_x(row.right() - width);
+    let told = draft.is_told();
+    let mut sent = false;
+    if !told {
+        draw::button_off(ui, save, words.save_to_file);
+    } else if draw::button(
+        ui,
+        id("save"),
+        save,
+        Button::Main(ACCENT),
+        words.save_to_file,
+    ) {
+        scene.say(Msg::Send(draft.clone()));
+        sent = true;
+    }
+    let width = draw::width(ui, words.cancel, draw::LABEL) + 28.0;
+    let right = save.left() - 8.0;
+    let cancel = Rect::from_x_y_ranges(right - width..=right, row.y_range());
+    if draw::button(ui, id("cancel form"), cancel, Button::Plain, words.cancel) {
+        scene.say(Msg::Close);
+    }
+    sent
+}
+
+/// What the feedback is: one of three.
+fn kinds(ui: &Ui, from: egui::Pos2, draft: &mut Draft, scene: &Scene<'_>) {
+    const ROUND: u8 = theme::ROUND_BUTTON;
+    let hand = Hand::new(Weight::Semibold, 13.0, theme::MUTED);
+    let kinds = [Kind::Bug, Kind::Idea, Kind::Translation];
+    let mut left = from.x;
+    for kind in kinds {
+        let name = kind.name(scene.words);
+        let width = draw::width(ui, name, hand) + 36.0;
+        let rect = Rect::from_min_size(pos2(left, from.y), vec2(width, 32.0));
+        left = rect.right();
+        let round = match kind {
+            Kind::Bug => CornerRadius {
+                nw: ROUND,
+                sw: ROUND,
+                ne: 0,
+                se: 0,
+            },
+            Kind::Idea => CornerRadius::ZERO,
+            Kind::Translation => CornerRadius {
+                ne: ROUND,
+                se: ROUND,
+                nw: 0,
+                sw: 0,
+            },
+        };
+        let response = draw::pressable(ui, id(("kind", kind.name(scene.words))), rect, name);
+        let (fill, ink) = match (draft.kind == kind, response.hovered()) {
+            (true, _) => (ACCENT.fill, ACCENT.ink),
+            (_, true) => (theme::HOVER, theme::TEXT),
+            _ => (Color32::TRANSPARENT, theme::MUTED),
+        };
+        ui.painter().rect_filled(rect, round, fill);
+        let centre = rect.center();
+        draw::text(
+            ui.painter(),
+            centre,
+            Align2::CENTER_CENTER,
+            name,
+            hand.coloured(ink),
+        );
+        draw::focus_ring(ui, &response, rect);
+        if response.clicked() {
+            draft.kind = kind;
+        }
+    }
+    let whole = Rect::from_min_max(from, pos2(left, from.y + 32.0));
+    (ui.painter()).rect_stroke(whole, ROUND, theme::line(), StrokeKind::Inside);
+}
+
+/// A field to write in.
+fn field(ui: &mut Ui, rect: Rect, name: &str, text: &mut String, hint: &str, many: bool) {
+    let hand = Hand::new(Weight::Regular, 14.0, theme::TEXT).lines(20.0);
+    let edit = id(("field", name));
+    let focused = ui.memory(|m| m.has_focus(edit));
+    let hovered = ui.rect_contains_pointer(rect);
+    let line = match (focused, hovered) {
+        (true, _) => ACCENT.fill,
+        (_, true) => theme::LINE_LIT,
+        _ => theme::LINE,
+    };
+    let stroke = Stroke::new(1.0, line);
+    let round = theme::ROUND_BUTTON;
+    ui.painter()
+        .rect(rect, round, theme::BG, stroke, StrokeKind::Inside);
+    let inside = rect.shrink2(vec2(13.0, 9.0));
+    let mut child = ui.new_child(UiBuilder::new().max_rect(inside).id_salt(name));
+    child.set_clip_rect(rect.shrink(1.0));
+    let mut layouter = |ui: &Ui, text: &dyn egui::TextBuffer, width: f32| {
+        let width = if many { width } else { f32::INFINITY };
+        let mut job: LayoutJob = draw::pieces(&[(text.as_str(), hand)], width);
+        job.break_on_newline = many;
+        ui.painter().layout_job(job)
+    };
+    let edit_of = |text| {
+        let edit_text = if many {
+            TextEdit::multiline(text).desired_rows(3)
+        } else {
+            TextEdit::singleline(text)
+        };
+        edit_text
+            .id(edit)
+            .frame(Frame::NONE)
+            .margin(Margin::ZERO)
+            .font(Weight::Regular.font(14.0))
+            .desired_width(inside.width())
+    };
+    if many {
+        egui::ScrollArea::vertical()
+            .id_salt((name, "roll"))
+            .auto_shrink(false)
+            .show(&mut child, |ui| {
+                ui.add(edit_of(text).layouter(&mut layouter))
+            });
+    } else {
+        child.add(edit_of(text).layouter(&mut layouter));
+    }
+    if text.is_empty() && !hint.is_empty() {
+        let hand = hand.coloured(theme::OFF_TEXT);
+        draw::cut(ui.painter(), inside.min, inside.width(), hint, hand);
+    }
+    // the whole of the box is the field, not only its lines
+    let around = ui.interact(rect, id(("round", name)), Sense::hover());
+    if around.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::Text);
+        if ui.input(|i| i.pointer.primary_pressed()) {
+            ui.memory_mut(|m| m.request_focus(edit));
+        }
+    }
+}
+
+/// What can go with the words; where the next line begins.
+fn attached(ui: &Ui, inner: Rect, y: f32, draft: &mut Draft, scene: &mut Scene<'_>) -> f32 {
+    const ROW: f32 = 34.0;
+    let (words, about) = (scene.words, scene.model.about);
+    let files = &scene.model.attached;
+    if files.log.is_none() && files.save.is_none() {
+        let hand = BODY.coloured(theme::MUTED);
+        let at = pos2(inner.left(), y + 2.0);
+        draw::cut(
+            ui.painter(),
+            at,
+            inner.width(),
+            words.nothing_to_attach,
+            hand,
+        );
+        return y + ROW;
+    }
+    let mut y = y;
+    let mut row = |name: &str, size: u64, on: &mut bool, place: Place| {
+        ui.painter().hline(inner.x_range(), y + 0.5, theme::line());
+        let box_at = pos2(inner.left(), y + 7.0);
+        let (words_at, _) = draw::check(ui, id(("attach", &place)), box_at, on, name, ACCENT);
+        let size_at = pos2(words_at.right() + 10.0, y + 17.0);
+        let size = words.size(size);
+        draw::text(ui.painter(), size_at, Align2::LEFT_CENTER, &size, SMALL);
+        let view = pos2(inner.right(), y + 17.0);
+        let hand = SMALL.coloured(ACCENT.fill);
+        let link = id(("view", &place));
+        if draw::link(
+            ui,
+            link,
+            view,
+            Align2::RIGHT_CENTER,
+            words.view,
+            hand,
+            ACCENT.hot,
+        ) {
+            scene.said.push(Msg::Show(place));
+        }
+        y += ROW;
+    };
+    if let Some(size) = files.log {
+        row(words.game_log, size, &mut draft.log, Place::Log(about));
+    }
+    if let Some((name, size)) = &files.save {
+        // a long name leaves room for the size and the link
+        let short: String = match name.chars().count() {
+            0..=36 => name.clone(),
+            _ => name.chars().take(35).chain(['…']).collect(),
+        };
+        let name = words.save(&short);
+        row(&name, *size, &mut draft.save, Place::LastSave(about));
+    }
+    y
+}
+
+fn settings(ui: &Ui, inner: Rect, scene: &mut Scene<'_>) {
+    const ROW: f32 = 58.0;
+    let words = scene.words;
+    let model = scene.model;
+    draw::text(
+        ui.painter(),
+        inner.min,
+        Align2::LEFT_TOP,
+        words.settings,
+        HEADING,
+    );
+    let mut y = inner.top() + 40.0;
+    let mut row = |name: &str, value: &str, button: Option<(&str, Msg)>| {
+        ui.painter().hline(inner.x_range(), y + 0.5, theme::line());
+        let mut width = inner.width();
+        if let Some((text, msg)) = button {
+            let wide = draw::width(ui, text, draw::LABEL) + 28.0;
+            let right = inner.right();
+            let rect = Rect::from_x_y_ranges(right - wide..=right, y + 11.0..=y + 11.0 + HIGH);
+            if draw::button(ui, id(("row", name)), rect, Button::Plain, text) {
+                scene.said.push(msg);
+            }
+            width -= wide + 16.0;
+        }
+        let at = pos2(inner.left(), y + 10.0);
+        draw::cut(ui.painter(), at, width, name, draw::LABEL);
+        let under = at + vec2(0.0, 20.0);
+        let line = draw::cut(ui.painter(), under, width, value, SMALL);
+        ui.interact(line, id(("value", name)), Sense::hover())
+            .on_hover_text(value);
+        y += ROW;
+    };
+    for (at, game) in model.games.iter().enumerate() {
+        let folder = match game.found() {
+            Some(found) => found.folder.display().to_string(),
+            None => words.not_chosen.to_owned(),
+        };
+        let name = words.folder_of(&game.port.name);
+        let change = (!game.running).then_some((words.change, Msg::Do(at, Deed::ChooseFolder)));
+        row(&name, &folder, change);
+    }
+    let home = model.own.home.display().to_string();
+    let open = Some((words.open, Msg::Show(Place::Home)));
+    row(words.launcher_folder, &home, open);
+
+    let bottom = inner.with_min_y(inner.bottom() - HIGH);
+    let left = bottom.left_center();
+    let version = format!("{} {}", words.launcher_version, model.own.version);
+    let version = draw::text(ui.painter(), left, Align2::LEFT_CENTER, &version, SMALL);
+    let thanks = pos2(version.right() + 16.0, left.y);
+    let hand = SMALL.coloured(ACCENT.fill);
+    if draw::link(
+        ui,
+        id("thanks"),
+        thanks,
+        Align2::LEFT_CENTER,
+        words.thanks,
+        hand,
+        ACCENT.hot,
+    ) {
+        scene.say(Msg::Go(Page::Thanks));
+    }
+    let width = draw::width(ui, words.done, draw::LABEL) + 32.0;
+    let done = bottom.with_min_x(bottom.right() - width);
+    if draw::button(ui, id("done"), done, Button::Main(ACCENT), words.done) {
+        scene.say(Msg::Close);
+    }
+}
+
+/// The line at the bottom of the window that says what came of a deed.
+pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
+    let words = scene.words;
+    let Some(note) = &scene.model.note else {
+        return;
+    };
+    let (text, colour, folder) = match note {
+        Note::Saved(folder) => (words.saved.to_owned(), theme::GOOD, Some(folder)),
+        Note::NotSaved(why) => (format!("{}: {why}", words.not_saved), theme::ERROR, None),
+        Note::NotShown(why) => (format!("{}: {why}", words.not_shown), theme::ERROR, None),
+        Note::NoLog => (words.no_log.to_owned(), theme::WARN, None),
+        Note::NotKept(why) => (format!("{}: {why}", words.not_kept), theme::ERROR, None),
+    };
+    let button = folder.map_or(0.0, |_| {
+        draw::width(ui, words.open_folder, draw::LABEL) + 32.0
+    });
+    let most = window.width() - 2.0 * theme::SIDE - button - 96.0;
+    let wide = draw::width(ui, &text, BODY).min(most);
+    let size = vec2(20.0 + 18.0 + wide + 12.0 + button + 44.0, 52.0);
+    let centre = pos2(window.center().x, window.bottom() - 16.0 - size.y / 2.0);
+    let rect = Rect::from_center_size(centre, size);
+    ui.painter()
+        .add(theme::menu_shadow().as_shape(rect, theme::ROUND_CARD));
+    let stroke = Stroke::new(1.0, theme::LINE_LIT);
+    (ui.painter()).rect(
+        rect,
+        theme::ROUND_CARD,
+        theme::HOVER,
+        stroke,
+        StrokeKind::Inside,
+    );
+    ui.interact(rect, id("note"), Sense::click());
+    let dot = rect.left_center() + vec2(22.0, 0.0);
+    ui.painter().circle_filled(dot, 4.0, colour);
+    let at = rect.left_top() + vec2(38.0, 16.0);
+    let line = draw::cut(ui.painter(), at, wide + 1.0, &text, BODY);
+    ui.interact(line, id("note text"), Sense::hover())
+        .on_hover_text(&text);
+    let close = Rect::from_center_size(rect.right_center() - vec2(26.0, 0.0), Vec2::splat(32.0));
+    if draw::quiet_icon(ui, id("forget"), close, draw::Icon::Close, words.close) {
+        scene.said.push(Msg::Forget);
+    }
+    if let Some(folder) = folder {
+        let right = close.left() - 6.0;
+        let middle = rect.center().y;
+        let rect = Rect::from_min_max(
+            pos2(right - button + 4.0, middle - 17.0),
+            pos2(right, middle + 17.0),
+        );
+        if draw::button(ui, id("open saved"), rect, Button::Plain, words.open_folder) {
+            scene.said.push(Msg::Show(Place::Folder(folder.clone())));
+        }
+    }
+}
