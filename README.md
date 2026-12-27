@@ -1,18 +1,41 @@
-# Winner Remake
+<p align="center">
+  <img src="docs/pictures/icon.png" width="128" height="128" alt="The icon: a red gear with a glowing blue swirl">
+</p>
 
-The launcher for the remake of *Arcanum: Of Steamworks and Magick Obscura*. It is there for two things: to keep the remake up to date and
-to collect feedback about it. The remake takes its data from the player's own copy of the original game.
+<h1 align="center">Winner Remake</h1>
 
-![The main window](docs/pictures/main.png)
+<p align="center">
+  <b>The launcher for the remake of <i>Arcanum: Of Steamworks and Magick Obscura</i>.</b><br>
+  It installs the remake, keeps it up to date and collects feedback about it.<br>
+  The remake takes its data from your own copy of the original game.
+</p>
 
-The program is for Windows, in English and Russian, made with Rust and [egui](https://github.com/emilk/egui).
+<p align="center">
+  <img alt="Made with Rust" src="https://img.shields.io/badge/made_with-Rust-b7410e?style=flat-square&logo=rust">
+  <img alt="For Windows" src="https://img.shields.io/badge/for-Windows-26282e?style=flat-square">
+  <img alt="In English and Russian" src="https://img.shields.io/badge/languages-English_%C2%B7_Russian-26282e?style=flat-square">
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-3a3a3a?style=flat-square"></a>
+  <img alt="Status: before the first release" src="https://img.shields.io/badge/status-before_the_first_release-d69e2e?style=flat-square">
+  <a href="https://github.com/xwinnerx/arcanum-launcher/actions/workflows/check.yml"><img alt="The check of the last change" src="https://github.com/xwinnerx/arcanum-launcher/actions/workflows/check.yml/badge.svg"></a>
+</p>
 
-## Status
+<p align="center">
+  <a href="https://github.com/xwinnerx/arcanum-launcher/releases"><b>Releases</b></a> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#build-it">Build it</a> ·
+  <a href="docs/plan.md">Plan</a> ·
+  <a href="CONTRIBUTING.md">Send a change</a>
+</p>
 
-There is nothing to download yet: the launcher is being made ready for its first release. The order of work is in the
-[plan](docs/plan.md).
+<p align="center">
+  <img src="docs/pictures/main.png" width="900" alt="The main window: the card of the game with the button Play, and beside it what is new">
+</p>
 
-Works:
+> [!NOTE]
+> There is nothing to download yet: the launcher is being made ready for its first release. Not there yet: sending feedback, and a
+> signature of the program for Windows. The order of work is in the [plan](docs/plan.md).
+
+## What it does
 
 - **Play**: finds the original (GOG, Steam or a folder the player chooses), starts the game, keeps its log, tells when it crashed.
 - **Install and update**: the launcher asks GitHub what is new when it opens, and downloads when the player presses the button. The saves
@@ -24,11 +47,9 @@ Works:
 
 A list of versions is believed only when it is signed with the owner's key. Nothing of the player or the computer is sent.
 
-Not there yet: a published version, sending feedback, a signature of the program for Windows.
-
 ## Build it
 
-It takes Windows and [Rust](https://rustup.rs) 1.100 or newer.
+It takes Windows and [Rust](https://rustup.rs) 1.100 or newer. The window is drawn with [egui](https://github.com/emilk/egui).
 
 ```powershell
 cargo xtask verify
