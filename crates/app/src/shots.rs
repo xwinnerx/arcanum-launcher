@@ -11,7 +11,7 @@ use launcher_core::card::{
 use launcher_core::model::{Attached, Busy, Model, Note, Over, Own, Page, Update, Why};
 use launcher_core::port::Lang;
 use launcher_core::release::{Release, Releases};
-use launcher_core::report::Draft;
+use launcher_core::report::{Draft, NotSent};
 use launcher_core::settings::Settings;
 use launcher_core::setup::{Left, Setup, Stage, What};
 use launcher_ui::{View, theme};
@@ -99,6 +99,15 @@ fn gone_back(model: &mut Model) {
 
 fn version(text: &str) -> Version {
     text.parse().expect("written here")
+}
+
+/// There is an address feedback goes to.
+fn sends(model: &mut Model) {
+    game(model).port.feedback = Some("https://example.com/".to_owned());
+}
+
+fn kept() -> Note {
+    Note::NotSent("reports/0001".into(), NotSent::NoConnection)
 }
 
 fn form(model: &mut Model, view: &mut View) {
@@ -300,6 +309,27 @@ const SHOTS: &[Shot] = &[
     shot("feedback", form),
     shot("feedback_small_en", form).sized(SMALL).en(),
     shot("feedback_empty", |m, _| m.over = Some(Over::Report)),
+    shot("feedback_send", |m, v| {
+        sends(m);
+        form(m, v);
+    }),
+    shot("feedback_send_small_en", |m, v| {
+        sends(m);
+        form(m, v);
+    })
+    .sized(SMALL)
+    .en(),
+    shot("feedback_large_save", |m, v| {
+        sends(m);
+        form(m, v);
+        m.attached.save = Some(("Таррант, утро".to_owned(), 9_800_000));
+    })
+    .sized(SMALL),
+    shot("sent", |m, _| m.note = Some(Note::Sent(27))),
+    shot("not_sent_small", |m, _| m.note = Some(kept())).sized(SMALL),
+    shot("not_sent_small_en", |m, _| m.note = Some(kept()))
+        .sized(SMALL)
+        .en(),
     shot("settings", |m, _| m.over = Some(Over::Settings)),
     shot("settings_en", |m, _| m.over = Some(Over::Settings)).en(),
     shot("settings_wrong", |m, _| {

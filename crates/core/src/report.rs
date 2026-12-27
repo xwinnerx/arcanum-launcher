@@ -1,10 +1,14 @@
 //! Feedback: what the player writes, the letter made of it, and the name of the player taken out of what is attached.
 
+use serde::{Deserialize, Serialize};
+
 use crate::build::Version;
+use crate::model::Why;
 use crate::port::Lang;
 use crate::words::Words;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Kind {
     #[default]
     Bug,
@@ -50,6 +54,119 @@ pub struct Facts {
     pub version: Option<String>,
     pub launcher: Version,
     pub system: String,
+}
+
+/// Feedback as it is sent, a field to each column of the table (docs/feedback.md). It lies in the folder of the feedback until it is there.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Parcel {
+    /// By it the one that takes it knows what came twice.
+    pub id: String,
+    /// The port it is about.
+    pub game: String,
+    pub kind: Kind,
+    pub text: String,
+    pub contact: String,
+    /// Of the game, and the day it was built; empty when that is not known.
+    pub version: String,
+    pub built: String,
+    pub launcher: Version,
+    pub system: String,
+    /// How the last run ended, when it was not well.
+    pub crash: String,
+    /// What the player wanted to attach and does not come: it is too large, or gone since.
+    pub left_out: String,
+    /// The files beside it, each with the name of its field.
+    pub files: Vec<(String, String)>,
+}
+
+/// A longer save is not sent; it stays in the folder of the feedback.
+pub const SAVE_MOST: u64 = 8 * 1024 * 1024;
+
+/// What the one that takes feedback has answered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    /// It is there under this number.
+    Taken(u32),
+    /// It takes no more today.
+    Full,
+    /// Anything else: it is not what it was, or something broke there.
+    Unclear,
+}
+
+/// Why feedback was not sent. It is kept, and sent when the launcher is opened again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotSent {
+    NoConnection,
+    Full,
+    Refused,
+    System(Why),
+}
+
+impl Parcel {
+    pub fn read(text: &str) -> Result<Parcel, String> {
+        toml::from_str(text).map_err(|e| e.to_string())
+    }
+
+    pub fn write(&self) -> Result<String, String> {
+        toml::to_string(self).map_err(|e| e.to_string())
+    }
+
+    /// The fields but for the files.
+    pub fn fields(&self) -> Vec<(String, String)> {
+        let kind = match self.kind {
+            Kind::Bug => "bug",
+            Kind::Idea => "idea",
+            Kind::Translation => "translation",
+        };
+        [
+            // of a launcher that sends in another way the number is another one
+            ("form", "1"),
+            ("id", &self.id),
+            ("game", &self.game),
+            ("kind", kind),
+            ("text", &self.text),
+            ("contact", &self.contact),
+            ("version", &self.version),
+            ("built", &self.built),
+            ("launcher", &self.launcher.to_string()),
+            ("system", &self.system),
+            ("crash", &self.crash),
+            ("left_out", &self.left_out),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .into()
+    }
+}
+
+impl Answer {
+    pub fn read(text: &str) -> Answer {
+        let text = text.trim();
+        let number = text.strip_prefix("taken ").map(str::parse);
+        match (number, text) {
+            (Some(Ok(number)), _) => Answer::Taken(number),
+            (_, "full") => Answer::Full,
+            _ => Answer::Unclear,
+        }
+    }
+}
+
+/// Bytes as letters that may stand in a form (RFC 4648, "base64url").
+pub fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for three in bytes.chunks(3) {
+        let of = |at: usize| u32::from(three.get(at).copied().unwrap_or(0));
+        let bits = (of(0) << 16) | (of(1) << 8) | of(2);
+        for at in 0..4 {
+            let letter = LETTERS[(bits >> (18 - 6 * at)) as usize & 63];
+            out.push(if at <= three.len() {
+                letter.into()
+            } else {
+                '='
+            });
+        }
+    }
+    out
 }
 
 impl Kind {
@@ -216,6 +333,61 @@ mod tests {
         for none in ["", "C:", r"C:\"] {
             assert_eq!(anonymous(r"C:\Games", none), r"C:\Games");
         }
+    }
+
+    #[test]
+    fn bytes_are_written_as_letters() {
+        for (bytes, letters) in [
+            (&b""[..], ""),
+            (b"f", "Zg=="),
+            (b"fo", "Zm8="),
+            (b"foo", "Zm9v"),
+            (b"foobar", "Zm9vYmFy"),
+            (&[0xFB, 0xFF, 0xFE], "-__-"),
+        ] {
+            assert_eq!(base64(bytes), letters);
+        }
+    }
+
+    #[test]
+    fn an_answer_is_understood_or_it_is_not() {
+        assert_eq!(Answer::read("taken 27\n"), Answer::Taken(27));
+        assert_eq!(Answer::read("full"), Answer::Full);
+        for other in [
+            "",
+            "taken",
+            "taken x",
+            "taken -1",
+            "wrong",
+            "<!DOCTYPE html>",
+        ] {
+            assert_eq!(Answer::read(other), Answer::Unclear, "{other}");
+        }
+    }
+
+    #[test]
+    fn what_waits_to_be_sent_is_read_as_it_was_written() {
+        let parcel = Parcel {
+            id: "ab".repeat(16),
+            game: "arcanum".to_owned(),
+            kind: Kind::Idea,
+            text: "Две\nстроки: \"и\" '''кавычки'''".to_owned(),
+            contact: String::new(),
+            version: "0.2.0".to_owned(),
+            built: "2026-12-27".to_owned(),
+            launcher: "0.1.6".parse().unwrap(),
+            system: "Windows 11 (26300)".to_owned(),
+            crash: String::new(),
+            left_out: String::new(),
+            files: vec![("log".to_owned(), "game.log".to_owned())],
+        };
+        assert_eq!(Parcel::read(&parcel.write().unwrap()), Ok(parcel.clone()));
+        let fields = parcel.fields();
+        let of = |name: &str| fields.iter().find(|it| it.0 == name).unwrap().1.as_str();
+        assert_eq!(
+            (of("form"), of("kind"), of("launcher")),
+            ("1", "idea", "0.1.6")
+        );
     }
 
     #[test]

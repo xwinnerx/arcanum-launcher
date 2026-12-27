@@ -29,7 +29,7 @@ words! {
     update_own: "Обновить лаунчер", "Update launcher";
     own_after_game: "Сначала закройте игру: для обновления лаунчер перезапустится", "Close the game first: the launcher restarts to update";
     own_after_install: "Сначала дождитесь установки игры: для обновления лаунчер перезапустится", "Let the game finish installing first: the launcher restarts to update";
-    own_after_report: "Сначала сохраните отзыв или сотрите его текст: лаунчер перезапустится", "Save the feedback or erase its text first: the launcher will restart";
+    own_after_report: "Сначала закончите отзыв или сотрите его текст: лаунчер перезапустится", "Finish the feedback or erase its text first: the launcher will restart";
     own_damaged: "Лаунчер не обновился: файл новой версии повреждён", "The launcher was not updated: the file of the new version is damaged";
     own_no_connection: "Лаунчер не обновился: связь прервалась. Нажмите ещё раз, скачанное сохранилось", "The launcher was not updated: the connection was lost. Press again, what came is kept";
     own_withdrawn: "Лаунчер не обновился: этой версии на сервере больше нет", "The launcher was not updated: this version is no longer on the server";
@@ -112,6 +112,7 @@ words! {
 
     // feedback
     feedback_note: "Отправлять отсюда пока некуда: отзыв сохранится в папку, её можно переслать автору.", "Feedback cannot be sent from here yet: it is saved to a folder you can pass on to the author.";
+    feedback_goes: "Уйдёт автору: текст, контакт, версии игры, лаунчера и Windows, последний сбой и отмеченное.", "Sent: text, contact, versions of the game, launcher and Windows, the last crash, what is ticked.";
     bug: "Ошибка", "Bug";
     idea: "Идея", "Idea";
     translation: "Перевод", "Translation";
@@ -122,10 +123,17 @@ words! {
     contact_hint: "почта, Telegram или Discord — если нужен ответ", "e-mail, Telegram or Discord, if you want an answer";
     attach: "Приложить", "Attach";
     nothing_to_attach: "Журнала и сохранений пока нет: игра ещё не запускалась.", "No log and no saves yet: the game has not been started.";
+    too_large: "не уйдёт, слишком большое", "too large to be sent";
     view: "Посмотреть", "View";
     anonymous: "Имя пользователя Windows убирается из путей в журнале.", "Your Windows user name is taken out of the paths in the logs.";
     keep: "Сохранить", "Save";
+    send: "Отправить", "Send";
     saved: "Отзыв сохранён", "Feedback saved";
+    sending: "Отзыв отправляется…", "Sending the feedback…";
+    not_sent_no_connection: "Нет связи. Отзыв сохранён и уйдёт при следующем запуске лаунчера", "No connection. The feedback is saved and goes when the launcher is next opened";
+    not_sent_full: "Сегодня отзывов слишком много. Этот сохранён и уйдёт в другой день", "Too much feedback came today. Yours is saved and goes another day";
+    not_sent_refused: "Отзыв не дошёл. Он сохранён, лаунчер попробует при следующем запуске", "The feedback did not get through. It is saved, and is tried again when the launcher is next opened";
+    not_sent: "Отзыв сохранён и уйдёт при следующем запуске", "The feedback is saved and goes at the next start";
     open_folder: "Открыть папку", "Open folder";
 
     // the letter that is saved
@@ -190,6 +198,13 @@ impl Words {
         self.say(
             format!("Лаунчер обновлён до версии {version}"),
             format!("The launcher is updated to version {version}"),
+        )
+    }
+
+    pub fn sent(&self, number: u32) -> String {
+        self.say(
+            format!("Отзыв отправлен, его номер {number}. Спасибо!"),
+            format!("Feedback sent, its number is {number}. Thank you!"),
         )
     }
 

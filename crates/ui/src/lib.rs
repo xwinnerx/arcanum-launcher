@@ -21,8 +21,8 @@ use cover::Cover;
 pub struct View {
     covers: Vec<Cover>,
     draft: Draft,
-    /// The form was handed over: it is emptied when it is known to be saved.
-    sent: bool,
+    /// The form was handed over when so many were saved: it is emptied when there is one more.
+    sent: Option<usize>,
     /// The card whose menu is open, and where its button is.
     menu: Option<(usize, Rect)>,
     /// The form was open in the frame before.
@@ -48,7 +48,7 @@ impl View {
         View {
             covers: covers.into_iter().map(Cover::new).collect(),
             draft: Draft::default(),
-            sent: false,
+            sent: None,
             menu: None,
             form: false,
         }
@@ -89,8 +89,10 @@ impl View {
             self.menu = None;
         }
         card::menu(ui, &mut self.menu, &mut scene);
-        if let Some(over) = model.over {
-            self.sent |= over::show(ui, below, over, &mut self.draft, &mut scene);
+        if let Some(over) = model.over
+            && over::show(ui, below, over, &mut self.draft, &mut scene)
+        {
+            self.sent = Some(model.saved);
         }
         let form = model.over == Some(Over::Report);
         if form && !self.form {
@@ -132,13 +134,12 @@ impl View {
 
     /// A form that was saved is empty the next time; one that was not saved is as the player left it.
     fn forget_sent(&mut self, model: &Model) {
-        match (&model.note, self.sent) {
-            (Some(Note::Saved(_)), true) => {
-                self.draft = Draft::default();
-                self.sent = false;
-            }
-            (Some(Note::NotSaved(_)), true) => self.sent = false,
-            _ => {}
+        let Some(before) = self.sent else { return };
+        if model.saved > before {
+            self.draft = Draft::default();
+            self.sent = None;
+        } else if matches!(model.note, Some(Note::NotSaved(_))) {
+            self.sent = None;
         }
     }
 }

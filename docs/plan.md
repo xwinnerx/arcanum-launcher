@@ -55,7 +55,9 @@ sending. It never turns a protection off by itself.
 1. **The game at GitHub.** Its versions are put there by hand (`pack`, `sign`), on the owner's word
    ([below](#before-anything-is-public)); later its own project does it by a tag. Then the words "not out yet" go from README.md and
    `.github/release-notes.md`.
-2. **Send feedback**, once the owner has decided where to.
+2. **Send feedback** ([feedback.md](feedback.md)). The script of the table and the button are written and tried on this computer. Left: the
+   owner sets the table up, its address goes into `port.toml`, a trial with the real table, then a release; in README.md
+   the words "not there yet" and "saved to a folder" change with it.
 3. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing
    are never in the repository.
@@ -71,7 +73,7 @@ Later: mods as add-ons, a site, multiplayer.
 
 - The draft of launcher 0.1.3 at GitHub was passed over. It is to be deleted, and never published: it would become the "latest".
 - The licence of the game.
-- Where feedback goes.
+- The table for feedback: it takes their Google account ([how](feedback.md#setting-it-up)).
 - Whether a package for macOS is needed: it takes a Mac to build and check it.
 - The names of the translators for the credits: the translation may be given away only if they are named.
 

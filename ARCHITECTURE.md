@@ -100,7 +100,7 @@ home/
 ├─ data/arcanum/backups/         copies of the saves, 0001-0.1.0: those of version 0.1.0
 ├─ data/arcanum/version.txt      the version that wrote the saves; "copied" after it when they are copied since
 ├─ data/arcanum/logs/            game.log, and game-before.log of the run before; the launcher writes the version and the exit code there
-└─ reports/0001/                 feedback: letter.txt, the logs, the save
+└─ reports/0001/                 feedback: letter.txt, the logs, the save; to-send.toml until it is sent, sent.toml after
 ```
 
 Of several versions the newest is started, unless the player went back to an older one. A folder whose name is not the version in its `game.toml` is passed by.
@@ -124,7 +124,8 @@ Of several versions the newest is started, unless the player went back to an old
 | an update never takes "Play" away | a test |
 | of a list from the internet nothing is used before its signature is right ([why so](docs/adr/0008-versions-come-from-github-signed.md)) | tests |
 | nothing of a version is unpacked before its SHA-256 is right, and it comes into its place whole | tests |
-| nothing of the player or the computer goes to the internet but the request for a file | by eye: only `engine/src/web.rs` asks |
+| nothing of the player or the computer goes to the internet but the request for a file and the feedback the player has told the launcher to send ([why so](docs/adr/0009-feedback-goes-to-a-table.md)) | by eye: only `engine/src/web.rs` asks and sends |
+| feedback is on the disk before it is sent, and what was not sent is sent another time | tests |
 | another version is not started before the saves are copied | a test |
 | the launcher does not close itself for an update while a game runs or there is feedback that is not saved | tests |
 | a new launcher is started only when its SHA-256 and its version are right, and writes over no other program | tests |

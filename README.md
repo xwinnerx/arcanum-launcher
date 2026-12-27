@@ -56,7 +56,8 @@
 - **Updates itself**: by a button.
 - News, settings, credits, the menu of the card.
 
-A list of versions is believed only when it is signed with the owner's key. Nothing of the player or the computer is sent.
+A list of versions is believed only when it is signed with the owner's key. Nothing of the player or the computer
+is sent but feedback, by its button.
 
 ## Build it
 

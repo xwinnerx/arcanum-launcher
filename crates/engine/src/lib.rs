@@ -47,6 +47,8 @@ struct Inside {
     web: Web,
     /// Held by who writes or reads a list that is kept: two may ask for the same one at once.
     lists: Mutex<()>,
+    /// Held by who sends feedback: the same must not go twice at once.
+    mail: Mutex<()>,
     /// What was left of the last update of the launcher is cleared away.
     tidy: Once,
     say: Box<dyn Fn(Event) + Send + Sync>,
@@ -68,6 +70,7 @@ impl Engine {
             web: Web::new(online.keys.clone(), launcher),
             online,
             lists: Mutex::default(),
+            mail: Mutex::default(),
             tidy: Once::new(),
             home,
             stops: ports.iter().map(|_| Mutex::default()).collect(),
@@ -170,12 +173,14 @@ impl Engine {
                 }));
             }
             Task::Save(at, draft, lang) => {
-                let saved = self.save_report(at, &draft, lang);
+                let saved = self.save_report(at, &draft, lang, false);
                 self.say(Event::Saved(saved.map_err(|e| {
                     log::error!("feedback: {e}");
                     system::why(&e)
                 })));
             }
+            Task::Send(at, draft, lang) => self.send_report(at, &draft, lang),
+            Task::SendWaiting => self.send_waiting(),
             Task::InstallOwn(desktop) => {
                 let done = Place::of_player().and_then(|place| {
                     let (exe, version) = (std::env::current_exe()?, self.0.launcher);
@@ -551,6 +556,11 @@ fn listed(folder: &Path) -> Listed {
     }
 }
 
+/// How each line of the launcher's own begins in the log of the game.
+const NOTE: &str = "[launcher] ";
+
+const ENDED_WELL: &str = "ended well";
+
 /// How the line begins that says the game did not start.
 const NOT_STARTED: &str = "did not start";
 
@@ -561,21 +571,21 @@ fn version_in(log: &Path, name: &str) -> Option<Version> {
     io::BufReader::new(file.take(256))
         .read_line(&mut line)
         .ok()?;
-    let rest = line.strip_prefix("[launcher] ")?.strip_prefix(name)?;
+    let rest = line.strip_prefix(NOTE)?.strip_prefix(name)?;
     rest.split(',').next()?.trim().parse().ok()
 }
 
 /// A line of the launcher's own in the log of the game: which version ran and how it ended go with feedback.
 fn note(log: &Path, text: &str) {
     let file = File::options().append(true).create(true).open(log);
-    if let Err(e) = file.and_then(|mut file| writeln!(file, "[launcher] {text}")) {
+    if let Err(e) = file.and_then(|mut file| writeln!(file, "{NOTE}{text}")) {
         log::warn!("{}: {e}", log.display());
     }
 }
 
 fn ended(code: Option<i32>) -> String {
     match code {
-        Some(0) => "ended well".to_owned(),
+        Some(0) => ENDED_WELL.to_owned(),
         // the codes of Windows are known by this look: 0xC0000005
         Some(code) => format!("ended with an error: {code} ({code:#010X})"),
         None => "was stopped by the system".to_owned(),
@@ -588,8 +598,7 @@ fn put_aside(log: &Path, before: &Path) {
     const LITTLE: u64 = 4096;
     let Ok(about) = log.metadata() else { return };
     let nothing = about.len() < LITTLE
-        && fs::read_to_string(log)
-            .is_ok_and(|text| text.contains(&format!("[launcher] {NOT_STARTED}")));
+        && fs::read_to_string(log).is_ok_and(|text| text.contains(&format!("{NOTE}{NOT_STARTED}")));
     let moved = match nothing {
         true => fs::remove_file(log),
         false => fs::rename(log, before),

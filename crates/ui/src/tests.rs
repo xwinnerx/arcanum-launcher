@@ -198,7 +198,33 @@ fn feedback_is_written_and_handed_over() {
     window.frame(vec![]);
     assert!(window.view.draft.is_told());
     window.press(840.0, 631.0);
-    window.model.note = Some(Note::Saved("C:/L".into()));
+    window.model.note = None;
+    window.frame(vec![]);
+    assert!(window.view.draft.is_told());
+    window.model.saved += 1;
+    window.frame(vec![]);
+    assert!(!window.view.draft.is_told());
+}
+
+#[test]
+fn feedback_that_is_on_its_way_leaves_the_form() {
+    let mut window = Window::new();
+    window.model.games[0].port.feedback = Some("https://x/".to_owned());
+    window.model.over = Some(Over::Report);
+    window.frame(vec![]);
+    let words = launcher_core::words::Words::of(Lang::Ru);
+    let says = |window: &Window, text: &str| window.texts.iter().any(|it| it == text);
+    assert!(says(&window, words.send) && !says(&window, words.keep));
+    window.press(640.0, 370.0);
+    window.frame(vec![Event::Text("Пропала музыка".to_owned())]);
+    let said = window.press(840.0, 631.0);
+    assert!(matches!(said[..], [Msg::Send(_)]), "{said:?}");
+    assert!(window.view.draft.is_told());
+    // that one from before is there says nothing of this one
+    window.model.note = Some(Note::Sent(1));
+    window.frame(vec![]);
+    assert!(window.view.draft.is_told());
+    window.model.saved += 1;
     window.frame(vec![]);
     assert!(!window.view.draft.is_told());
 }

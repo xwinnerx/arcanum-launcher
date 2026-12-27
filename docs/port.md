@@ -8,7 +8,7 @@ The folder `ports/<id>/` is built into the program and named in the list `PORTS`
 
 | File | What is in it |
 | --- | --- |
-| `port.toml` | where its versions are on the internet, name, description and credits in both languages, colours of the button, the files the original is known by, its numbers in GOG and Steam |
+| `port.toml` | where its versions are on the internet (`releases`), where feedback goes (`feedback`, [feedback.md](feedback.md)), name, description and credits in both languages, colours of the button, the files the original is known by, its numbers in GOG and Steam |
 | `news.toml` | what is new, the newest first; the main page shows as many as it has room for |
 | `cover.png` | the cover: the picture of the game's menu, 1920×1200, with nothing in it from the files of the original |
 

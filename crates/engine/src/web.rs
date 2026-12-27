@@ -1,4 +1,5 @@
-//! Brings lists and files of versions from the internet. Nothing of the player or of the computer is sent: the launcher only asks for files.
+//! Brings lists and files of versions from the internet, and sends feedback. Of the player or of the computer nothing is sent but the
+//! feedback the player has told it to send: for the rest the launcher only asks for files.
 
 use std::fs::{self, File};
 use std::io::{self, Read, Seek as _, SeekFrom, Write as _};
@@ -9,6 +10,7 @@ use std::time::{Duration, SystemTime};
 use launcher_core::build::Version;
 use launcher_core::card::NotAsked;
 use launcher_core::release::Piece;
+use launcher_core::report::Answer;
 use launcher_core::signed::{self, Key};
 use launcher_platform::proxy;
 use sha2::{Digest as _, Sha256};
@@ -39,6 +41,8 @@ pub(crate) const LIST: &str = "versions.toml";
 const LONGEST_LIST: u64 = 1024 * 1024;
 /// Silence for so long is a lost connection. Until then a player who stops it waits.
 const SILENCE: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 10 });
+/// So long the one that takes feedback may think.
+const ANSWER: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 60 });
 /// So many times in a row nothing comes before the launcher gives up.
 const TRIES: u32 = 4;
 
@@ -121,6 +125,41 @@ impl Web {
             request = request.header(header::RANGE, format!("bytes={from}-"));
         }
         request.call().map_err(|e| e.to_string())
+    }
+
+    /// Sends feedback: these fields and nothing else. An error is a lost connection.
+    pub(crate) fn send(
+        &self,
+        address: &str,
+        fields: &[(String, String)],
+    ) -> Result<Answer, String> {
+        let is_safe = address.starts_with("https://");
+        let request = self.agent.post(address).config().https_only(is_safe);
+        // the one that takes it writes everything down before it answers
+        let request = request.timeout_per_read(Some(ANSWER));
+        let request = request.proxy(is_safe.then(proxy_now).flatten()).build();
+        let form = fields.iter().map(|(name, value)| (name, value));
+        let mut answer = request.send_form(form).map_err(|e| e.to_string())?;
+        let status = answer.status();
+        if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(status.to_string());
+        }
+        let mut text = vec![];
+        // a page that says what is wrong there may be long, and is of no use
+        let mut body = answer.body_mut().as_reader().take(1024);
+        body.read_to_end(&mut text).map_err(|e| e.to_string())?;
+        let text = String::from_utf8_lossy(&text);
+        let said = match status.is_success() {
+            true => Answer::read(&text),
+            false => Answer::Unclear,
+        };
+        if said == Answer::Unclear {
+            log::warn!(
+                "feedback: {status}, {:?}",
+                text.chars().take(200).collect::<String>()
+            );
+        }
+        Ok(said)
     }
 
     /// Brings the file of a version to `part` and compares it with the list. What is in `part` from before is not asked for again, and what

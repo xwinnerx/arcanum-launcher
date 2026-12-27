@@ -13,6 +13,7 @@ use launcher_core::setup::Left;
 
 use super::*;
 
+mod feedback;
 mod online;
 mod packs;
 

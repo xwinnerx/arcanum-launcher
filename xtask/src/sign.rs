@@ -144,6 +144,23 @@ mod tests {
         fs::remove_dir_all(folder).unwrap();
     }
 
+    #[test]
+    #[ignore = "runs node"]
+    fn the_script_of_the_table_does_what_it_should() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let mut node = Command::new("node");
+        let done = node
+            .arg("--test")
+            .arg(root.join("feedback/test.mjs"))
+            .output()
+            .unwrap();
+        assert!(
+            done.status.success(),
+            "{}",
+            String::from_utf8_lossy(&done.stdout)
+        );
+    }
+
     /// At GitHub the list is signed by a script: the libraries this program is built with are kept away from the key there.
     #[test]
     #[ignore = "runs node"]

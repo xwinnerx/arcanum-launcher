@@ -10,7 +10,7 @@ use crate::card::{
 };
 use crate::port::Lang;
 use crate::release::Stock;
-use crate::report::Draft;
+use crate::report::{Draft, NotSent};
 use crate::settings::Settings;
 use crate::setup::{Left, Next, Setup, Stage, Step, What};
 
@@ -80,6 +80,12 @@ pub enum Why {
 pub enum Note {
     Saved(PathBuf),
     NotSaved(Why),
+    /// It is saved and on its way.
+    Sending,
+    /// It is there under this number.
+    Sent(u32),
+    /// It is kept in that folder.
+    NotSent(PathBuf, NotSent),
     NotShown(Why),
     NoLog,
     NotKept(Why),
@@ -118,6 +124,8 @@ pub struct Model {
     pub attached: Attached,
     /// There is a letter that is not saved yet, in an open form or in one that was closed: only the window has its text.
     pub letter: bool,
+    /// How many pieces of feedback were saved since the window was opened: by it the form knows that its own is.
+    pub saved: usize,
     pub settings: Settings,
     /// The launcher is being installed or taken away: the window shows only that.
     pub setup: Option<Setup>,
@@ -187,6 +195,11 @@ pub enum Event {
     NotLoaded(usize, NotLoaded),
     Attached(Attached),
     Saved(Result<PathBuf, Why>),
+    /// It is saved, and now it is sent.
+    Sending,
+    Sent(Result<u32, (PathBuf, NotSent)>),
+    /// What waited since an earlier time is there now; the last of it under this number.
+    SentLate(u32),
     NotShown(Why),
     NoLog,
     /// The saves were not copied yet.
@@ -236,6 +249,10 @@ pub enum Task {
     Show(Place),
     LookAtFiles(usize),
     Save(usize, Draft, Lang),
+    /// Save it, and send it.
+    Send(usize, Draft, Lang),
+    /// Send what could not be sent before.
+    SendWaiting,
     Keep(Settings),
 }
 
@@ -257,6 +274,7 @@ impl Model {
             note: None,
             attached: Attached::default(),
             letter: false,
+            saved: 0,
             settings,
             setup: None,
         };
@@ -265,9 +283,15 @@ impl Model {
                 let disk = [Task::LookAtDisk(at), Task::LookForNewer(at)];
                 model.search(at).into_iter().chain(disk)
             })
-            .chain([Task::LookForOwn])
+            .chain([Task::LookForOwn, Task::SendWaiting])
             .collect();
         (model, tasks)
+    }
+
+    /// Is there an address feedback about that game is sent to?
+    pub fn sends(&self) -> bool {
+        let game = self.games.get(self.about);
+        game.is_some_and(|game| game.port.feedback.is_some())
     }
 
     fn search(&self, at: usize) -> Option<Task> {
@@ -312,7 +336,13 @@ impl Model {
             Msg::Show(place) => return vec![Task::Show(place)],
             Msg::Send(draft) if draft.is_told() => {
                 self.over = None;
-                return vec![Task::Save(self.about, draft, self.lang)];
+                // what is told next is about this one
+                self.note = None;
+                let (about, lang) = (self.about, self.lang);
+                return vec![match self.sends() {
+                    true => Task::Send(about, draft, lang),
+                    false => Task::Save(about, draft, lang),
+                }];
             }
             Msg::Send(_) => {}
             Msg::UpdateOwn => return self.update_own(),
@@ -463,8 +493,21 @@ impl Model {
     fn happened(&mut self, event: Event) -> Vec<Task> {
         match event {
             Event::Attached(attached) => self.attached = attached,
-            Event::Saved(Ok(folder)) => self.note = Some(Note::Saved(folder)),
+            Event::Saved(Ok(folder)) => {
+                self.saved += 1;
+                self.note = Some(Note::Saved(folder));
+            }
             Event::Saved(Err(why)) => self.note = Some(Note::NotSaved(why)),
+            Event::Sending => {
+                self.saved += 1;
+                self.note = Some(Note::Sending);
+            }
+            Event::Sent(Ok(number)) => self.note = Some(Note::Sent(number)),
+            Event::Sent(Err((folder, why))) => self.note = Some(Note::NotSent(folder, why)),
+            // nobody waits for it: what is told already stays
+            Event::SentLate(number) => {
+                self.note.get_or_insert(Note::Sent(number));
+            }
             Event::NotShown(why) => self.note = Some(Note::NotShown(why)),
             Event::NoLog => self.note = Some(Note::NoLog),
             Event::NoCopies => self.note = Some(Note::NoCopies),
@@ -939,7 +982,8 @@ mod tests {
                 Task::Search(0, Some("D:/A".into())),
                 Task::LookAtDisk(0),
                 Task::LookForNewer(0),
-                Task::LookForOwn
+                Task::LookForOwn,
+                Task::SendWaiting
             ]
         );
     }
@@ -1245,6 +1289,26 @@ mod tests {
         assert_eq!(model.over, None);
         model.update(Msg::Happened(Event::Saved(Ok("C:/L/reports/0001".into()))));
         assert_eq!(model.note, Some(Note::Saved("C:/L/reports/0001".into())));
+    }
+
+    #[test]
+    fn feedback_is_sent_where_there_is_an_address() {
+        let mut model = model(ready());
+        model.games[0].port.feedback = Some("https://x/".to_owned());
+        model.update(Msg::Open(Over::Report));
+        let tasks = model.update(Msg::Send(told("да")));
+        assert_eq!(tasks, [Task::Send(0, told("да"), Lang::Ru)]);
+        model.update(Msg::Happened(Event::Sending));
+        assert_eq!(model.note, Some(Note::Sending));
+        let kept = ("C:/L/reports/0001".into(), NotSent::NoConnection);
+        model.update(Msg::Happened(Event::Sent(Err(kept.clone()))));
+        assert_eq!(model.note, Some(Note::NotSent(kept.0, kept.1)));
+        // what is sent late takes the place of nothing
+        model.update(Msg::Happened(Event::SentLate(3)));
+        assert!(matches!(model.note, Some(Note::NotSent(..))));
+        model.note = None;
+        model.update(Msg::Happened(Event::SentLate(3)));
+        assert_eq!(model.note, Some(Note::Sent(3)));
     }
 
     #[test]

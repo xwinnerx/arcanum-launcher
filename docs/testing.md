@@ -39,6 +39,8 @@ The steps of others are named by their commit, not by a tag that can be moved.
   another version has already, and packs that are not whole.
 - **Installing the launcher**: into a temporary folder and under a key of its own in the registry, both gone after the test. Windows
   itself reads the shortcut and opens it, with Russian letters in the path.
+- **Sending feedback**: tests of `engine` with a server on this computer that takes it, refuses it and hangs up. The script of the table is tried
+  by `node --test feedback/test.mjs` with a small Google in memory (`feedback/google.mjs`); one test sends to it from the launcher.
 - **Updating the launcher**: tests of `engine` replace an installed launcher and one that still runs; the start of one program by the other
   is seen only by `cargo xtask live-update`.
 - **The internet**: tests of `engine` have a server of their own that breaks off, begins anew, lies and goes away. The real GitHub is asked by

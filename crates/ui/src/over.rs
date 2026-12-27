@@ -7,7 +7,7 @@ use egui::{
 };
 use launcher_core::card::{Deed, NotAsked, NotLoaded, Trouble};
 use launcher_core::model::{Busy, Msg, Note, Over, Page, Place, Why};
-use launcher_core::report::{Draft, Kind};
+use launcher_core::report::{Draft, Kind, NotSent, SAVE_MOST};
 
 use crate::draw::{self, BODY, Button, HEADING, Hand, SMALL};
 use crate::theme::{self, ACCENT, Weight};
@@ -64,7 +64,11 @@ fn report(ui: &mut Ui, inner: Rect, draft: &mut Draft, scene: &mut Scene<'_>) ->
         HEADING,
     );
     let note = inner.min + vec2(0.0, 30.0);
-    draw::cut(&painter, note, inner.width(), words.feedback_note, SMALL);
+    let (goes, name) = match scene.model.sends() {
+        true => (words.feedback_goes, words.send),
+        false => (words.feedback_note, words.keep),
+    };
+    draw::cut(&painter, note, inner.width(), goes, SMALL);
     kinds(ui, inner.min + vec2(0.0, 60.0), draft, scene);
 
     let mut y = inner.top() + 105.0;
@@ -118,13 +122,13 @@ fn report(ui: &mut Ui, inner: Rect, draft: &mut Draft, scene: &mut Scene<'_>) ->
     }
 
     let row = inner.with_min_y(inner.bottom() - HIGH);
-    let width = draw::width(ui, words.keep, draw::LABEL) + 32.0;
+    let width = draw::width(ui, name, draw::LABEL) + 32.0;
     let save = row.with_min_x(row.right() - width);
     let told = draft.is_told();
     let mut sent = false;
     if !told {
-        draw::button_off(ui, save, words.keep);
-    } else if draw::button(ui, id("save"), save, Button::Main(ACCENT), words.keep) {
+        draw::button_off(ui, save, name);
+    } else if draw::button(ui, id("save"), save, Button::Main(ACCENT), name) {
         scene.say(Msg::Send(draft.clone()));
         sent = true;
     }
@@ -257,6 +261,7 @@ fn field(ui: &mut Ui, rect: Rect, name: &str, text: &mut String, hint: &str, man
 fn attached(ui: &Ui, inner: Rect, y: f32, draft: &mut Draft, scene: &mut Scene<'_>) -> f32 {
     const ROW: f32 = 34.0;
     let (words, about) = (scene.words, scene.model.about);
+    let sends = scene.model.sends();
     let files = &scene.model.attached;
     if files.log.is_none() && files.save.is_none() {
         let hand = BODY.coloured(theme::MUTED);
@@ -276,8 +281,15 @@ fn attached(ui: &Ui, inner: Rect, y: f32, draft: &mut Draft, scene: &mut Scene<'
         let box_at = pos2(inner.left(), y + 7.0);
         let (words_at, _) = draw::check(ui, id(("attach", &place)), box_at, on, name, ACCENT);
         let size_at = pos2(words_at.right() + 10.0, y + 17.0);
-        let size = words.size(size);
-        draw::text(ui.painter(), size_at, Align2::LEFT_CENTER, &size, SMALL);
+        let stays = matches!(place, Place::LastSave(_)) && sends && size > SAVE_MOST;
+        let (size, hand) = match stays {
+            true => (
+                format!("{}, {}", words.size(size), words.too_large),
+                SMALL.coloured(theme::WARN),
+            ),
+            false => (words.size(size), SMALL),
+        };
+        draw::text(ui.painter(), size_at, Align2::LEFT_CENTER, &size, hand);
         let view = pos2(inner.right(), y + 17.0);
         let hand = SMALL.coloured(ACCENT.fill);
         let link = id(("view", &place));
@@ -393,6 +405,17 @@ pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
         Note::Saved(folder) => {
             let folder = Place::Folder(folder.clone());
             (words.saved.to_owned(), theme::GOOD, Some(folder))
+        }
+        Note::Sending => (words.sending.to_owned(), theme::WARN, None),
+        Note::Sent(number) => (words.sent(*number), theme::GOOD, None),
+        Note::NotSent(folder, why) => {
+            let text = match why {
+                NotSent::NoConnection => words.not_sent_no_connection.to_owned(),
+                NotSent::Full => words.not_sent_full.to_owned(),
+                NotSent::Refused => words.not_sent_refused.to_owned(),
+                NotSent::System(why) => failed(words.not_sent, why),
+            };
+            (text, theme::WARN, Some(Place::Folder(folder.clone())))
         }
         Note::Back(version, at) => {
             let copies = Place::Backups(*at);
