@@ -103,6 +103,9 @@ fn player_words(root: &Path, player: &Path) -> Files {
         (ours.join("GPL-3.0.txt"), "GPL-3.0.txt"),
         (ours.join("ffmpeg.txt"), "README.txt"),
         (ours.join("ffmpeg-libraries.txt"), "LIBRARIES.txt"),
+        (ours.join("ffmpeg-licences.txt"), "LICENCES.txt"),
+        (ours.join("ffmpeg-rav1e.txt"), "LICENCES-rav1e.txt"),
+        (ours.join("ffmpeg-librsvg.txt"), "LICENCES-librsvg.txt"),
     ]
     .map(|(from, name)| (from, format!("player/{name}")))
     .into()
@@ -320,10 +323,19 @@ mod tests {
         let names: Vec<_> = words.iter().map(|(_, name)| name.as_str()).collect();
         assert!(names.contains(&"player/LICENSE.txt"));
         assert!(names.contains(&"player/LIBRARIES.txt"));
+        // every library of the list has its licence there
+        let read = |name: &str| fs::read_to_string(root.join("licences").join(name)).unwrap();
+        let licences = read("ffmpeg-licences.txt");
+        for line in read("ffmpeg-libraries.txt").lines() {
+            if let Some((name, _)) = line.split_once(' ').filter(|_| line.contains("  https:")) {
+                let named = licences.contains(&format!("\n{name} ("));
+                assert!(named, "{name} is without a licence");
+            }
+        }
         let ours = words
             .iter()
             .filter(|(from, _)| from.starts_with(root.join("licences")));
-        assert!(ours.clone().count() >= 3);
+        assert!(ours.clone().count() >= 6);
         for (from, _) in ours {
             assert!(from.is_file(), "{} is not there", from.display());
         }

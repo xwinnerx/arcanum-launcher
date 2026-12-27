@@ -1,7 +1,9 @@
 The libraries that the FFmpeg beside this file was built with, and the headers it was built against: from where each was taken, and at which
 commit. The list is made from the scripts of the build (README.txt names them); some of these may have left nothing in the files.
-Each is the work of its authors, under a licence of its own, which lies with its sources. Those that bring parts of other projects with
-them (shaderc, libjxl, libplacebo, mbedtls, glib, zimg, and rav1e and librsvg with their Rust libraries) name them there.
+Each is the work of its authors, under a licence of its own: LICENCES.txt. Some bring parts of other projects with them (shaderc, libjxl,
+libplacebo, mbedtls, glib, zimg, and rav1e and librsvg with their Rust libraries); those are not in this list, their licences are there too.
+The runtime of GCC 16.2.0 (libgcc, libstdc++, libgomp; https://gcc.gnu.org) is inside as well, under the GNU General Public License, version 3,
+with the GCC Runtime Library Exception, version 3.1.
 
 mingw-std-threads  https://github.com/meganz/mingw-std-threads.git
                    c931bac289dd431f1dd30fc4a5d1a7be36668073
@@ -59,8 +61,6 @@ vmaf               https://github.com/Netflix/vmaf.git
                    159f2da61118d3b9f20f0ae39cf6bfa7a6057a82
 xxhash             https://github.com/Cyan4973/xxHash.git
                    2ec67caeb18ec15ae60c0853174331089acddfc0
-zstd               https://github.com/facebook/zstd.git
-                   9943ea1f2693dc150750b9b90ab728544431091d
 vulkan-headers     https://github.com/KhronosGroup/Vulkan-Headers.git
                    v1.4.372
 vulkan-loader      https://github.com/BtbN/Vulkan-Shim-Loader.git
@@ -81,12 +81,8 @@ chromaprint        https://github.com/acoustid/chromaprint.git
                    3b38c100022bdfb49be7797c4828a476f1621d55
 dav1d              https://code.videolan.org/videolan/dav1d.git
                    5d6387559f488f5f5216b8d057a917979c768e2b
-ffnvcodec          https://github.com/FFmpeg/nv-codec-headers.git
-                   f2053071ea93137255b6dcf42e9b4c9e0965a44e
 nv-codec-headers   https://github.com/FFmpeg/nv-codec-headers.git
                    ced4f8eba3ba5dd431932cba17928f0dffdaeb2b
-nv-codec-headers   https://github.com/FFmpeg/nv-codec-headers.git
-                   833faee5f7b8d3f56444347c587f4aed11ee213f
 gme                https://github.com/libgme/game-music-emu.git
                    579fc3b64ae20fe3c1adbd4561c44c9f222136b9
 kvazaar            https://github.com/ultravideo/kvazaar.git
@@ -115,6 +111,8 @@ librist            https://code.videolan.org/rist/librist.git
                    3f2755d1e0946a256553f024b3d438587ee78ede
 glib               https://github.com/GNOME/glib.git
                    e712095f35f4f4d6398eece956869268b8c7c17c
+proxy-libintl      https://github.com/frida/proxy-libintl.git
+                   33934de09af6a6627eb44e310a8079df009abdbb
 cairo              https://gitlab.freedesktop.org/cairo/cairo.git
                    2b02ee86bd1595c1a354ec676324f7a323189fd3
 pango              https://github.com/GNOME/pango.git

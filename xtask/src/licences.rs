@@ -8,12 +8,46 @@ use std::process::Command;
 
 use crate::Done;
 
-const TARGET: &str = "x86_64-pc-windows-msvc";
 const APACHE: &str = "Apache License";
 /// Some libraries only name this licence; its text is the same for all.
 const MOZILLA: &str = include_str!("../../licences/MPL-2.0.txt");
 /// AccessKit is made after Chromium in part and names this licence, but the libraries come without its text.
 const CHROMIUM: &str = include_str!("../../licences/chromium.txt");
+
+/// These come without the text, which lies only in the projects of their authors.
+const GIVEN: [(&str, &str); 3] = [
+    (
+        "av-metrics",
+        include_str!("../../licences/crates/av-metrics.txt"),
+    ),
+    ("mutants", include_str!("../../licences/crates/mutants.txt")),
+    (
+        "simd_helpers",
+        include_str!("../../licences/crates/simd_helpers.txt"),
+    ),
+];
+
+/// What the licences are collected for.
+pub struct Program<'a> {
+    /// The folder of its project.
+    pub project: &'a Path,
+    pub package: &'a str,
+    /// What is switched on besides its own defaults, by commas.
+    pub features: &'a str,
+    pub target: &'a str,
+}
+
+impl<'a> Program<'a> {
+    /// The launcher or the game: with their own defaults, for the Windows they are built on.
+    pub fn ours(project: &'a Path, package: &'a str) -> Self {
+        Self {
+            project,
+            package,
+            features: "",
+            target: "x86_64-pc-windows-msvc",
+        }
+    }
+}
 
 struct Library {
     name: String,
@@ -22,28 +56,29 @@ struct Library {
     texts: Vec<String>,
 }
 
-/// Writes `file` for the program `package` of the project in `project`.
-pub fn write(project: &Path, package: &str, file: &Path) -> Done {
-    let libraries = libraries(project, package)?;
-    fs::write(file, letter(package, &libraries)?)
+/// Writes `file` for that program.
+pub fn write(program: &Program, file: &Path) -> Done {
+    let libraries = libraries(program)?;
+    fs::write(file, letter(program.package, &libraries)?)
         .map_err(|e| format!("{}: {e}", file.display()))?;
     println!("{}: {} libraries", file.display(), libraries.len());
     Ok(())
 }
 
-fn libraries(project: &Path, package: &str) -> Result<Vec<Library>, String> {
+fn libraries(program: &Program) -> Result<Vec<Library>, String> {
     let out = Command::new(env!("CARGO"))
         .args([
             "tree",
             "--locked",
             "--package",
-            package,
+            program.package,
             "--edges",
             "normal",
         ])
-        .args(["--target", TARGET, "--prefix", "none", "--no-dedupe"])
+        .args(["--features", program.features, "--target", program.target])
+        .args(["--prefix", "none", "--no-dedupe"])
         .args(["--format", "{p}|{l}|{r}"])
-        .current_dir(project)
+        .current_dir(program.project)
         .output()
         .map_err(|e| format!("cargo tree: {e}"))?;
     if !out.status.success() {
@@ -74,6 +109,12 @@ fn libraries(project: &Path, package: &str) -> Result<Vec<Library>, String> {
         let mut texts = texts(&folder);
         if texts.is_empty() && licence == "MPL-2.0" {
             texts.push(MOZILLA.trim_matches('\n').to_owned());
+        }
+        if texts.is_empty() {
+            let given = GIVEN.iter().filter(|(of, _)| *of == name);
+            texts.extend(
+                given.map(|(_, text)| text.replace('\r', "").trim_matches('\n').to_owned()),
+            );
         }
         if name.starts_with("accesskit") && names_chromium(&folder.join("src")) {
             texts.push(CHROMIUM.trim_matches('\n').to_owned());
@@ -241,7 +282,8 @@ mod tests {
     #[test]
     fn what_is_made_after_chromium_says_so() {
         let mut texts = BTreeMap::new();
-        for library in libraries(Path::new(env!("CARGO_MANIFEST_DIR")), "launcher").unwrap() {
+        let launcher = Program::ours(Path::new(env!("CARGO_MANIFEST_DIR")), "launcher");
+        for library in libraries(&launcher).unwrap() {
             texts.insert(library.name.clone(), library.texts.concat());
         }
         let of = |start: &str| {

@@ -79,9 +79,6 @@ Later: mods as add-ons, a site, multiplayer.
 ## Before anything is public
 
 - The enlarged movies of the story: which of them go out with the game is for the owner to say.
-- The libraries built into `ffmpeg` ask for their notices to go with it: the build brings only the licence of `ffmpeg` itself. What is
-  inside and from where is [listed](../licences/ffmpeg-libraries.txt); the texts of those licences are still to be collected, or a build with
-  fewer libraries taken.
 - The game packed by `pack` is to be tried on a second computer, without Visual C++ and `ffmpeg`.
 - Version 0.1.1 in `dist/home/releases` names the user of this computer. `sign` refuses it: it is taken out of the list before that.
 - What else the game owes before it is given away (the tables of names) is in its own project.

@@ -25,7 +25,10 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
         &dist.join("launcher.exe"),
     )?;
 
-    licences::write(root, "launcher", &dist.join("licences.txt"))?;
+    licences::write(
+        &licences::Program::ours(root, "launcher"),
+        &dist.join("licences.txt"),
+    )?;
 
     let exe = game.unwrap_or_else(|| root.join(PROJECT).join(GAME));
     let version: Version = version_of(&project_of(&exe)?)?.parse()?;
@@ -180,7 +183,10 @@ pub fn lay_out(
         },
     };
     fs::create_dir_all(app).map_err(|e| format!("{}: {e}", app.display()))?;
-    licences::write(project, "arc-dat", &app.join("licences.txt"))?;
+    licences::write(
+        &licences::Program::ours(project, "arc-dat"),
+        &app.join("licences.txt"),
+    )?;
     copy(exe, &app.join("arc-dat.exe"))?;
     // the last: with it the launcher takes the folder for a version
     let text = toml::to_string(&build).map_err(|e| e.to_string())?;

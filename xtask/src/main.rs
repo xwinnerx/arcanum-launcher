@@ -28,6 +28,7 @@ cargo xtask icon              crates/app/launcher.ico: draws the icon of the pro
 cargo xtask setup [version]   dist/setup/: the one file that installs the launcher, and beside it the newest version of the game;
                               with a version, the launcher as that one too, to try how it updates itself
 cargo xtask licences          licences/launcher.txt: those of the libraries the launcher is built with
+cargo xtask licences <folder> <package> <features> <file>   those of a Rust part of ffmpeg, whose sources are in that folder
 cargo xtask dist [game.exe]   dist/: the launcher with the game built beside it, ready to be started
 cargo xtask pack <version>
                               the game as that version, as it can be given out: built from its last commit, with the enlarged pictures;
@@ -58,8 +59,19 @@ fn main() -> ExitCode {
         ["setup"] => dist::setup(&root(), None),
         ["setup", newer] => dist::setup(&root(), Some(newer)),
         ["licences"] => {
-            let file = root().join("licences/launcher.txt");
-            licences::write(&root(), "launcher", &file)
+            let root = root();
+            let program = licences::Program::ours(&root, "launcher");
+            licences::write(&program, &root.join("licences/launcher.txt"))
+        }
+        // a part of ffmpeg, which is built with another compiler
+        ["licences", project, package, features, file] => {
+            let program = licences::Program {
+                project: Path::new(project),
+                package,
+                features,
+                target: "x86_64-pc-windows-gnu",
+            };
+            licences::write(&program, Path::new(file))
         }
         ["pack", version] => pack::make(&root(), version),
         ["update"] => pack::launcher(&root(), None),

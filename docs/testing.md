@@ -61,7 +61,18 @@ cargo test -p launcher-engine -- --ignored
 
 `pack` takes it from `ext/ffmpeg`, which git does not keep. It is the build named in [licences/ffmpeg.txt](../licences/ffmpeg.txt), unpacked there
 so that `ext/ffmpeg/bin/ffmpeg.exe` is in its place. It has to be one under the LGPL, whose libraries are files of their own. With another
-build that text and the list of its libraries, [ffmpeg-libraries.txt](../licences/ffmpeg-libraries.txt), are changed too. Without the folder a version is packed without movies.
+build these are changed too:
+
+- `licences/ffmpeg.txt`, and the commit of `ffmpeg` in `licences/ffmpeg.mjs`;
+- [ffmpeg-libraries.txt](../licences/ffmpeg-libraries.txt): the `SCRIPT_REPO` and `SCRIPT_COMMIT` (those with a number too) of each script in
+  `scripts.d` of the build that is on for `win64` and `lgpl` and that something in the build needs, and what a script downloads besides
+  (`meson subprojects download`);
+- `ffmpeg-licences.txt`: `node licences/ffmpeg.mjs <folder>` brings the texts of those libraries and the licences at the heads of their
+  files, and stops at one that has none. What it leaves out of a project (tests, tools, parts that are switched off) is written at its head;
+- `ffmpeg-rav1e.txt` and `ffmpeg-librsvg.txt`: `cargo xtask licences <folder> rav1e capi <file>` and
+  `cargo xtask licences <folder> librsvg-c capi,avif <file>`, with their sources at the commits of the list in those folders.
+
+Without `ext/ffmpeg` a version is packed without movies.
 
 ## Pitfalls
 
