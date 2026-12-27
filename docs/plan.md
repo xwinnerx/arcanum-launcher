@@ -28,7 +28,7 @@ game: it installs, the game starts, the pictures and movies are there, and after
 - The window is moved, stretched by its edges and maximised without covering the taskbar.
 - An update: "Update to …", the bar, Play of the new version, and the way back in the menu of the card.
 - The line in "Apps" with its icon, and removing the launcher there.
-- "Update launcher": the launcher closes, the new one opens and says its version; the shortcuts still work.
+- The shortcuts after "Update launcher". The update itself was tried by the owner on 2026-12-27, from 0.1.4 to 0.1.5 with the files at GitHub.
 - Choosing a folder, and opening folders in Explorer.
 
 ## Permissions
@@ -52,26 +52,24 @@ sending. It never turns a protection off by itself.
 
 ## Next, in this order
 
-1. **An update from the real address.** The launcher is released by a tag ([testing.md](testing.md#at-github)): 0.1.4 was the first, 0.1.5
-   has the fixes of the review after it. The draft of 0.1.3 was passed over and is to be deleted. The repository has been open since
-   2026-12-27; the game stays in its own, private one. To be tried: 0.1.4 offers the newer one and updates itself to it.
-2. **The game at GitHub.** Its versions are put there by hand (`pack`, `sign`), on the owner's word
+1. **The game at GitHub.** Its versions are put there by hand (`pack`, `sign`), on the owner's word
    ([below](#before-anything-is-public)); later its own project does it by a tag. Then the words "not out yet" go from README.md and
    `.github/release-notes.md`.
-3. **Send feedback**, once the owner has decided where to.
-4. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
+2. **Send feedback**, once the owner has decided where to.
+3. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing
    are never in the repository.
-5. **A package for Linux.** The owner wants one file for Unix too. First build and check the game there: it has code for systems other
+4. **A package for Linux.** The owner wants one file for Unix too. First build and check the game there: it has code for systems other
    than Windows, but there is no record of a Linux build. The launcher needs its own folders, search for the original, font and opening of
    folders for Linux (`platform`), and words without "Windows".
-6. **The Russian translation of the game** by a tick on the card. The game has to accept a layer of data over the original; that is work
+5. **The Russian translation of the game** by a tick on the card. The game has to accept a layer of data over the original; that is work
    in its own project.
 
 Later: mods as add-ons, a site, multiplayer.
 
 ## Waits for the owner
 
+- The draft of launcher 0.1.3 at GitHub was passed over. It is to be deleted, and never published: it would become the "latest".
 - The licence of the game.
 - Where feedback goes.
 - Whether a package for macOS is needed: it takes a Mac to build and check it.
