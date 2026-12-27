@@ -21,13 +21,13 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 
 ## To be checked live
 
-Seen only on the screen; the owner checks it:
+Seen only on the screen; the owner checks it. Tried by the owner on 2026-12-27, launcher 0.1.4 from `dist/setup` with version 0.2.0 of the
+game: it installs, the game starts, the pictures and movies are there, and after it ends the card is ready again. Left:
 
-- Play: the game opens, and after it ends the card is ready again.
+- The world of version 0.2.0 with its pictures: the log of that start ends in the menu.
 - The window is moved, stretched by its edges and maximised without covering the taskbar.
 - An update: "Update to …", the bar, Play of the new version, and the way back in the menu of the card.
-- Installing from `dist/setup`: the shortcuts, the line in "Apps" with its icon, removing. It has launcher 0.1.4 and version 0.2.0 of the
-  game with its pictures and movies (2026-12-27): the game installed from it, how it looks, and a movie.
+- The line in "Apps" with its icon, and removing the launcher there.
 - "Update launcher": the launcher closes, the new one opens and says its version; the shortcuts still work.
 - Choosing a folder, and opening folders in Explorer.
 
@@ -56,9 +56,10 @@ sending. It never turns a protection off by itself.
    one. The commits, the documents and the pictures are ready for it. It is opened by the owner, or on
    their word.
 2. **The first release.** All is written: a tag makes a draft of a release ([testing.md](testing.md#at-github)), the launcher takes the
-   list and the files from there. The key is made, and its secret half is in the secrets of the repository (the owner's words). The tag
-   `v0.1.3` is at GitHub. Left: the draft it makes, to be published by the owner; 0.1.4, which knows packs; a trial with the real address,
-   which takes an open repository and a second release, since the first one is installed by hand. The versions of the game are put there
+   list and the files from there. The key is made, and its secret half is in the secrets of the repository (the owner's words). The first
+   one is 0.1.4, which knows packs; 0.1.3 has a tag and is passed over. Left for the owner: to delete the draft of
+   0.1.3 if there is one, and to publish that of 0.1.4. Then an update from the real address, which takes an open repository and a release
+   after it. The versions of the game are put there
    by hand (`pack`, `sign`), on the owner's word ([below](#before-anything-is-public)); later its own project does it by a tag; then the
    words "not out yet" go from README.md and `.github/release-notes.md`.
 3. **Send feedback**, once the owner has decided where to.
