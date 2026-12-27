@@ -10,12 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use launcher_core::build::Build;
 use launcher_core::card::NotLoaded;
 use launcher_core::model::Why;
-use launcher_core::release::{Release, is_inside};
+use launcher_core::release::{Piece, Release, is_inside};
 use launcher_platform::system;
 use sha2::{Digest as _, Sha256};
 use zip::ZipArchive;
 use zip::result::ZipError;
 
+use crate::packs::{self, LISTS, List};
 use crate::patience::{LONG, patiently, shortly};
 use crate::web::{Web, forget};
 
@@ -30,6 +31,23 @@ pub(crate) enum Source<'a> {
         /// The folder for what is not whole yet.
         parts: PathBuf,
     },
+}
+
+impl Source<'_> {
+    /// How much of the way is behind, in per cent, when the files are here and are only to be unpacked.
+    fn share(&self) -> u8 {
+        match self {
+            Source::Folder(_) => 50,
+            Source::Web { .. } => 90,
+        }
+    }
+
+    /// The file is of no more use.
+    fn forget(&self, piece: &Piece) {
+        if let Source::Web { parts, .. } = self {
+            forget(&part(parts, piece));
+        }
+    }
 }
 
 impl fmt::Display for Source<'_> {
@@ -112,18 +130,34 @@ pub(crate) struct Way<'a> {
     tell: &'a dyn Fn(u8),
     done: u64,
     all: u64,
+    /// Where this stretch of the way begins and ends, in per cent.
+    from: u8,
+    to: u8,
     told: u8,
 }
 
 impl<'a> Way<'a> {
     pub(crate) fn new(stop: &'a AtomicBool, tell: &'a dyn Fn(u8), all: u64) -> Way<'a> {
+        Way::up_to(100, stop, tell, all)
+    }
+
+    /// The first stretch of a way, up to so many per cent.
+    fn up_to(to: u8, stop: &'a AtomicBool, tell: &'a dyn Fn(u8), all: u64) -> Way<'a> {
         Way {
             stop,
             tell,
             done: 0,
             all,
+            from: 0,
+            to,
             told: 0,
         }
+    }
+
+    /// The rest of it.
+    fn rest(&mut self, all: u64) {
+        (self.from, self.to) = (self.to, 100);
+        (self.done, self.all) = (0, all);
     }
 
     /// So much has to be done again.
@@ -136,7 +170,9 @@ impl<'a> Way<'a> {
             return Err(Failed::Stopped);
         }
         self.done += bytes;
-        let percent = (self.done.min(self.all) * 100 / self.all.max(1)) as u8;
+        let long = u128::from(self.to - self.from);
+        let gone = u128::from(self.done.min(self.all)) * long / u128::from(self.all.max(1));
+        let percent = self.from + gone as u8;
         if percent != self.told {
             self.told = percent;
             (self.tell)(percent);
@@ -157,7 +193,7 @@ pub(crate) fn install(
 ) -> Result<(), Failed> {
     clear(aside)?;
     fs::create_dir_all(aside)?;
-    let done = unpacked(release, source, aside, stop, tell).and_then(|folder| {
+    let done = unpacked(release, source, versions, aside, stop, tell).and_then(|folder| {
         fs::create_dir_all(versions)?;
         let place = versions.join(release.version.to_string());
         // what is there is no whole version: a whole one is not installed again
@@ -173,11 +209,10 @@ pub(crate) fn install(
     if let Err(e) = clear(aside) {
         log::warn!("{}: {e}", aside.display());
     }
-    // whole as it is, it is not brought again when the disk was full or the player stopped it
-    if let Source::Web { parts, .. } = source
-        && matches!(done, Ok(()) | Err(Failed::Damaged(_)))
-    {
-        forget(&part(parts, release));
+    // whole as they are, they are not brought again when the disk was full or the player stopped it
+    if done.is_ok() {
+        source.forget(&release.own());
+        release.packs.iter().for_each(|pack| source.forget(pack));
     }
     done
 }
@@ -192,18 +227,15 @@ pub(crate) fn program(
     tell: &dyn Fn(u8),
 ) -> Result<(), Failed> {
     let brought = || {
-        if is_whole(to, release) {
+        let program = release.own();
+        if is_whole(to, &program) {
             return Ok(());
         }
         clear(aside)?;
         fs::create_dir_all(aside)?;
         let never = AtomicBool::new(false);
-        let file = take(
-            release,
-            source,
-            to,
-            &mut Way::new(&never, tell, release.size),
-        )?;
+        let mut way = Way::new(&never, tell, release.size);
+        let file = take(&program, source, to, &mut way)?;
         if file != to {
             shortly(|| fs::rename(&file, to))?;
         }
@@ -243,36 +275,90 @@ fn moved(from: &Path, to: &Path, stop: &AtomicBool) -> Result<(), Failed> {
     })
 }
 
-/// The folder in `aside` with the version, whole and compared.
+/// The folder in `aside` with the version, whole and compared. Of its packs only those are brought that no version in `versions` has.
 fn unpacked(
     release: &Release,
     source: &Source<'_>,
+    versions: &Path,
     aside: &Path,
     stop: &AtomicBool,
     tell: &dyn Fn(u8),
 ) -> Result<PathBuf, Failed> {
-    // the other half is the unpacking
-    let mut way = Way::new(stop, tell, release.size.saturating_mul(2));
-    let archive = take(release, source, &aside.join("archive.zip"), &mut way)?;
+    let own = release.own();
+    let (mut here, mut coming) = (vec![], vec![(&own, false)]);
+    for pack in &release.packs {
+        match packs::find(versions, pack) {
+            Some(it) => here.push((pack, it)),
+            None => coming.push((pack, true)),
+        }
+    }
 
-    let mut zip = ZipArchive::new(BufReader::new(File::open(&archive)?))?;
+    let all = (coming.iter()).fold(0_u64, |all, (piece, _)| all.saturating_add(piece.size));
+    let mut way = Way::up_to(source.share(), stop, tell, all);
+    let mut archives = vec![];
+    for (n, (piece, is_pack)) in coming.into_iter().enumerate() {
+        let archive = take(piece, source, &aside.join(format!("{n}.zip")), &mut way)?;
+        archives.push((piece, is_pack, archive));
+    }
+
+    let folder = aside.join("version");
+    fs::create_dir(&folder)?;
+    // of what is wrong nothing can be used; the others are as they should be
+    let spoiled = |piece: &Piece, e: Failed| {
+        if matches!(e, Failed::Damaged(_)) {
+            source.forget(piece);
+        }
+        e
+    };
+    let (mut zips, mut inside) = (vec![], 0);
+    for (piece, is_pack, archive) in &archives {
+        let (zip, size) = opened(archive).map_err(|e| spoiled(piece, e))?;
+        zips.push((*piece, *is_pack, zip));
+        inside += size;
+    }
+    way.rest(inside);
+    let mut program = List::default();
+    for (piece, is_pack, mut zip) in zips {
+        let list = poured(&mut zip, &folder, &mut way).map_err(|e| spoiled(piece, e))?;
+        match is_pack {
+            true => list.write(&folder, piece)?,
+            false => program = list,
+        }
+    }
+    for (pack, it) in &here {
+        it.share(pack, &folder, || way.on(0))?;
+    }
+    check(release, &folder, |name| program.has(name)).map_err(|e| spoiled(&own, e))?;
+    Ok(folder)
+}
+
+type Zip = ZipArchive<BufReader<File>>;
+
+/// An archive, and how much is in it.
+fn opened(archive: &Path) -> Result<(Zip, u64), Failed> {
+    let mut zip = ZipArchive::new(BufReader::new(File::open(archive)?))?;
     // of two entries with one name only the last would be seen
     if zip.has_duplicate_names() {
         return Err(Failed::Damaged("two entries of one name".to_owned()));
     }
-    let folder = aside.join("version");
-    fs::create_dir(&folder)?;
-    let inside: u64 = (0..zip.len())
+    let inside = (0..zip.len())
         .map(|at| zip.by_index_raw(at).map(|file| file.size()))
         .sum::<Result<u64, _>>()?;
-    // half of the way is behind, whatever the files take unpacked
-    way.done = inside.max(1);
-    way.all = 2 * inside.max(1);
+    Ok((zip, inside))
+}
+
+/// Unpacks an archive into a folder, in which there may be others already. The list is of what came out of it.
+fn poured(zip: &mut Zip, folder: &Path, way: &mut Way<'_>) -> Result<List, Failed> {
+    let mut list = List::default();
     for at in 0..zip.len() {
         let mut file = zip.by_index(at)?;
         let name = file.name()?.trim_end_matches('/').to_owned();
         if !is_inside(&name) {
             return Err(Failed::Damaged(format!("{name:?} leads out of the folder")));
+        }
+        let first = name.split('/').next().unwrap_or_default();
+        if first.eq_ignore_ascii_case(LISTS) {
+            return Err(Failed::Damaged(format!("{name:?} is the launcher's own")));
         }
         let place = folder.join(&name);
         if file.is_dir() {
@@ -282,29 +368,30 @@ fn unpacked(
         if !file.is_file() {
             return Err(Failed::Damaged(format!("{name:?} is no file")));
         }
-        fs::create_dir_all(place.parent().unwrap_or(&folder))?;
+        fs::create_dir_all(place.parent().unwrap_or(folder))?;
         // names that differ only in their capitals are one file on Windows
         let mut out = File::create_new(&place).map_err(|e| match e.kind() {
             io::ErrorKind::AlreadyExists => Failed::Damaged(format!("{name:?} is there twice")),
             _ => Failed::System(e),
         })?;
-        pour(&mut file, &mut out, &mut way, |_| ())?;
+        let mut size = 0;
+        pour(&mut file, &mut out, way, |bytes| size += bytes.len() as u64)?;
         out.sync_all()?;
+        list.add(size, &name);
     }
-    check(release, &folder, |name| zip.index_for_name(name).is_some())?;
-    Ok(folder)
+    Ok(list)
 }
 
-/// The file of a version, whole and compared, in the launcher's own folder: at `to`, or where it was brought from the internet.
+/// A file of a version, whole and compared, in the launcher's own folder: at `to`, or where it was brought from the internet.
 fn take(
-    release: &Release,
+    piece: &Piece,
     source: &Source<'_>,
     to: &Path,
     way: &mut Way<'_>,
 ) -> Result<PathBuf, Failed> {
     match source {
         Source::Folder(folder) => {
-            copy(release, &folder.join(&release.archive), to, way)?;
+            copy(piece, &folder.join(&piece.archive), to, way)?;
             Ok(to.to_owned())
         }
         Source::Web {
@@ -312,25 +399,25 @@ fn take(
             address,
             parts,
         } => {
-            let part = part(parts, release);
-            let address = format!("{address}{}", release.archive);
-            web.bring(&address, release, &part, way)?;
+            let part = part(parts, piece);
+            let address = format!("{address}{}", piece.archive);
+            web.bring(&address, piece, &part, way)?;
             Ok(part)
         }
     }
 }
 
 /// By its sum and not by its name: a part of one file is never gone on with as another.
-fn part(parts: &Path, release: &Release) -> PathBuf {
-    parts.join(release.sha256.to_ascii_lowercase())
+fn part(parts: &Path, piece: &Piece) -> PathBuf {
+    parts.join(piece.sha256.to_ascii_lowercase())
 }
 
 /// The archive, copied to the launcher's own folder and compared on the way: what is unpacked is what was compared.
-fn copy(release: &Release, from: &Path, to: &Path, way: &mut Way<'_>) -> Result<(), Failed> {
+fn copy(piece: &Piece, from: &Path, to: &Path, way: &mut Way<'_>) -> Result<(), Failed> {
     let mut from = shortly(|| File::open(from)).map_err(Failed::Unread)?;
     let size = from.metadata().map_err(Failed::Unread)?.len();
-    if size != release.size {
-        let wanted = release.size;
+    if size != piece.size {
+        let wanted = piece.size;
         return Err(Failed::Damaged(format!("{size} bytes and not {wanted}")));
     }
     let mut sum = Sha256::new();
@@ -338,14 +425,14 @@ fn copy(release: &Release, from: &Path, to: &Path, way: &mut Way<'_>) -> Result<
         sum.update(bytes);
     })?;
     let sum = hex(&sum.finalize());
-    if !sum.eq_ignore_ascii_case(&release.sha256) {
+    if !sum.eq_ignore_ascii_case(&piece.sha256) {
         return Err(Failed::Damaged(format!("SHA-256 is {sum}")));
     }
     Ok(())
 }
 
-/// Is this the archive the list tells of?
-pub(crate) fn is_whole(archive: &Path, release: &Release) -> bool {
+/// Is this the file the list tells of?
+pub(crate) fn is_whole(archive: &Path, piece: &Piece) -> bool {
     let sum = || -> io::Result<String> {
         let (mut from, mut sum) = (shortly(|| File::open(archive))?, Sha256::new());
         let mut part = vec![0; 256 * 1024];
@@ -356,8 +443,8 @@ pub(crate) fn is_whole(archive: &Path, release: &Release) -> bool {
             }
         }
     };
-    archive.metadata().is_ok_and(|it| it.len() == release.size)
-        && sum().is_ok_and(|sum| sum.eq_ignore_ascii_case(&release.sha256))
+    archive.metadata().is_ok_and(|it| it.len() == piece.size)
+        && sum().is_ok_and(|sum| sum.eq_ignore_ascii_case(&piece.sha256))
 }
 
 pub(crate) use launcher_core::signed::hex;

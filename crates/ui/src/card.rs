@@ -148,20 +148,26 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
             (vec![(why, warn)], None)
         }
         (None, Card::Installable(version)) => {
-            let text = format!(
-                "{} · {}",
-                words.version_only(version),
-                original(game, words)
-            );
-            (vec![(text, SMALL)], None)
+            // before the button is pressed: it may take an hour, and room on the disk
+            let size = game.to_bring(version).map(|size| words.size(size));
+            let text = [
+                Some(words.version_only(version)),
+                size,
+                Some(original(game, words)),
+            ];
+            let text: Vec<String> = text.into_iter().flatten().collect();
+            (vec![(text.join(" · "), SMALL)], None)
         }
         (None, Card::Newer(version)) => {
             let have = game.build.as_ref().map(|b| words.version_only(b.version));
             let have = format!("{} · {} ", have.unwrap_or_default(), words.out());
-            let texts = vec![
+            let mut texts = vec![
                 (have, SMALL),
                 (version.to_string(), SMALL.coloured(accent.fill)),
             ];
+            if let Some(size) = game.to_bring(version) {
+                texts.push((format!(" · {}", words.size(size)), SMALL));
+            }
             (texts, Some((words.whats_new, Msg::Go(Page::News))))
         }
         (None, _) => {

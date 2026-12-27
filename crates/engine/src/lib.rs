@@ -2,6 +2,7 @@
 
 mod install;
 pub mod own;
+mod packs;
 mod patience;
 mod reports;
 mod saves;
@@ -628,9 +629,10 @@ fn versions(folder: &Path) -> Vec<(Build, PathBuf)> {
     (entries.map(|entry| entry.path()))
         .filter_map(|app| {
             let text = fs::read_to_string(app.join("game.toml")).ok()?;
-            let build = Build::read(&text)
+            let mut build = Build::read(&text)
                 .inspect_err(|e| log::warn!("{}: {e}", app.display()))
                 .ok()?;
+            build.packs = packs::of(&app);
             let named = app.file_name()? == build.version.to_string().as_str();
             (named && app.join(&build.run.exe).is_file()).then_some((build, app))
         })

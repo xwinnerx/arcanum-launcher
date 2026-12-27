@@ -29,7 +29,8 @@ Code, documents and commit messages are in English. The words the player sees ar
 
 ## Never
 
-- Write into the folder of the original, or give away its files or anything made from them.
+- Write into the folder of the original, or give away its files. The enlarged pictures and movies go out with a version of the game only
+  ([why](docs/adr/0004-own-copy-of-the-original.md)), and never into this repository.
 - Name a program as the author of a commit: the author is the person who answers for it. One that helped may stand under it as a
   co-author.
 - Commit keys, passwords, or paths with the name of a user.

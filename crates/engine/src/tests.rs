@@ -6,13 +6,14 @@ use launcher_core::OWN;
 use launcher_core::build::Run;
 use launcher_core::model::Why;
 use launcher_core::port::Lang;
-use launcher_core::release::Release;
+use launcher_core::release::{Piece, Release};
 use launcher_core::report::Draft;
 use launcher_core::setup::Left;
 
 use super::*;
 
 mod online;
+mod packs;
 
 struct Stage {
     folder: PathBuf,
@@ -72,6 +73,7 @@ impl Stage {
                 args: ["/c", r".\game.cmd", "{saves}"].map(str::to_owned).to_vec(),
                 env: [("ORIGINAL".to_owned(), "{original}".to_owned())].into(),
             },
+            packs: vec![],
         };
         fs::write(app.join("game.toml"), toml_of(&build)).unwrap();
         build
@@ -336,14 +338,8 @@ fn publish(stage: &Stage, version: &str, files: &[(&str, &str)]) -> Release {
     let folder = stage.engine.0.home.releases("arcanum");
     fs::create_dir_all(&folder).unwrap();
     let archive = format!("arcanum-{version}.zip");
-    let mut zip = zip::ZipWriter::new(File::create(folder.join(&archive)).unwrap());
-    for (name, text) in files {
-        zip.start_file(*name, zip::write::SimpleFileOptions::default())
-            .unwrap();
-        zip.write_all(text.as_bytes()).unwrap();
-    }
-    zip.finish().unwrap();
-    let bytes = fs::read(folder.join(&archive)).unwrap();
+    let bytes = zipped(files);
+    fs::write(folder.join(&archive), &bytes).unwrap();
     let release = Release {
         version: version.parse().unwrap(),
         built: None,
@@ -352,9 +348,28 @@ fn publish(stage: &Stage, version: &str, files: &[(&str, &str)]) -> Release {
         sha256: sum(&bytes),
         launcher: None,
         news: None,
+        packs: vec![],
     };
     list(stage, &release);
     release
+}
+
+fn zipped(files: &[(&str, &str)]) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(io::Cursor::new(vec![]));
+    for (name, text) in files {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+fn piece(archive: &str, bytes: &[u8]) -> Piece {
+    Piece {
+        archive: archive.to_owned(),
+        size: bytes.len() as u64,
+        sha256: sum(bytes),
+    }
 }
 
 fn sum(bytes: &[u8]) -> String {
@@ -701,15 +716,32 @@ fn the_packed_version_is_installed() {
     );
     fs::create_dir_all(&to).unwrap();
     for entry in fs::read_dir(from).expect("cargo xtask pack").flatten() {
-        fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+        // gigabytes: the same files under another name will do
+        let (from, to) = (entry.path(), to.join(entry.file_name()));
+        fs::hard_link(&from, &to)
+            .or_else(|_| fs::copy(from, to).map(drop))
+            .unwrap();
     }
     let Listed::List(list) = listed(&stage.engine.0.home.releases("arcanum")) else {
         panic!("no list")
     };
     let version = list.newest().unwrap().version.to_string();
+    let begun = std::time::Instant::now();
     let (event, _) = stage.load(&version);
     assert!(matches!(event, Event::Loaded(0, _)), "{event:?}");
-    assert_eq!(stage.folders(), [version]);
+    println!("installed in {:?}", begun.elapsed());
+    assert_eq!(stage.folders(), [version.as_str()]);
+    // whatever it is told of is there
+    let home = &stage.engine.0.home;
+    let (build, app) = versions(&home.versions("arcanum")).remove(0);
+    let start = build.run.start(&Places {
+        app: &app,
+        original: Path::new(""),
+        saves: Path::new(""),
+    });
+    for (name, value) in start.env.iter().filter(|(_, value)| !value.is_empty()) {
+        assert!(Path::new(value).exists(), "{name}: {}", value.display());
+    }
 }
 
 /// The launcher installed into the folder of the stage, under a key of its own in the registry.
@@ -1046,6 +1078,7 @@ fn publish_own(stage: &Stage, version: &str, bytes: &[u8]) -> Release {
         sha256: sum(bytes),
         launcher: None,
         news: None,
+        packs: vec![],
     };
     fs::write(folder.join(&release.archive), bytes).unwrap();
     let list = Releases {

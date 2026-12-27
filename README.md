@@ -48,8 +48,9 @@
 ## What it does
 
 - **Play**: finds the original (GOG, Steam or a folder the player chooses), starts the game, keeps its log, tells when it crashed.
-- **Install and update**: the launcher asks GitHub what is new when it opens, and downloads when the player presses the button. The saves
-  are copied, and the version before can be played again.
+- **Install and update**: the launcher asks GitHub what is new when it opens, and downloads when the player presses the button: the game,
+  its enlarged pictures and movies, all but the original. The first time that is about 3.4 GB, and takes 8 GB of room while it is
+  installed; an update brings only what has changed. The saves are copied, and the version before can be played again.
 - **Feedback**: saved to a folder, with the logs and the last save if the player wants.
 - **Installs itself**: one file, no administrator rights; shortcuts, and removal through "Apps".
 - **Updates itself**: by a button.
@@ -82,7 +83,7 @@ cargo xtask dist
 `dist` puts the launcher and the game together. Saves, settings and feedback live in `dist/home`: **do not delete the `dist` folder**.
 Running `dist` again does not touch them.
 
-`cargo xtask pack 0.1.1` packs the game as a newer version, for the launcher in `dist` to offer it; `cargo xtask update 0.2.0` does the
+`cargo xtask pack 0.2.0` packs the game as a newer version, for the launcher in `dist` to offer it; `cargo xtask update 0.2.0` does the
 same with the launcher itself. All commands are in [docs/testing.md](docs/testing.md).
 
 ## Licences

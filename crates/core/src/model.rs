@@ -788,6 +788,7 @@ mod tests {
             sha256: String::new(),
             launcher: None,
             news: None,
+            packs: vec![],
         });
         let list = Releases { all: all.collect() };
         Msg::Happened(Event::OwnListed(Listed::List(list)))
@@ -1081,6 +1082,7 @@ mod tests {
             sha256: String::new(),
             launcher: None,
             news: None,
+            packs: vec![],
         });
         Listed::List(Releases { all: all.collect() })
     }

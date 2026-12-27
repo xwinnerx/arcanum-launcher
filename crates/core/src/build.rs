@@ -8,6 +8,8 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::release::Piece;
+
 /// `0.3.1`: three numbers, compared as numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(try_from = "String", into = "String")]
@@ -67,6 +69,9 @@ pub struct Build {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built: Option<String>,
     pub run: Run,
+    /// The packs that are in its folder, by their SHA-256: who installed them knows, not the file.
+    #[serde(skip)]
+    pub packs: Vec<String>,
 }
 
 /// The command that starts the game. In its arguments and variables `{app}` is the folder of this version, `{original}` that of the
@@ -96,6 +101,10 @@ pub struct Start {
 }
 
 impl Build {
+    pub fn has(&self, pack: &Piece) -> bool {
+        (self.packs.iter()).any(|sum| sum.eq_ignore_ascii_case(&pack.sha256))
+    }
+
     pub fn read(text: &str) -> Result<Build, String> {
         let build: Build = toml::from_str(text).map_err(|e| e.to_string())?;
         let run = &build.run;
@@ -222,6 +231,7 @@ mod tests {
                 args: vec!["game".to_owned()],
                 env: BTreeMap::new(),
             },
+            packs: vec![],
         };
         assert_eq!(Build::read(&toml::to_string(&build).unwrap()), Ok(build));
     }

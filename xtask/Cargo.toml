@@ -12,6 +12,7 @@ workspace = true
 getrandom.workspace = true
 image.workspace = true
 launcher-core.workspace = true
+serde.workspace = true
 sha2.workspace = true
 toml.workspace = true
 zip.workspace = true

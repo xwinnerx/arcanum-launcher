@@ -7,8 +7,8 @@
 | `cargo xtask shots` | frames of the pages and of all states of the card in `shots/`, without a window or the video card |
 | `cargo xtask live <file.png> [seconds]` | opens the real window of the release build for a second, or for so many, takes a picture of it and closes it; with `setup` or `uninstall` at the end it is the window that installs or removes, and nothing is installed. Tell the owner first: a window that goes away by itself looks like a failure |
 | `cargo xtask licences` | `licences/launcher.txt`: the licences of the libraries; an error when one has no text |
-| `cargo xtask pack <version>` | the game as that version in `dist/home/releases`: the launcher in `dist/` offers it as an update when it is newer than what is installed there |
-| `cargo xtask setup [version]` | `dist/setup/`: made anew: the file that installs the launcher, and beside it the packed versions of the game, without which it is not made. Both go together. With a version, the launcher goes along as that one too, for the installed one to update itself to. Not to be given out yet: the game names the folders of this computer |
+| `cargo xtask pack <version>` | the game as that version in `dist/home/releases`, as it can be given out: built from the last commit of its project, with the pictures and movies in packs. The first time takes three minutes and 4 GB in `target/packs`, later only what has changed is packed. The launcher in `dist/` offers it as an update when it is newer than what is installed there |
+| `cargo xtask setup [version]` | `dist/setup/`: made anew: the file that installs the launcher, and beside it the newest packed version of the game, without which it is not made. Both go together. With a version, the launcher goes along as that one too, for the installed one to update itself to. |
 | `cargo xtask update [version]` | the launcher as that version (without one, as that of the sources) in `dist/home/releases/launcher`: the launcher in `dist/` offers to update itself when it is newer |
 | `cargo xtask release [tag]` | `target/release-files/`: the launcher and its list as they are given out. A tag that is not that of the version in `Cargo.toml` is an error |
 | `cargo xtask key` | the key versions are signed with, made once: the secret half goes to a file in the owner's own folder, the public one to `crates/core/release.pub`. Only the owner runs it |
@@ -33,7 +33,8 @@ The steps of others are named by their commit, not by a tag that can be moved.
 - **Transitions and words**: tests of `core`.
 - **The search for the original, the start, feedback**: tests of `platform` and `engine` in a temporary folder, with a command of Windows
   in place of the game.
-- **Installing**: tests of `engine` make archives of their own: a right one, a damaged one, one that leads out of its folder.
+- **Installing**: tests of `engine` make archives of their own: a right one, a damaged one, one that leads out of its folder; packs that
+  another version has already, and packs that are not whole.
 - **Installing the launcher**: into a temporary folder and under a key of its own in the registry, both gone after the test. Windows
   itself reads the shortcut and opens it, with Russian letters in the path.
 - **Updating the launcher**: tests of `engine` replace an installed launcher and one that still runs; the start of one program by the other
@@ -49,6 +50,12 @@ The steps of others are named by their commit, not by a tag that can be moved.
 ```sh
 cargo test -p launcher-engine -- --ignored
 ```
+
+## The program that plays the movies
+
+`pack` takes it from `ext/ffmpeg`, which git does not keep. It is the build named in [licences/ffmpeg.txt](../licences/ffmpeg.txt), unpacked there
+so that `ext/ffmpeg/bin/ffmpeg.exe` is in its place. It has to be one under the LGPL, whose libraries are files of their own. With another
+build that text is changed too. Without the folder a version is packed without movies.
 
 ## Pitfalls
 

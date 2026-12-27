@@ -52,7 +52,7 @@ impl Engine {
         };
         let new = self.new_own();
         (list.all.iter())
-            .any(|release| release.version > self.0.launcher && is_whole(&new, release))
+            .any(|release| release.version > self.0.launcher && is_whole(&new, &release.own()))
     }
 
     pub(crate) fn load_own(&self, version: Version) {

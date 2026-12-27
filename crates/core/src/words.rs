@@ -310,16 +310,23 @@ impl Words {
         self.say(format!("Сохранение «{name}»"), format!("Save “{name}”"))
     }
 
-    /// `12 КБ`, `1,4 МБ`: what a file takes, a small one a kilobyte at least.
+    /// `12 КБ`, `1,4 МБ`, `3,4 ГБ`: what a file takes, a small one a kilobyte at least.
     pub fn size(&self, bytes: u64) -> String {
         const KB: u64 = 1024;
         if bytes < 1000 * KB {
             let kb = bytes.div_ceil(KB).max(1);
             return self.say(format!("{kb} КБ"), format!("{kb} KB"));
         }
-        let tenths = (bytes * 10).div_ceil(KB * KB);
+        let (unit, ru, en) = match bytes < 1000 * KB * KB {
+            true => (KB * KB, "МБ", "MB"),
+            false => (KB * KB * KB, "ГБ", "GB"),
+        };
+        let tenths = bytes.saturating_mul(10).div_ceil(unit);
         let (whole, rest) = (tenths / 10, tenths % 10);
-        self.say(format!("{whole},{rest} МБ"), format!("{whole}.{rest} MB"))
+        self.say(
+            format!("{whole},{rest} {ru}"),
+            format!("{whole}.{rest} {en}"),
+        )
     }
 }
 
@@ -376,6 +383,8 @@ mod tests {
         );
         assert_eq!(ru.size(1_468_006), "1,4 МБ");
         assert_eq!(en.size(1_468_006), "1.4 MB");
+        assert_eq!(ru.size(3_600_000_000), "3,4 ГБ");
+        assert_eq!(en.size(3_600_000_000), "3.4 GB");
         assert_eq!(en.update_to(version("0.3.1")), "Update to 0.3.1");
     }
 }

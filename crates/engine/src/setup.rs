@@ -107,10 +107,15 @@ fn bring(from: &Path, to: &Path) -> io::Result<()> {
     };
     fs::create_dir_all(to)?;
     for release in coming.all {
-        let (archive, copy) = (from.join(&release.archive), to.join(&release.archive));
-        let is_here = have.of(release.version) == Some(&release) && is_whole(&copy, &release);
-        if !is_here {
-            shortly(|| fs::copy(&archive, &copy))?;
+        let is_known = have.of(release.version) == Some(&release);
+        for piece in [release.own()].iter().chain(&release.packs) {
+            let (file, copy) = (from.join(&piece.archive), to.join(&piece.archive));
+            // another version may have brought a pack already
+            if !is_whole(&copy, piece) {
+                shortly(|| fs::copy(&file, &copy))?;
+            }
+        }
+        if !is_known {
             have.all.retain(|it| it.version != release.version);
             have.all.push(release);
         }

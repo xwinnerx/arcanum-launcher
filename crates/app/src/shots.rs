@@ -6,10 +6,11 @@ use std::path::Path;
 use egui::{ColorImage, Event, RawInput, Rect, Vec2, ViewportInfo, pos2, vec2};
 use launcher_core::build::{Build, Run, Version};
 use launcher_core::card::{
-    Asked, Copy, Found, Game, Loading, Newer, NotAsked, NotLoaded, Store, Trouble,
+    Asked, Copy, Found, Game, Listed, Loading, Newer, NotAsked, NotLoaded, Store, Trouble,
 };
 use launcher_core::model::{Attached, Busy, Model, Note, Over, Own, Page, Update, Why};
 use launcher_core::port::Lang;
+use launcher_core::release::{Release, Releases};
 use launcher_core::report::Draft;
 use launcher_core::settings::Settings;
 use launcher_core::setup::{Left, Setup, Stage, What};
@@ -67,6 +68,24 @@ fn game(model: &mut Model) -> &mut Game {
     &mut model.games[0]
 }
 
+/// A newer version is to be had, and it is a large one.
+fn out(model: &mut Model) {
+    let version = version("0.3.1");
+    let release = Release {
+        version,
+        built: None,
+        archive: "arcanum-0.3.1.zip".to_owned(),
+        size: 3_640_205_836,
+        sha256: String::new(),
+        launcher: None,
+        news: None,
+        packs: vec![],
+    };
+    let game = game(model);
+    game.listed = Listed::List(Releases { all: vec![release] });
+    game.newer = Newer::Out(version);
+}
+
 fn version(text: &str) -> Version {
     text.parse().expect("written here")
 }
@@ -106,7 +125,7 @@ const STATES: &[(&str, Set)] = &[
     }),
     ("install", |m, _| {
         game(m).build = None;
-        game(m).newer = Newer::Out(version("0.3.1"));
+        out(m);
     }),
     ("loading", |m, _| {
         let version = version("0.3.1");
@@ -117,7 +136,7 @@ const STATES: &[(&str, Set)] = &[
         });
     }),
     ("ready", |_, _| ()),
-    ("newer", |m, _| game(m).newer = Newer::Out(version("0.3.1"))),
+    ("newer", |m, _| out(m)),
     ("unchecked", |m, _| game(m).newer = Newer::Unknown),
     ("running", |m, _| game(m).running = true),
     ("crashed", |m, _| {
@@ -137,15 +156,15 @@ const STATES: &[(&str, Set)] = &[
         game(m).trouble = Some(Trouble::WrongFolder("modules/Arcanum.dat".to_owned()));
     }),
     ("not_loaded", |m, _| {
-        game(m).newer = Newer::Out(version("0.3.1"));
+        out(m);
         game(m).trouble = Some(Trouble::NotLoaded(NotLoaded::Damaged));
     }),
     ("connection_lost", |m, _| {
-        game(m).newer = Newer::Out(version("0.3.1"));
+        out(m);
         game(m).trouble = Some(Trouble::NotLoaded(NotLoaded::NoConnection));
     }),
     ("disk_full", |m, _| {
-        game(m).newer = Newer::Out(version("0.3.1"));
+        out(m);
         game(m).trouble = Some(Trouble::NotLoaded(NotLoaded::System(Why::DiskFull)));
     }),
     ("for_newer_launcher", |m, _| {
@@ -185,11 +204,11 @@ const SHOTS: &[Shot] = &[
     shot("main_big", |_, _| ()).sized(vec2(1472.0, 880.0)),
     shot("main_play", |_, _| ()).under(230.0, 492.0),
     shot("update", |m, _| {
-        game(m).newer = Newer::Out(version("0.3.1"));
+        out(m);
         m.own.newer = Some(version("0.2.0"));
     }),
     shot("update_small_en", |m, _| {
-        game(m).newer = Newer::Out(version("0.3.1"));
+        out(m);
         m.own.newer = Some(version("0.2.0"));
     })
     .sized(SMALL)
@@ -234,7 +253,7 @@ const SHOTS: &[Shot] = &[
     .sized(SMALL),
     shot("out_small_en", |m, _| {
         game(m).build = None;
-        game(m).newer = Newer::Out(version("0.3.1"));
+        out(m);
         m.note = Some(Note::Out(version("0.3.1")));
     })
     .sized(SMALL)
@@ -247,11 +266,11 @@ const SHOTS: &[Shot] = &[
         v.open_menu(0);
     }),
     shot("back", |m, _| {
-        game(m).newer = Newer::Out(version("0.3.1"));
+        out(m);
         m.note = Some(Note::Back(version("0.3.0"), 0));
     }),
     shot("back_small_en", |m, _| {
-        game(m).newer = Newer::Out(version("0.3.1"));
+        out(m);
         m.note = Some(Note::Back(version("0.3.0"), 0));
     })
     .sized(SMALL)
@@ -404,6 +423,7 @@ fn build(number: &str) -> Build {
             args: vec![],
             env: Default::default(),
         },
+        packs: vec![],
     }
 }
 

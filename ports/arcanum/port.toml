@@ -31,3 +31,7 @@ steam = [500810]
 [origin]
 ru = "Arcanum: Of Steamworks and Magick Obscura — Troika Games, издатель Sierra On-Line, 2001. Ремейк некоммерческий, для игры нужна своя копия оригинала."
 en = "Arcanum: Of Steamworks and Magick Obscura — Troika Games, published by Sierra On-Line, 2001. The remake is non-commercial and needs your own copy of the original."
+
+[[thanks]]
+who = "FFmpeg"
+what = { ru = "показывает ролики игры, лицензия LGPL 3", en = "plays the movies of the game, licence LGPL 3" }

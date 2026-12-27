@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::build::Version;
+use crate::build::{Build, Version};
 use crate::port::{self, News};
 
 /// The list. What a newer launcher writes there besides is passed by: this one has to see at least that there is something newer.
@@ -30,20 +30,46 @@ pub struct Release {
         skip_serializing_if = "Option::is_none"
     )]
     pub news: Option<News>,
+    /// What is large and seldom changes, in archives of its own: pictures, movies. They are unpacked into the folder of the version, and
+    /// one that another version on the disk has is not brought again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub packs: Vec<Piece>,
+}
+
+/// One file of a version, beside the list; how long it is, and its SHA-256.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct Piece {
+    pub archive: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+impl Release {
+    /// The archive with the program itself.
+    pub fn own(&self) -> Piece {
+        Piece {
+            archive: self.archive.clone(),
+            size: self.size,
+            sha256: self.sha256.clone(),
+        }
+    }
+
+    /// How much has to be brought to install it beside those versions.
+    pub fn to_bring(&self, builds: &[Build]) -> u64 {
+        let is_here = |pack: &&Piece| builds.iter().any(|build| build.has(pack));
+        let packs = self.packs.iter().filter(|pack| !is_here(pack));
+        packs.fold(self.size, |all, pack| all.saturating_add(pack.size))
+    }
 }
 
 impl Releases {
     pub fn read(text: &str) -> Result<Releases, String> {
         let list: Releases = toml::from_str(text).map_err(|e| e.to_string())?;
         for release in &list.all {
-            let name = &release.archive;
-            if name.contains('/') || !is_inside(name) {
-                return Err(format!("{name:?} is no name of an archive"));
-            }
-            let digits = release.sha256.bytes();
-            if digits.len() != 64 || !digits.clone().all(|b| b.is_ascii_hexdigit()) {
-                return Err(format!("{}: {:?} is no SHA-256", name, release.sha256));
-            }
+            [release.own()]
+                .iter()
+                .chain(&release.packs)
+                .try_for_each(Piece::check)?;
         }
         Ok(list)
     }
@@ -75,6 +101,20 @@ impl Releases {
         (self.all.iter())
             .filter(|release| release.launcher.is_none_or(|oldest| oldest <= launcher))
             .max_by_key(|release| release.version)
+    }
+}
+
+impl Piece {
+    fn check(&self) -> Result<(), String> {
+        let name = &self.archive;
+        if name.contains('/') || !is_inside(name) {
+            return Err(format!("{name:?} is no name of an archive"));
+        }
+        let digits = self.sha256.bytes();
+        if digits.len() != 64 || !digits.clone().all(|b| b.is_ascii_hexdigit()) {
+            return Err(format!("{name}: {:?} is no SHA-256", self.sha256));
+        }
+        Ok(())
     }
 }
 
@@ -152,6 +192,38 @@ mod tests {
         }
         assert!(Releases::read(&list("").unwrap().write().unwrap().replace("a1", "zz")).is_err());
         assert_eq!(Releases::read(""), Ok(Releases::default()));
+    }
+
+    #[test]
+    fn the_packs_of_a_version_are_looked_at_as_its_archive_is() {
+        let packs = |name: &str, sum: &str| {
+            let pack = format!(
+                "[[version.packs]]\narchive = \"{name}\"\nsize = 5\nsha256 = \"{}\"\nof = \"a newer launcher\"\n",
+                sum.repeat(32)
+            );
+            list(&pack)
+        };
+        let releases = packs("pictures.zip", "b2").unwrap();
+        assert_eq!(releases.all[0].packs[0].size, 5);
+        assert_eq!(Releases::read(&releases.write().unwrap()), Ok(releases));
+        assert!(packs("../pictures.zip", "b2").is_err());
+        assert!(packs("pictures.zip", "zz").is_err());
+    }
+
+    #[test]
+    fn a_pack_that_another_version_has_is_not_brought_again() {
+        let mut release = list("").unwrap().all.remove(0);
+        let pack = |size: u64, sum: &str| Piece {
+            archive: format!("{sum}.zip"),
+            size,
+            sha256: sum.repeat(32),
+        };
+        release.packs = vec![pack(100, "b2"), pack(1000, "c3")];
+        let mut build = crate::card::tests::build("0.1.0");
+        assert_eq!(release.to_bring(&[build.clone()]), 1107);
+        // the digits are the same in either letters
+        build.packs = vec!["C3".repeat(32)];
+        assert_eq!(release.to_bring(&[build]), 107);
     }
 
     #[test]

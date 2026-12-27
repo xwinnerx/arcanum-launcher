@@ -120,6 +120,7 @@ impl Server {
             sha256: sum(bytes),
             launcher: None,
             news: None,
+            packs: vec![],
         };
         let list = Releases {
             all: vec![release.clone()],
@@ -768,20 +769,16 @@ fn github_gives_a_file_and_a_part_of_it() {
     fs::create_dir_all(&folder).unwrap();
     let address = "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/\
                    ripgrep-14.1.1-x86_64-pc-windows-msvc.zip.sha256";
-    let release = |size: u64, sha256: &str| Release {
-        version: "1.0.0".parse().unwrap(),
-        built: None,
+    let piece = |size: u64, sha256: &str| Piece {
         archive: String::new(),
         size,
         sha256: sha256.to_owned(),
-        launcher: None,
-        news: None,
     };
     let bring = |size, sha256: &str| {
         let part = folder.join("part");
         let never = AtomicBool::new(false);
         let mut way = install::Way::new(&never, &|_| (), size);
-        let done = web.bring(address, &release(size, sha256), &part, &mut way);
+        let done = web.bring(address, &piece(size, sha256), &part, &mut way);
         (done, fs::read(&part))
     };
     // only its beginning is wanted, and what comes is no more than that; the sum is not known yet
@@ -802,4 +799,94 @@ fn github_gives_a_file_and_a_part_of_it() {
     let list = web.list("ripgrep", address.rsplit_once('/').unwrap().0);
     assert_eq!(list, Ok(None));
     fs::remove_dir_all(folder).unwrap();
+}
+
+/// Publishes a version with packs beside its archive.
+fn publish_with(server: &Server, version: &str, packs: &[(&str, Vec<u8>)]) -> Release {
+    let bytes = archive(version);
+    let file = format!("arcanum-{version}.zip");
+    let mut release = server.publish("arcanum", version, &file, &bytes);
+    release.packs = (packs.iter())
+        .map(|(name, bytes)| piece(name, bytes))
+        .collect();
+    let all = vec![release.clone()];
+    let text = signed::sign(&Releases { all }.write().unwrap(), "arcanum", &SECRET);
+    let mut site = server.site();
+    (site.files).insert("arcanum/versions.toml".to_owned(), text.into_bytes());
+    for (name, bytes) in packs {
+        (site.files).insert(format!("arcanum/{name}"), bytes.clone());
+    }
+    release
+}
+
+#[test]
+fn a_download_of_many_files_goes_on_with_the_one_it_stopped_at() {
+    let server = Server::new();
+    let stage = stage("web-packs", &server);
+    let long = "p".repeat(200_000);
+    let people = zipped(&[("hd/a.art", &long)]);
+    let walls = zipped(&[("hd/b.art", "b")]);
+    let packs = [("people.zip", people), ("walls.zip", walls)];
+    publish_with(&server, "0.2.0", &packs);
+    assert_eq!(stage.look().2, Ok(()));
+    // the last of the files is not to be had for now
+    let gone = server.site().files.remove("arcanum/walls.zip").unwrap();
+    let (event, _) = stage.load("0.2.0");
+    assert!(matches!(event, Event::NotLoaded(0, NotLoaded::Withdrawn)));
+    assert!(stage.folders().is_empty());
+    assert_eq!(stage.parts(), 2);
+    (server.site().files).insert("arcanum/walls.zip".to_owned(), gone);
+    server.site().asked.clear();
+    let (event, told) = stage.load("0.2.0");
+    assert!(matches!(event, Event::Loaded(0, _)), "{event:?}");
+    assert!(told.is_sorted() && told.last() == Some(&100), "{told:?}");
+    // what came before is not asked for again
+    assert!(server.asked_for(NAME).is_empty());
+    assert!(server.asked_for("arcanum/people.zip").is_empty());
+    assert_eq!(server.asked_for("arcanum/walls.zip"), [0]);
+    assert_eq!(stage.parts(), 0);
+}
+
+#[test]
+fn an_update_brings_only_what_has_changed() {
+    let server = Server::new();
+    let stage = stage("web-packs-update", &server);
+    let people = zipped(&[("hd/a.art", "a")]);
+    let old = [
+        ("people.zip", people),
+        ("walls.zip", zipped(&[("hd/b.art", "b")])),
+    ];
+    publish_with(&server, "0.2.0", &old);
+    assert_eq!(stage.look().2, Ok(()));
+    assert!(matches!(stage.load("0.2.0").0, Event::Loaded(0, _)));
+    let [people, _] = old;
+    let new = [people, ("walls-2.zip", zipped(&[("hd/b.art", "new")]))];
+    publish_with(&server, "0.3.0", &new);
+    assert_eq!(stage.look().2, Ok(()));
+    assert!(matches!(stage.load("0.3.0").0, Event::Loaded(0, _)));
+    assert_eq!(server.asked_for("arcanum/people.zip").len(), 1);
+    let place = stage.engine.0.home.versions("arcanum").join("0.3.0/hd");
+    let text = |name: &str| fs::read_to_string(place.join(name)).unwrap();
+    assert_eq!((text("a.art"), text("b.art")), ("a".into(), "new".into()));
+}
+
+/// Gigabytes that are right are not thrown away with a small file that is wrong.
+#[test]
+fn of_many_files_only_the_wrong_one_is_brought_again() {
+    let server = Server::new();
+    let stage = stage("web-packs-wrong", &server);
+    let packs = [
+        ("people.zip", zipped(&[("hd/a.art", "a")])),
+        // its sum is right, but it is no archive
+        ("walls.zip", b"no archive".to_vec()),
+    ];
+    publish_with(&server, "0.2.0", &packs);
+    assert_eq!(stage.look().2, Ok(()));
+    for _ in 0..2 {
+        let (event, _) = stage.load("0.2.0");
+        assert!(matches!(event, Event::NotLoaded(0, NotLoaded::Damaged)));
+        assert_eq!(stage.parts(), 2);
+    }
+    assert_eq!(server.asked_for("arcanum/people.zip").len(), 1);
+    assert_eq!(server.asked_for("arcanum/walls.zip").len(), 2);
 }

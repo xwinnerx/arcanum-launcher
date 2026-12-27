@@ -2,9 +2,11 @@
 
 mod canon;
 mod dist;
+mod game;
 mod icon;
 mod licences;
 mod pack;
+mod packs;
 mod serve;
 mod sign;
 
@@ -23,12 +25,13 @@ cargo xtask live <file.png> [seconds]
                               opens the window, writes what is on the screen, closes it, after that many seconds
                               (setup or uninstall after it: the windows that install and remove)
 cargo xtask icon              crates/app/launcher.ico: draws the icon of the program anew, and shots/icon.png to look at
-cargo xtask setup [version]   dist/setup/: the one file that installs the launcher, and beside it the versions of the game;
+cargo xtask setup [version]   dist/setup/: the one file that installs the launcher, and beside it the newest version of the game;
                               with a version, the launcher as that one too, to try how it updates itself
 cargo xtask licences          licences/launcher.txt: those of the libraries the launcher is built with
 cargo xtask dist [game.exe]   dist/: the launcher with the game built beside it, ready to be started
 cargo xtask pack <version> [game.exe]
-                              the game as that version, where the launcher in dist/ finds it as an update
+                              the game as that version, as it can be given out: built from its last commit, with the enlarged pictures;
+                              it is put where the launcher in dist/ finds it as an update
 cargo xtask update [version]  the launcher as that version, or as that of the sources, where the one in dist/ finds it as an update
 cargo xtask release [tag]     target/release-files/: the launcher and its list as they are given out; the tag has to be that of the version
 cargo xtask key               makes the key versions are signed with: the secret half in your own folder, the public one for the launcher

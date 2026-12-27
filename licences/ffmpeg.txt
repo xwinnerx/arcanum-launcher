@@ -1,0 +1,12 @@
+The movies of the game are played by FFmpeg, https://ffmpeg.org. The programs ffmpeg.exe and ffprobe.exe and the libraries beside them
+are given out as they were built by others, unchanged but for ffplay.exe, which is left out.
+
+They are under the GNU Lesser General Public License, version 3: LICENSE.txt beside this file. It builds on the GNU General Public License,
+version 3: GPL-3.0.txt. The game only starts these programs, so its own licence is not touched by theirs. You may put another build of
+FFmpeg in their place.
+
+The build:    ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip of 2026-12-26, version n8.1.4-49-gaa9f7a5289
+              SHA-256 80b01360293b119e015f3158e4534f9100e86371ac56b1e013077aa2cea2ded1
+Its sources:  https://github.com/FFmpeg/FFmpeg/tree/aa9f7a5289
+How it was built, and with which libraries and where from:
+              https://github.com/BtbN/FFmpeg-Builds

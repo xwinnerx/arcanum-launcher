@@ -43,6 +43,7 @@ impl Window {
                 args: vec![],
                 env: Default::default(),
             },
+            packs: vec![],
         });
         let own = Own {
             version: "0.1.0".parse().unwrap(),

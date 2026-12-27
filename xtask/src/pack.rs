@@ -1,44 +1,67 @@
-//! A version of the game as it will be given out: an archive, and a word about it in the list `versions.toml` beside it. They are put
-//! where the launcher in dist/ looks for new versions. Not to be given out yet: like that of `dist`, the build names the folders with
-//! the enlarged pictures of this computer.
+//! A version of the game as it is given out: an archive, the packs with its pictures and movies, and a word about them in the list
+//! `versions.toml` beside them. They are put where the launcher in dist/ looks for new versions.
 
-use std::fs::{self, File};
-use std::io::{self, Write as _};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use launcher_core::OWN;
 use launcher_core::build::Version;
 use launcher_core::port::News;
-use launcher_core::release::{Release, Releases, is_inside};
+use launcher_core::release::{Release, Releases};
 use launcher_core::signed;
-use sha2::{Digest as _, Sha256};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipWriter};
 
-use crate::{Done, dist};
+use crate::game::{self, Game};
+use crate::{Done, dist, packs};
 
+/// The first launcher that knows of packs: an older one would install the game without them.
+const KNOWS_PACKS: &str = "0.1.4";
+
+/// Without a program to take, it is built anew from the last commit of its project.
 pub fn make(root: &Path, version: &str, game: Option<PathBuf>) -> Done {
     let version: Version = version.parse()?;
     let place = root.join("dist/home/releases/arcanum");
     raised(version, &list_in(&place)?)?;
 
-    let exe = game.unwrap_or_else(|| root.join(dist::GAME));
+    let game = match game {
+        Some(exe) => Game {
+            sources: dist::project_of(&exe)?,
+            exe,
+        },
+        None => game::build(root)?,
+    };
+    let parts = packs::find(root)?;
     let folder = root.join("target/pack");
     let _ = fs::remove_dir_all(&folder);
-    let build = dist::lay_out(root, &exe, version, &folder)?;
+    let env = parts.env.clone();
+    let build = dist::lay_out(&game.exe, &game.sources, version, env, &folder)?;
+    let mut files = parts.lists.clone();
+    for (list, _) in &files {
+        dist::says_nothing_of_this_computer(list)?;
+    }
+    for name in ["game.toml", "arc-dat.exe", "licences.txt"] {
+        dist::says_nothing_of_this_computer(&folder.join(name))?;
+        files.push((folder.join(name), name.to_owned()));
+    }
     fs::create_dir_all(&place).map_err(|e| format!("{}: {e}", place.display()))?;
+    let packs = parts.put(root, &place)?;
     let archive = format!("arcanum-{version}.zip");
-    zip(&folder, &place.join(&archive)).map_err(|e| format!("{archive}: {e}"))?;
+    packs::zip(&files, &place.join(&archive)).map_err(|e| format!("{archive}: {e}"))?;
     let news = fs::read_to_string(root.join("ports/arcanum/news.toml"));
     let news = News::read(&news.map_err(|e| e.to_string())?)?;
-    tell_of(
-        &place,
-        version,
-        build.built,
-        archive,
-        news.into_iter().next(),
-    )?;
-    println!("{}: Arcanum {version}", place.join(LIST).display());
+    let release = Release {
+        built: build.built,
+        launcher: Some(KNOWS_PACKS.parse()?),
+        news: news.into_iter().next(),
+        packs,
+        ..of(&place, version, archive)?
+    };
+    let all = release.to_bring(&[]);
+    tell_of(&place, release)?;
+    println!(
+        "{}: Arcanum {version}, {all} bytes",
+        place.join(LIST).display()
+    );
     let games = root.join("dist/home/games/arcanum");
     if let Some(here) = dist::not_older_than(version, &games) {
         println!(
@@ -47,6 +70,25 @@ pub fn make(root: &Path, version: &str, game: Option<PathBuf>) -> Done {
         );
     }
     Ok(())
+}
+
+/// The newest version of the list in `from` with its files, alone in `to`.
+pub fn newest_to(from: &Path, to: &Path) -> Done {
+    let list = list_in(from)?;
+    let newest = list.newest().ok_or("no version of the game is packed")?;
+    // those packed before the packs were have the folders of this computer in them
+    if newest.packs.is_empty() {
+        let version = newest.version;
+        return Err(format!(
+            "{version} is not to be given out: pack a newer one"
+        ));
+    }
+    fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    for piece in [newest.own()].iter().chain(&newest.packs) {
+        let (from, to) = (from.join(&piece.archive), to.join(&piece.archive));
+        fs::hard_link(&from, &to).or_else(|_| dist::copy(&from, &to))?;
+    }
+    tell_of(to, newest.clone())
 }
 
 const LIST: &str = "versions.toml";
@@ -104,7 +146,11 @@ pub fn launcher_to(root: &Path, version: Version, place: &Path) -> Done {
     let name = dist::file_name(version);
     fs::create_dir_all(place).map_err(|e| format!("{}: {e}", place.display()))?;
     fs::write(place.join(&name), &bytes).map_err(|e| format!("{name}: {e}"))?;
-    tell_of(place, version, Some(dist::day_of(&program)?), name, None)
+    let release = Release {
+        built: Some(dist::day_of(&program)?),
+        ..of(place, version, name)?
+    };
+    tell_of(place, release)
 }
 
 fn list_in(place: &Path) -> Result<Releases, String> {
@@ -116,26 +162,24 @@ fn list_in(place: &Path) -> Result<Releases, String> {
     }
 }
 
-/// Adds a version to the list. Its file is there already: a list that tells of what is not there yet would be a lie.
-fn tell_of(
-    place: &Path,
-    version: Version,
-    built: Option<String>,
-    archive: String,
-    news: Option<News>,
-) -> Done {
-    let bytes = fs::read(place.join(&archive)).map_err(|e| format!("{archive}: {e}"))?;
-    let release = Release {
+/// What the list says of a file beside it.
+fn of(place: &Path, version: Version, archive: String) -> Result<Release, String> {
+    let (size, sha256) =
+        packs::sum(&place.join(&archive)).map_err(|e| format!("{archive}: {e}"))?;
+    Ok(Release {
         version,
-        built,
-        size: bytes.len() as u64,
-        sha256: (Sha256::digest(&bytes).iter())
-            .map(|b| format!("{b:02x}"))
-            .collect(),
+        built: None,
         archive,
+        size,
+        sha256,
         launcher: None,
-        news,
-    };
+        news: None,
+        packs: vec![],
+    })
+}
+
+/// Adds a version to the list. Its files are there already: a list that tells of what is not there yet would be a lie.
+fn tell_of(place: &Path, release: Release) -> Done {
     let mut releases = list_in(place)?;
     releases.all.insert(0, release);
     let (list, aside) = (place.join(LIST), place.join("versions.new"));
@@ -154,32 +198,6 @@ fn raised(version: Version, releases: &Releases) -> Done {
     }
 }
 
-fn zip(folder: &Path, archive: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let mut zip = ZipWriter::new(File::create(archive)?);
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    let mut folders = vec![folder.to_owned()];
-    while let Some(here) = folders.pop() {
-        for entry in fs::read_dir(here)? {
-            let path = entry?.path();
-            if path.is_dir() {
-                folders.push(path);
-                continue;
-            }
-            let parts = path.strip_prefix(folder)?.iter();
-            let parts: Vec<_> = parts.map(|part| part.to_string_lossy()).collect();
-            let name = parts.join("/");
-            // the launcher of the player would refuse the whole archive
-            if !is_inside(&name) {
-                return Err(format!("{name:?} is no name for a file on every Windows").into());
-            }
-            zip.start_file(name, options)?;
-            io::copy(&mut File::open(&path)?, &mut zip)?;
-        }
-    }
-    zip.finish()?.flush()?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +213,7 @@ mod tests {
             sha256: String::new(),
             launcher: None,
             news: None,
+            packs: vec![],
         };
         let releases = Releases { all: vec![release] };
         assert!(raised(version("0.2.1"), &releases).is_ok());

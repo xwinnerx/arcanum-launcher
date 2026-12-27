@@ -240,6 +240,14 @@ impl Game {
         self.looked && self.build.is_none() && self.newer == Newer::No && self.asked == Asked::Yes
     }
 
+    /// How much has to be brought for that version, as far as the list tells.
+    pub fn to_bring(&self, version: Version) -> Option<u64> {
+        match &self.listed {
+            Listed::List(list) => Some(list.of(version)?.to_bring(&self.builds)),
+            _ => None,
+        }
+    }
+
     /// Can the internet be asked now for what there is?
     pub fn can_ask(&self) -> bool {
         !self.running && self.loading.is_none() && self.asked != Asked::Asking
@@ -328,6 +336,7 @@ pub(crate) mod tests {
                 args: vec![],
                 env: Default::default(),
             },
+            packs: vec![],
         }
     }
 
@@ -395,6 +404,7 @@ pub(crate) mod tests {
             sha256: String::new(),
             launcher: None,
             news: Some(news.clone()),
+            packs: vec![],
         };
         // the launcher is older than the first of the news
         let game = Game {

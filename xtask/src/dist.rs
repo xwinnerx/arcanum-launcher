@@ -29,7 +29,7 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
     let exe = game.unwrap_or_else(|| root.join(GAME));
     let version: Version = version_of(&project_of(&exe)?)?.parse()?;
     let app = home.join("games/arcanum").join(version.to_string());
-    lay_out(root, &exe, version, &app)?;
+    lay_out(&exe, &project_of(&exe)?, version, pictures(root), &app)?;
     println!("{}: Arcanum {version}", dist.join("launcher.exe").display());
     // the launcher starts the newest one there is
     let newest = not_older_than(version, &home.join("games/arcanum"));
@@ -41,7 +41,7 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
 }
 
 /// The file that installs the launcher: it is the launcher itself. It lies in a folder of its own, for beside `home` it would not
-/// install but use it. The versions of the game packed for `dist` go with it: none is on the internet yet.
+/// install but use it. The newest version of the game packed for `dist` goes with it: none is on the internet yet.
 ///
 /// With a `newer` version the launcher of these sources goes along as that one too, for the installed one to update itself to.
 pub fn setup(root: &Path, newer: Option<&str>) -> Done {
@@ -66,7 +66,7 @@ pub fn setup(root: &Path, newer: Option<&str>) -> Done {
     let version = own_version(root)?;
     let file = folder.join(file_name(version));
     copy(&program, &file)?;
-    copy_all(&releases, &to)?;
+    pack::newest_to(&releases, &to)?;
     if let Some(newer) = newer {
         if newer <= version {
             return Err(format!("{newer} is not newer than the launcher, {version}"));
@@ -75,9 +75,7 @@ pub fn setup(root: &Path, newer: Option<&str>) -> Done {
         println!("with launcher {newer} beside it, to be updated to");
     }
     println!("{}", file.display());
-    println!(
-        "it goes with the folder releases beside it; not to be given out yet: the game in it names the folders of this computer"
-    );
+    println!("it goes with the folder releases beside it");
     Ok(())
 }
 
@@ -104,7 +102,7 @@ pub fn release_to_try(address: &str, key: &str) -> Done {
 }
 
 fn release_with(variables: &[(&str, String)], what: &[&str], args: &[&str]) -> Done {
-    let user = std::env::var("USERPROFILE").map_err(|e| format!("USERPROFILE: {e}"))?;
+    let user = user()?;
     // added to the flags in .cargo/config.toml; the variable RUSTFLAGS would take their place
     let flags = format!("target.x86_64-pc-windows-msvc.rustflags=['--remap-path-prefix={user}=~']");
     let all = [
@@ -116,8 +114,13 @@ fn release_with(variables: &[(&str, String)], what: &[&str], args: &[&str]) -> D
     cargo_with(variables, &all.concat())
 }
 
+/// The folder of who builds it, whose name is not to be given out.
+pub fn user() -> Result<String, String> {
+    std::env::var("USERPROFILE").map_err(|e| format!("USERPROFILE: {e}"))
+}
+
 pub fn says_nothing_of_this_computer(program: &Path) -> Done {
-    let user = std::env::var("USERPROFILE").map_err(|e| format!("USERPROFILE: {e}"))?;
+    let user = user()?;
     let bytes = fs::read(program).map_err(|e| format!("{}: {e}", program.display()))?;
     let is_there =
         |text: &[u8]| (bytes.windows(text.len())).any(|it| it.eq_ignore_ascii_case(text));
@@ -129,8 +132,14 @@ pub fn says_nothing_of_this_computer(program: &Path) -> Done {
     Ok(())
 }
 
-/// A version of the game as it lies on the disk, in the folder `app`.
-pub fn lay_out(root: &Path, exe: &Path, version: Version, app: &Path) -> Result<Build, String> {
+/// A version of the game as it lies on the disk, in the folder `app`: the program `exe`, built from `project`, and what it is told.
+pub fn lay_out(
+    exe: &Path,
+    project: &Path,
+    version: Version,
+    env: BTreeMap<String, String>,
+    app: &Path,
+) -> Result<Build, String> {
     let build = Build {
         version,
         built: Some(day_of(exe)?),
@@ -139,14 +148,15 @@ pub fn lay_out(root: &Path, exe: &Path, version: Version, app: &Path) -> Result<
             args: ["game", "--game", "{original}", "--saves", "{saves}"]
                 .map(str::to_owned)
                 .to_vec(),
-            env: pictures(root),
+            env,
         },
+        packs: vec![],
     };
     fs::create_dir_all(app).map_err(|e| format!("{}: {e}", app.display()))?;
     copy(exe, &app.join("arc-dat.exe"))?;
     let text = toml::to_string(&build).map_err(|e| e.to_string())?;
     fs::write(app.join("game.toml"), text).map_err(|e| e.to_string())?;
-    licences::write(&project_of(exe)?, "arc-dat", &app.join("licences.txt"))?;
+    licences::write(project, "arc-dat", &app.join("licences.txt"))?;
     Ok(build)
 }
 
@@ -168,7 +178,7 @@ pub fn copy(from: &Path, to: &Path) -> Done {
 }
 
 /// The project of the game the program was built from.
-fn project_of(exe: &Path) -> Result<PathBuf, String> {
+pub fn project_of(exe: &Path) -> Result<PathBuf, String> {
     (exe.ancestors())
         .find(|folder| folder.join("Cargo.toml").is_file())
         .map(Path::to_owned)
@@ -184,15 +194,6 @@ pub fn own_version(root: &Path) -> Result<Version, String> {
 pub fn file_name(version: Version) -> String {
     let name = NAME.to_lowercase().replace(' ', "-");
     format!("{name}-{version}-setup.exe")
-}
-
-fn copy_all(from: &Path, to: &Path) -> Done {
-    fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
-    for entry in fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        copy(&entry.path(), &to.join(entry.file_name()))?;
-    }
-    Ok(())
 }
 
 fn version_of(project: &Path) -> Result<String, String> {

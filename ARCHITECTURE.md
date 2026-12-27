@@ -88,8 +88,8 @@ home/
 ├─ settings.toml                 the language, the chosen folder of the original, the version gone back to; if unreadable, copied to settings.bad
 ├─ launcher.log                  the launcher's log, new at every start; launcher-before.log is that of the start before
 ├─ launcher.lock                 held by the open launcher: a second one says so and closes
-├─ games/arcanum/0.1.0/          a version of the game: the program and game.toml
-├─ releases/arcanum/             versions that came with the launcher: versions.toml and the archives
+├─ games/arcanum/0.1.0/          a version of the game: the program, game.toml, the pictures and movies; in packs/ what came out of each pack
+├─ releases/arcanum/             versions that came with the launcher: versions.toml, the archives and the packs
 ├─ lists/arcanum.toml            the list the internet gave last, with its signature; launcher.toml is that of the launcher
 ├─ loading/arcanum/              a version being installed; gone when it is done
 ├─ loading/launcher/             a new launcher that was brought: it waits until the player is ready, and is gone when it took its place

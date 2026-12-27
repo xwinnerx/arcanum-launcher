@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use launcher_core::build::Version;
 use launcher_core::card::NotAsked;
-use launcher_core::release::Release;
+use launcher_core::release::Piece;
 use launcher_core::signed::{self, Key};
 use launcher_platform::proxy;
 use sha2::{Digest as _, Sha256};
@@ -128,7 +128,7 @@ impl Web {
     pub(crate) fn bring(
         &self,
         address: &str,
-        release: &Release,
+        piece: &Piece,
         part: &Path,
         way: &mut Way<'_>,
     ) -> Result<(), Failed> {
@@ -140,14 +140,14 @@ impl Web {
         };
         let mut file = shortly(open)?;
         let (mut sum, mut have) = (Sha256::new(), file.metadata()?.len());
-        if have > release.size {
+        if have > piece.size {
             file.set_len(0)?;
             have = 0;
         }
         pour(&mut file, &mut io::sink(), way, |bytes| sum.update(bytes))?;
 
         let (mut tries, mut most) = (0, have);
-        while have < release.size {
+        while have < piece.size {
             // to ask may take long, and it cannot be stopped
             way.on(0)?;
             let lost = match self.piece(address, have) {
@@ -168,7 +168,7 @@ impl Web {
                     let mut bytes = vec![0; 128 * 1024];
                     loop {
                         // more than the list says is not taken
-                        let room = (release.size - have).min(bytes.len() as u64) as usize;
+                        let room = (piece.size - have).min(bytes.len() as u64) as usize;
                         if room == 0 {
                             break String::new();
                         }
@@ -185,10 +185,10 @@ impl Web {
                     }
                 }
             };
-            if have >= release.size {
+            if have >= piece.size {
                 break;
             }
-            log::warn!("{address}: {have} of {} bytes: {lost}", release.size);
+            log::warn!("{address}: {have} of {} bytes: {lost}", piece.size);
             // a server that begins anew each time does not get further
             tries = if have > most { 0 } else { tries + 1 };
             most = most.max(have);
@@ -200,7 +200,7 @@ impl Web {
         file.sync_all()?;
         drop(file);
         let sum = hex(&sum.finalize());
-        if !sum.eq_ignore_ascii_case(&release.sha256) {
+        if !sum.eq_ignore_ascii_case(&piece.sha256) {
             // of what is wrong nothing can be used
             forget(part);
             return Err(Failed::Damaged(format!("SHA-256 is {sum}")));
