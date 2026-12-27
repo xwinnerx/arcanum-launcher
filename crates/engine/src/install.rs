@@ -12,7 +12,7 @@ use launcher_core::build::Build;
 use launcher_core::card::NotLoaded;
 use launcher_core::model::Why;
 use launcher_core::release::{Piece, Release, is_inside};
-use launcher_platform::system;
+use launcher_platform::{has_room, system};
 use sha2::{Digest as _, Sha256};
 use zip::ZipArchive;
 use zip::result::ZipError;
@@ -84,6 +84,19 @@ impl Source<'_> {
         }
     }
 
+    /// How many bytes of that file are not on the disk yet and will be.
+    pub(crate) fn rest(&self, piece: &Piece, can_link: bool) -> u64 {
+        match self {
+            Source::Web { parts, beside, .. } if !lies_in(beside, piece) => {
+                let have = part(parts, piece).metadata().map_or(0, |it| it.len());
+                piece.size.saturating_sub(have)
+            }
+            // it is copied then
+            _ if !can_link => piece.size,
+            _ => 0,
+        }
+    }
+
     /// The file is of no more use.
     fn forget(&self, piece: &Piece) {
         if let Source::Web { parts, .. } = self {
@@ -112,6 +125,10 @@ pub(crate) enum Failed {
     Unread(io::Error),
     /// It is not in the folder any more: it came with the setup file.
     Missing,
+    /// It was written, and is gone: the antivirus has taken it, as a rule.
+    TakenAway(String),
+    /// So many bytes have to be free.
+    NoRoom(u64),
     System(io::Error),
     /// Another program holds what was written.
     Held(io::Error),
@@ -131,6 +148,8 @@ impl Failed {
             Failed::Lost(_) => Some(NotLoaded::NoConnection),
             Failed::Withdrawn => Some(NotLoaded::Withdrawn),
             Failed::Missing => Some(NotLoaded::Missing),
+            Failed::TakenAway(_) => Some(NotLoaded::System(Why::Blocked)),
+            Failed::NoRoom(bytes) => Some(NotLoaded::NoRoom(*bytes)),
             Failed::Unread(e) | Failed::System(e) => Some(NotLoaded::System(system::why(e))),
         }
     }
@@ -143,6 +162,8 @@ impl fmt::Display for Failed {
             Failed::Damaged(why) | Failed::Lost(why) => f.write_str(why),
             Failed::Withdrawn => f.write_str("it is not on the server any more"),
             Failed::Missing => f.write_str("it is not in the folder any more"),
+            Failed::TakenAway(name) => write!(f, "{name} was taken away since"),
+            Failed::NoRoom(bytes) => write!(f, "{bytes} bytes have to be free"),
             Failed::Held(e) | Failed::Unread(e) | Failed::System(e) => e.fmt(f),
         }
     }
@@ -377,6 +398,16 @@ fn unpacked(
     let links = LINK * here.iter().map(|(_, it)| it.list.len() as u64).sum::<u64>();
     let size = all(&mut coming.iter().map(|(piece, _)| piece.size));
     let bring = all(&mut (coming.iter()).map(|(it, _)| it.size.saturating_mul(source.pace(it))));
+    let can_link = can_link(aside);
+    let rest = all(&mut coming.iter().map(|(piece, _)| source.rest(piece, can_link)));
+    let shared = match can_link {
+        true => 0,
+        false => all(&mut here
+            .iter()
+            .map(|(_, it)| on_disk(it.list.size(), it.list.len()))),
+    };
+    let out = all(&mut coming.iter().map(|(piece, _)| unpacked_size(piece.size)));
+    room(aside, rest.saturating_add(out).saturating_add(shared))?;
     let whole = u128::from(bring) + u128::from(size) + u128::from(links);
     let share = (u128::from(bring) * 100 / whole.max(1)).clamp(10, 90);
     let mut way = Way::up_to(share as u8, stop, tell, size);
@@ -401,6 +432,9 @@ fn unpacked(
         zips.push((*piece, *is_pack, zip));
         inside += size;
     }
+    // now it is known how much comes out
+    let files = zips.iter().map(|(_, _, zip)| zip.len()).sum();
+    room(&folder, on_disk(inside, files).saturating_add(shared))?;
     way.rest(inside.saturating_add(links));
     let mut lists = vec![];
     for (piece, is_pack, mut zip) in zips {
@@ -419,6 +453,44 @@ fn unpacked(
     };
     check(release, &folder, had).map_err(|e| spoiled(&own, e))?;
     Ok(folder)
+}
+
+/// How much comes out of an archive, about: the list does not tell it. Of Arcanum a small one is a program, and gives 2.6 times as much; a
+/// large one is pictures, and gives a quarter more.
+fn unpacked_size(size: u64) -> u64 {
+    const LARGE: u64 = 100 * 1024 * 1024;
+    match size < LARGE {
+        true => size.saturating_mul(27) / 10,
+        false => size / 100 * 127,
+    }
+}
+
+/// What files take on a disk: each its last piece whole.
+fn on_disk(bytes: u64, files: usize) -> u64 {
+    const PIECE: u64 = 4096;
+    bytes.saturating_add(files as u64 * PIECE)
+}
+
+/// Can a file have two names on the disk of this folder?
+pub(crate) fn can_link(folder: &Path) -> bool {
+    let (one, two) = (folder.join("one"), folder.join("two"));
+    let done = File::create(&one).and_then(|_| fs::hard_link(&one, &two));
+    for file in [one, two] {
+        let _ = fs::remove_file(file);
+    }
+    done.is_ok()
+}
+
+/// Better now than after an hour. When it cannot be asked, it is seen when the disk is full.
+fn room(folder: &Path, bytes: u64) -> Result<(), Failed> {
+    match has_room(folder, bytes) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Failed::NoRoom(bytes)),
+        Err(e) => {
+            log::warn!("{}: the room is not known: {e}", folder.display());
+            Ok(())
+        }
+    }
 }
 
 /// To give a file a second name takes as long as to unpack so many bytes.
@@ -558,9 +630,14 @@ pub(crate) fn pour(
 
 /// Is it the version the list tells of, and can it be started? What is in the archive and not on the disk was taken away since: by the
 /// antivirus, as a rule.
-fn check(release: &Release, folder: &Path, has: impl Fn(&str) -> bool) -> Result<(), Failed> {
+pub(crate) fn check(
+    release: &Release,
+    folder: &Path,
+    has: impl Fn(&str) -> bool,
+) -> Result<(), Failed> {
     let lacks = |name: &str, e: io::Error| match e.kind() {
         io::ErrorKind::NotFound if !has(name) => Failed::Damaged(format!("no {name}")),
+        io::ErrorKind::NotFound => Failed::TakenAway(name.to_owned()),
         io::ErrorKind::InvalidData => Failed::Damaged(format!("{name}: {e}")),
         _ => Failed::System(e),
     };

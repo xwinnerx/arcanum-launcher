@@ -69,6 +69,31 @@ pub fn show(path: &Path) -> io::Result<()> {
     explorer(path, "")
 }
 
+/// Does this program run? No one may write to one that does, but it may be given another name. Who only reads it, as the antivirus and
+/// programs for backups do, lets neither be done.
+#[cfg(windows)]
+pub fn is_running(program: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const DELETE: u32 = 0x0001_0000;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    let write = File::options().write(true).open(program);
+    let held = write.is_err_and(|e| e.raw_os_error() == Some(ERROR_SHARING_VIOLATION));
+    held && File::options().access_mode(DELETE).open(program).is_ok()
+}
+
+#[cfg(not(windows))]
+pub fn is_running(_: &Path) -> bool {
+    false
+}
+
+/// Opens the window of Windows in which its protection is looked after. Nothing is changed there by itself.
+pub fn show_security() -> io::Result<()> {
+    Command::new("explorer.exe")
+        .arg("windowsdefender:")
+        .spawn()
+        .map(drop)
+}
+
 /// Opens the folder of a file with the file chosen in it.
 pub fn point_at(file: &Path) -> io::Result<()> {
     explorer(file, "/select,")
@@ -93,6 +118,37 @@ fn explorer(path: &Path, key: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(windows)]
+    fn a_program_that_is_only_read_does_not_run() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let folder = std::env::temp_dir().join(format!("launcher-runs-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("game.exe");
+        let system = std::env::var("SystemRoot").unwrap();
+        std::fs::copy(Path::new(&system).join("System32/ping.exe"), &program).unwrap();
+        assert!(!is_running(&program) && !is_running(&folder.join("none.exe")));
+        const TO_READ: u32 = 1;
+        let reader = File::options()
+            .read(true)
+            .share_mode(TO_READ)
+            .open(&program)
+            .unwrap();
+        assert!(!is_running(&program));
+        drop(reader);
+        let mut game = Command::new(&program);
+        let mut game = game
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        assert!(is_running(&program));
+        game.kill().unwrap();
+        game.wait().unwrap();
+        assert!(!is_running(&program));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     #[cfg(windows)]

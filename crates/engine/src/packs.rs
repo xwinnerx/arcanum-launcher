@@ -28,6 +28,11 @@ impl List {
         self.0.len()
     }
 
+    /// How long all of them are.
+    pub(crate) fn size(&self) -> u64 {
+        self.0.iter().map(|(size, _)| size).sum()
+    }
+
     /// Is there a file, or a folder with files, of that name?
     pub(crate) fn has(&self, name: &str) -> bool {
         let names = self.0.iter().filter_map(|(_, it)| it.strip_prefix(name));

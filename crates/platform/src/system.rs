@@ -12,7 +12,12 @@ use crate::registry::{self, Root};
 pub fn why(e: &io::Error) -> Why {
     // ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION
     const HELD: [i32; 2] = [32, 33];
+    // a virus, a rule for programs, and Smart App Control with its reasons (ERROR_SYSTEM_INTEGRITY_…)
+    const STOPPED: [i32; 12] = [
+        225, 226, 1260, 4551, 4556, 4557, 4558, 4559, 4580, 4581, 4582, 4583,
+    ];
     match (e.kind(), e.raw_os_error()) {
+        (_, Some(code)) if cfg!(windows) && STOPPED.contains(&code) => Why::Blocked,
         (io::ErrorKind::NotFound, _) => Why::Gone,
         (io::ErrorKind::PermissionDenied, _) => Why::Denied,
         (io::ErrorKind::StorageFull, _) => Why::DiskFull,

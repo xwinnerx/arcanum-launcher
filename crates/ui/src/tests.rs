@@ -172,6 +172,27 @@ fn a_running_game_has_no_button() {
 }
 
 #[test]
+fn what_windows_stops_leads_to_what_can_be_allowed() {
+    let mut window = Window::new();
+    let words = launcher_core::words::Words::of(Lang::Ru);
+    let says = |window: &Window, text: &str| window.texts.iter().any(|it| it == text);
+    for (why, helps) in [
+        (Why::Denied, true),
+        (Why::Blocked, true),
+        (Why::DiskFull, false),
+    ] {
+        window.model.games[0].trouble = Some(Trouble::NotStarted(why));
+        window.frame(vec![]);
+        assert_eq!(says(&window, words.what_to_do), helps, "{why:?}");
+        assert_eq!(says(&window, words.tell), !helps, "{why:?}");
+    }
+    window.model.games[0].trouble = None;
+    window.model.over = Some(Over::Protection);
+    window.frame(vec![]);
+    assert!(says(&window, words.protection_folders) && says(&window, words.open_security));
+}
+
+#[test]
 fn the_page_under_a_window_is_not_pressed() {
     let mut window = Window::new();
     window.model.over = Some(Over::Settings);

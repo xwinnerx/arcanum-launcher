@@ -56,10 +56,10 @@ player ─► ui ──Msg──► core::Model::update ──Task──► engi
 | `Ready` | "Play" | the version |
 | `Newer` | "Play" and "Update to …" | which version is out, and how much is still to be brought |
 | `Unchecked` | "Play" | updates not checked: no answer from the internet, or the list could not be read |
-| `Running` | "Running", off | the version that runs; one installed meanwhile takes its turn when the game ends |
+| `Running` | "Running", off | the version that runs, also one that was started before the launcher was opened; one installed meanwhile takes its turn when the game ends |
 
 A trouble (`Trouble`: the game crashed or did not start, a wrong folder, a version that was not installed) is a line, not a state: it
-takes no button away and is shown under the bar too. Of two the one about the game is told first, the other after it. After a crash or a start that failed the line leads to feedback, with the logs attached.
+takes no button away and is shown under the bar too. Of two the one about the game is told first, the other after it. After a crash or a start that failed the line leads to feedback, with the logs attached; when access was denied or the connection is lost, to the window that tells what to allow, and from there to feedback.
 
 A version made for a newer launcher is told of in the line and not offered. The menu of the card has the way back to the version before, and "Check for updates": who asks there is told the answer, whatever it is.
 
@@ -127,6 +127,8 @@ Of several versions the newest is started, unless the player went back to an old
 | nothing of the player or the computer goes to the internet but the request for a file and the feedback the player has told the launcher to send ([why so](docs/adr/0009-feedback-goes-to-a-table.md)) | by eye: only `engine/src/web.rs` asks and sends |
 | feedback is on the disk before it is sent, and what was not sent is sent another time | tests |
 | another version is not started before the saves are copied | a test |
+| a game that runs is not started a second time: they would write into the same saves | tests |
+| a download begins only when there is room for all of it | a test |
 | the launcher does not close itself for an update while a game runs or there is feedback that is not saved | tests |
 | a new launcher is started only when its SHA-256 and its version are right, and writes over no other program | tests |
 | removing the launcher leaves the saves unless the player ticks the box, and does nothing while the game runs | tests |

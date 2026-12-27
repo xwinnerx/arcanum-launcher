@@ -51,6 +51,7 @@ words! {
     setup_done: "Готово. Лаунчер есть в меню «Пуск».", "Done. The launcher is in the Start menu.";
     setup_done_bare: "Лаунчер установлен.", "The launcher is installed.";
     setup_no_shortcut: "Ярлык не создан", "A shortcut was not made";
+    setup_allow_shortcut: "Ярлык не создан: Windows не даёт. Разрешите лаунчер в контролируемом доступе к папкам.", "A shortcut was not made: Windows denies it. Allow the launcher in Controlled folder access.";
     own_update_about: "Лаунчер обновляется и сейчас откроется снова. Сохранения, настройки и установленная игра останутся.", "The launcher is being updated and will open again in a moment. Saves, settings and the installed game stay.";
     own_not_updated_about: "Прежняя версия осталась на месте, ей можно пользоваться дальше.", "The version before is still in its place and works as it did.";
     own_updating: "Обновляем…", "Updating…";
@@ -93,11 +94,12 @@ words! {
     list_not_kept: "Список версий не записался", "The list of versions was not saved";
     nothing_new: "Новых версий игры пока нет", "There is no newer version of the game yet";
     no_connection: "Нет связи с сервером обновлений", "No connection to the update server";
-    connection_lost: "Связь прервалась. Нажмите ещё раз: скачанное сохранилось", "The connection was lost. Press again: what came is kept";
+    connection_lost: "Связь прервалась, скачанное сохранилось", "The connection was lost, what came is kept";
     withdrawn: "Этой версии на сервере больше нет", "This version is no longer on the server";
     missing: "Файлов версии нет. Откройте установщик ещё раз", "The files of this version are gone. Open the setup file again";
     unchecked: "обновления не проверены", "updates not checked";
     crashed: "Игра закрылась с ошибкой", "The game closed with an error";
+    what_to_do: "что сделать", "what to do";
     damaged: "Архив новой версии повреждён, она не установлена", "The archive of the new version is damaged, nothing was installed";
     not_loaded: "Не установилось", "Not installed";
     tell: "сообщить", "report it";
@@ -157,6 +159,17 @@ words! {
     helpers: "РАБОТЫ ДРУГИХ АВТОРОВ", "WORK OF OTHERS";
     programs: "ПРОГРАММЫ", "SOFTWARE";
     window_of: "окно лаунчера", "the launcher window";
+
+    // what to allow when Windows is in the way
+    protection: "Если мешает Windows или антивирус", "If Windows or the antivirus is in the way";
+    protection_files: "Файл пропал, или к нему нет доступа", "A file is gone or cannot be opened";
+    protection_files_how: "Безопасность Windows → Защита от вирусов и угроз → Журнал защиты. Если там лаунчер или игра, разрешите их.", "Windows Security → Virus & threat protection → Protection history. If the launcher or the game is there, allow it.";
+    protection_folders: "Не создаётся ярлык или не записывается файл", "A shortcut is not made, or a file is not written";
+    protection_folders_how: "Там же → Управление защитой от программ-шантажистов → Разрешить работу приложения через контролируемый доступ к папкам.", "In the same place → Manage ransomware protection → Allow an app through Controlled folder access.";
+    protection_net: "Нет связи, хотя интернет работает", "No connection, though the internet works";
+    protection_net_how: "Проверьте VPN и прокси, потом Брандмауэр и защита сети → Разрешить работу с приложением через брандмауэр.", "Check the VPN and the proxy, then Firewall & network protection → Allow an app through firewall.";
+    protection_never: "Саму защиту отключать не нужно. Smart App Control исключений не делает: с ним неподписанная программа может не запуститься.", "Do not turn the protection itself off. Smart App Control makes no exceptions: with it a program without a signature may not start.";
+    open_security: "Безопасность Windows", "Windows Security";
 
     // what did not work
     open_already: "Лаунчер или окно его установки уже открыты.", "The launcher or the window that installs it is open already.";
@@ -297,6 +310,10 @@ impl Words {
                 "the file or folder is missing",
             ),
             Why::Denied => ("Windows не даёт доступа", "Windows denies access"),
+            Why::Blocked => (
+                "остановил антивирус или правило Windows",
+                "stopped by the antivirus or a rule of Windows",
+            ),
             Why::Busy => (
                 "файл занят другой программой",
                 "another program is using the file",
@@ -324,6 +341,14 @@ impl Words {
 
     pub fn save(&self, name: &str) -> String {
         self.say(format!("Сохранение «{name}»"), format!("Save “{name}”"))
+    }
+
+    pub fn no_room(&self, bytes: u64) -> String {
+        let size = self.size(bytes);
+        self.say(
+            format!("Не хватает места на диске: нужно {size}"),
+            format!("Not enough room on the disk: {size} needed"),
+        )
     }
 
     /// `12 КБ`, `1,4 МБ`, `3,4 ГБ`: what a file takes, a small one a kilobyte at least.

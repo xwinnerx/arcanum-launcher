@@ -9,6 +9,7 @@ use launcher_core::card::{Deed, NotAsked, NotLoaded, Trouble};
 use launcher_core::model::{Busy, Msg, Note, Over, Page, Place, Why};
 use launcher_core::report::{Draft, Kind, NotSent, SAVE_MOST};
 
+use crate::card::capital;
 use crate::draw::{self, BODY, Button, HEADING, Hand, SMALL};
 use crate::theme::{self, ACCENT, Weight};
 use crate::{Scene, id};
@@ -33,6 +34,7 @@ pub fn show(
     let high = match over {
         Over::Report => 478.0,
         Over::Settings => 204.0 + 58.0 * scene.model.games.len() as f32,
+        Over::Protection => 420.0,
     };
     let rect = Rect::from_center_size(below.center(), vec2(FORM, high));
     ui.painter()
@@ -48,6 +50,10 @@ pub fn show(
         Over::Report => report(ui, inner, draft, scene),
         Over::Settings => {
             settings(ui, inner, scene);
+            false
+        }
+        Over::Protection => {
+            protection(ui, inner, scene);
             false
         }
     }
@@ -321,6 +327,62 @@ fn attached(ui: &Ui, inner: Rect, y: f32, draft: &mut Draft, scene: &mut Scene<'
     y
 }
 
+/// What to allow, and where. The launcher turns nothing off by itself.
+fn protection(ui: &Ui, inner: Rect, scene: &mut Scene<'_>) {
+    let words = scene.words;
+    let painter = ui.painter();
+    draw::text(
+        painter,
+        inner.min,
+        Align2::LEFT_TOP,
+        words.protection,
+        HEADING,
+    );
+    let mut y = inner.top() + 40.0;
+    let how = SMALL.lines(18.0);
+    for (what, where_to) in [
+        (words.protection_files, words.protection_files_how),
+        (words.protection_folders, words.protection_folders_how),
+        (words.protection_net, words.protection_net_how),
+    ] {
+        painter.hline(inner.x_range(), y + 0.5, theme::line());
+        let from = pos2(inner.left(), y + 10.0);
+        let title = draw::cut(painter, from, inner.width(), what, draw::LABEL);
+        let under = pos2(inner.left(), title.bottom() + 4.0);
+        y = draw::wrapped(painter, under, inner.width(), 2, where_to, how).bottom() + 10.0;
+    }
+    painter.hline(inner.x_range(), y + 0.5, theme::line());
+    let from = pos2(inner.left(), y + 10.0);
+    draw::wrapped(painter, from, inner.width(), 2, words.protection_never, how);
+
+    let row = inner.with_min_y(inner.bottom() - HIGH);
+    let width = draw::width(ui, words.done, draw::LABEL) + 32.0;
+    let done = row.with_min_x(row.right() - width);
+    if draw::button(ui, id("done"), done, Button::Main(ACCENT), words.done) {
+        scene.say(Msg::Close);
+    }
+    let width = draw::width(ui, words.open_security, draw::LABEL) + 28.0;
+    let right = done.left() - 8.0;
+    let open = Rect::from_x_y_ranges(right - width..=right, row.y_range());
+    if draw::button(ui, id("security"), open, Button::Plain, words.open_security) {
+        scene.say(Msg::Show(Place::Security));
+    }
+    // it may be something else after all
+    let hand = SMALL.coloured(ACCENT.fill);
+    let (place, tell) = (row.left_center(), capital(words.tell));
+    if draw::link(
+        ui,
+        id("tell"),
+        place,
+        Align2::LEFT_CENTER,
+        &tell,
+        hand,
+        ACCENT.hot,
+    ) {
+        scene.say(Msg::Open(Over::Report));
+    }
+}
+
 fn settings(ui: &Ui, inner: Rect, scene: &mut Scene<'_>) {
     const ROW: f32 = 58.0;
     let words = scene.words;
@@ -443,6 +505,11 @@ pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
         Note::OwnNotLoaded(NotLoaded::Missing) => {
             (failed(words.own_not_loaded, &Why::Gone), theme::ERROR, None)
         }
+        Note::OwnNotLoaded(NotLoaded::NoRoom(_)) => (
+            failed(words.own_not_loaded, &Why::DiskFull),
+            theme::ERROR,
+            None,
+        ),
         Note::OwnNotLoaded(NotLoaded::System(why)) => {
             (failed(words.own_not_loaded, why), theme::ERROR, None)
         }
@@ -461,9 +528,22 @@ pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
         Note::NoCopies => (words.no_copies.to_owned(), theme::WARN, None),
         Note::NotKept(why) => (failed(words.not_kept, why), theme::ERROR, None),
     };
-    let button = folder.as_ref().map_or(0.0, |_| {
-        draw::width(ui, words.open_folder, draw::LABEL) + 32.0
-    });
+    let blocked = match note {
+        Note::NotSaved(why) | Note::NotKept(why) => why.is_of_protection(),
+        Note::NotAsked(NotAsked::NotKept(why)) => why.is_of_protection(),
+        Note::NotAsked(why) => *why == NotAsked::NoConnection,
+        Note::OwnNotLoaded(NotLoaded::System(why)) => why.is_of_protection(),
+        Note::OwnNotLoaded(why) => *why == NotLoaded::NoConnection,
+        _ => false,
+    };
+    let more = match folder {
+        Some(folder) => Some((words.open_folder.to_owned(), Msg::Show(folder))),
+        None => blocked.then(|| {
+            let name = capital(words.what_to_do);
+            (name, Msg::Open(Over::Protection))
+        }),
+    };
+    let button = (more.as_ref()).map_or(0.0, |(name, _)| draw::width(ui, name, draw::LABEL) + 32.0);
     let most = window.width() - 2.0 * theme::SIDE - button - 96.0;
     let wide = draw::width(ui, &text, BODY).min(most);
     let size = vec2(20.0 + 18.0 + wide + 12.0 + button + 44.0, 52.0);
@@ -494,15 +574,15 @@ pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
     if draw::quiet_icon(ui, id("forget"), close, draw::Icon::Close, words.close) {
         scene.said.push(Msg::Forget);
     }
-    if let Some(folder) = folder {
+    if let Some((name, msg)) = more {
         let right = close.left() - 6.0;
         let middle = rect.center().y;
         let rect = Rect::from_min_max(
             pos2(right - button + 4.0, middle - 17.0),
             pos2(right, middle + 17.0),
         );
-        if draw::button(ui, id("open saved"), rect, Button::Plain, words.open_folder) {
-            scene.said.push(Msg::Show(folder));
+        if draw::button(ui, id("open saved"), rect, Button::Plain, &name) {
+            scene.said.push(msg);
         }
     }
 }

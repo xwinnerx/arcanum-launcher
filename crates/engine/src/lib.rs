@@ -14,7 +14,7 @@ use std::io::{self, BufRead as _, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Once, PoisonError};
+use std::sync::{Arc, Mutex, Once, PoisonError, TryLockError};
 use std::time::{Duration, SystemTime};
 
 use launcher_core::build::{Build, Places, Version};
@@ -27,7 +27,7 @@ use launcher_platform::installed::Place;
 use launcher_platform::{Home, original, run, system};
 
 use crate::install::{BEFORE, Failed, Source, lies_in};
-use crate::patience::shortly;
+use crate::patience::{LONG, shortly};
 use crate::setup::Beside;
 pub use crate::web::Online;
 use crate::web::{LIST, Web};
@@ -49,9 +49,19 @@ struct Inside {
     lists: Mutex<()>,
     /// Held by who sends feedback: the same must not go twice at once.
     mail: Mutex<()>,
+    /// For each game: held by who starts it or waits for its end.
+    turns: Vec<Turn>,
     /// What was left of the last update of the launcher is cleared away.
     tidy: Once,
     say: Box<dyn Fn(Event) + Send + Sync>,
+}
+
+/// Of a game only one runs at a time.
+#[derive(Default)]
+struct Turn {
+    held: Mutex<()>,
+    /// One that was not started here runs, and its end is waited for.
+    watched: AtomicBool,
 }
 
 impl Engine {
@@ -74,6 +84,7 @@ impl Engine {
             tidy: Once::new(),
             home,
             stops: ports.iter().map(|_| Mutex::default()).collect(),
+            turns: ports.iter().map(|_| Turn::default()).collect(),
             ports,
             launcher,
             beside,
@@ -136,6 +147,13 @@ impl Engine {
             Task::LookAtDisk(at) => {
                 self.tell_stock(at);
                 self.say(Event::Installed(at, self.builds(at)));
+            }
+            Task::LookIfRuns(at) => {
+                if let Some(_turn) = self.turn(at)
+                    && let Some((build, exe)) = self.running(at)
+                {
+                    self.watch(at, build, &exe);
+                }
             }
             Task::LookForNewer(at) => {
                 let id = &ports[at].id;
@@ -381,7 +399,15 @@ impl Engine {
         let (to, aside) = (home.versions(id), home.loading(id));
         let tell = |percent| self.say(Event::Loading(at, percent));
         let done = self.with_version(id, self.address(at), version, &tell, |release, source| {
-            install::install(release, source, &to, &aside, stop, &tell)?;
+            let install = || install::install(release, source, &to, &aside, stop, &tell);
+            let mut done = install();
+            let rest = home.leavings();
+            // what an earlier one has left is being deleted, and takes the room for so long
+            if matches!(done, Err(Failed::NoRoom(_))) && rest.exists() {
+                let _ = install::cleared(&rest, LONG);
+                done = install();
+            }
+            done?;
             self.free(id, release);
             Ok(())
         });
@@ -435,8 +461,60 @@ impl Engine {
         [last, before]
     }
 
+    /// The version whose program runs, started by a launcher that is closed since. Windows lets no one write to it then. The antivirus may
+    /// have a program for a moment too, so it is asked more than once.
+    fn running(&self, at: usize) -> Option<(Build, PathBuf)> {
+        let all = versions(&self.0.home.versions(&self.0.ports[at].id));
+        let all = all
+            .into_iter()
+            .map(|(build, app)| (app.join(&build.run.exe), build));
+        all.into_iter().find_map(|(exe, build)| {
+            let held = (0..5).all(|n| {
+                if n > 0 {
+                    std::thread::sleep(MOMENT / 5);
+                }
+                run::is_running(&exe)
+            });
+            held.then_some((build, exe))
+        })
+    }
+
+    /// Tells of a game that was not started here, and when it is closed.
+    fn watch(&self, at: usize, build: Build, exe: &Path) {
+        log::info!("{}: {} runs already", self.0.ports[at].id, build.version);
+        let watched = &self.0.turns[at].watched;
+        watched.store(true, Ordering::Relaxed);
+        self.say(Event::Runs(at, build));
+        while run::is_running(exe) {
+            std::thread::sleep(MOMENT);
+        }
+        log::info!("{}: it was closed", self.0.ports[at].id);
+        self.say(Event::Closed(at));
+        watched.store(false, Ordering::Relaxed);
+    }
+
+    /// Waits for the turn of a game. None when one that runs already is waited for: it is told of, and so is its end.
+    fn turn(&self, at: usize) -> Option<impl Drop> {
+        let turn = &self.0.turns[at];
+        loop {
+            match turn.held.try_lock() {
+                Ok(held) => return Some(held),
+                Err(TryLockError::Poisoned(held)) => return Some(held.into_inner()),
+                Err(TryLockError::WouldBlock) if turn.watched.load(Ordering::Relaxed) => {
+                    return None;
+                }
+                Err(TryLockError::WouldBlock) => std::thread::sleep(MOMENT / 20),
+            }
+        }
+    }
+
     fn play(&self, at: usize, build: &Build, folder: &Path) {
         let port = &self.0.ports[at];
+        // two of them would write into the same saves
+        let Some(_turn) = self.turn(at) else { return };
+        if let Some((build, exe)) = self.running(at) {
+            return self.watch(at, build, &exe);
+        }
         if let Some(file) = original::lacks(&port.original, folder) {
             log::warn!("{}: no {file} in {}", port.id, folder.display());
             return self.say(Event::OriginalGone(at));
@@ -518,6 +596,7 @@ impl Engine {
                 None => Err(io::ErrorKind::NotFound.into()),
             },
             Shown::Home => run::show(home.path()),
+            Shown::Security => run::show_security(),
             Shown::Folder(folder) => run::show(&folder),
         };
         if let Err(e) = shown {
@@ -538,6 +617,9 @@ impl Engine {
         files.max().map(|(_, path, size)| (path, size))
     }
 }
+
+/// How long a program is looked at before it is said to run, and how often after that.
+const MOMENT: Duration = Duration::from_secs(1);
 
 /// The list of versions in that folder.
 fn listed(folder: &Path) -> Listed {

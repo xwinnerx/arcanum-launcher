@@ -101,6 +101,8 @@ pub enum NotLoaded {
     Withdrawn,
     /// The archives that came with the setup file are not on the disk any more, and no other place has the version.
     Missing,
+    /// So many bytes have to be free on the disk.
+    NoRoom(u64),
     System(Why),
 }
 
@@ -203,6 +205,18 @@ impl Game {
             trouble: None,
             not_loaded: None,
         }
+    }
+
+    /// Has it to do with what Windows or the antivirus lets the launcher do?
+    pub fn is_blocked(&self) -> bool {
+        let why = match self.wrong() {
+            Some(Trouble::NotLoaded(NotLoaded::NoConnection)) => return true,
+            // the antivirus may have taken the program away
+            Some(Trouble::NotStarted(Why::Gone)) => return true,
+            Some(Trouble::NotLoaded(NotLoaded::System(why)) | Trouble::NotStarted(why)) => why,
+            _ => return false,
+        };
+        why.is_of_protection()
     }
 
     /// What the line of the card tells of.

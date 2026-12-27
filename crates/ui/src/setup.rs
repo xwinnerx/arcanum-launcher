@@ -83,6 +83,9 @@ pub fn show(ui: &Ui, below: Rect, setup: Setup, cover: Option<&mut Cover>, scene
             let text = format!("{}: {}", words.not_brought, words.why(why));
             Some((text, theme::ERROR))
         }
+        Stage::Done(Some(why)) if why.is_of_protection() => {
+            Some((words.setup_allow_shortcut.to_owned(), theme::WARN))
+        }
         Stage::Done(Some(why)) => {
             let text = format!("{}: {}", words.setup_no_shortcut, words.why(why));
             Some((text, theme::WARN))

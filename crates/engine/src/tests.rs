@@ -198,6 +198,98 @@ fn a_version_or_an_original_that_is_gone_is_not_started() {
     assert!(matches!(stage.play(&build), Event::OriginalGone(0)));
 }
 
+/// The launcher was closed while the game ran: the one that is opened next sees it, and so does "Play".
+#[test]
+fn a_game_that_runs_is_seen_and_not_started_twice() {
+    let stage = Stage::new("runs");
+    let mut build = stage.install("0.1.0", "@echo started\r\n");
+    // the program has to lie in the folder of the version, as that of a game does
+    let app = stage.engine.0.home.versions("arcanum").join("0.1.0");
+    let ping = Path::new(&build.run.exe).with_file_name("ping.exe");
+    fs::copy(ping, app.join("game.exe")).unwrap();
+    build.run.exe = "game.exe".to_owned();
+    build.run.args = ["-n", "30", "127.0.0.1"].map(str::to_owned).to_vec();
+    fs::write(app.join("game.toml"), toml::to_string(&build).unwrap()).unwrap();
+    // nothing runs yet
+    stage.engine.work(Task::LookIfRuns(0));
+    assert!(stage.events.try_recv().is_err());
+
+    let original = stage.folder.join("original");
+    let mut child = stage.engine.start(0, &build, &app, &original).unwrap();
+    let log = fs::read(stage.engine.log(0)).unwrap();
+    stage.engine.run(Task::LookIfRuns(0));
+    stage
+        .engine
+        .run(Task::Play(0, build.clone(), original.clone()));
+    assert!(matches!(stage.next(), Event::Runs(0, it) if it.version == build.version));
+    // it was not begun anew
+    assert!(fs::read(stage.engine.log(0)).unwrap().starts_with(&log));
+    assert!(stage.events.try_recv().is_err());
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(matches!(stage.next(), Event::Closed(0)));
+    // of the two that saw it only one tells of its end: the other could take a new game for it
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(stage.events.try_recv().is_err());
+}
+
+/// Where files cannot have two names more is copied.
+#[test]
+fn what_is_to_be_free_is_told_by_the_disk() {
+    let folder = PathBuf::from("releases");
+    let of = |size: u64| Piece {
+        archive: "none.zip".to_owned(),
+        size,
+        sha256: "a1".repeat(32),
+    };
+    let source = Source::Folder(folder);
+    assert_eq!(
+        (source.rest(&of(7), true), source.rest(&of(7), false)),
+        (0, 7)
+    );
+    let stage = Stage::new("links");
+    assert!(install::can_link(&stage.folder));
+    assert_eq!(fs::read_dir(&stage.folder).unwrap().count(), 1);
+}
+
+/// Nothing is said of a damaged archive when the antivirus has taken the program out of the folder a moment after it was written.
+#[test]
+fn a_program_that_was_taken_away_is_told_of_as_such() {
+    let stage = Stage::new("taken");
+    let text = about("0.2.0");
+    let release = publish(&stage, "0.2.0", &[("game.toml", &text), ("game.exe", "MZ")]);
+    let folder = stage.folder.join("version");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("game.toml"), text).unwrap();
+    let why = |was_there: bool| {
+        let done = install::check(&release, &folder, |_| was_there);
+        done.unwrap_err().why()
+    };
+    assert_eq!(why(true), Some(NotLoaded::System(Why::Blocked)));
+    assert_eq!(why(false), Some(NotLoaded::Damaged));
+}
+
+/// No disk has so much room: it is told before anything is brought.
+#[test]
+fn too_little_room_is_told_at_once() {
+    let stage = Stage::new("room");
+    let text = about("0.2.0");
+    let release = publish(&stage, "0.2.0", &[("game.toml", &text), ("game.exe", "MZ")]);
+    let huge = Piece {
+        size: 1 << 50,
+        ..release.own()
+    };
+    let packs = vec![Piece {
+        archive: "huge.zip".to_owned(),
+        ..huge
+    }];
+    list(&stage, &Release { packs, ..release });
+    let (event, told) = stage.load("0.2.0");
+    let no_room = matches!(event, Event::NotLoaded(0, NotLoaded::NoRoom(bytes)) if bytes > 1 << 50);
+    assert!(no_room && told.is_empty(), "{event:?} {told:?}");
+    assert!(stage.folders().is_empty());
+}
+
 #[test]
 fn feedback_is_saved_with_what_was_attached() {
     let stage = Stage::new("feedback");

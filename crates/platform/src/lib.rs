@@ -1,6 +1,7 @@
 //! All that is Windows' own: where the launcher keeps its files, where the stores keep games, the language, the fonts, how a program is
 //! started and a folder shown. Nothing of the system is asked anywhere else.
 
+mod disk;
 pub mod installed;
 pub mod original;
 pub mod proxy;
@@ -12,6 +13,8 @@ pub mod system;
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+
+pub use disk::has_room;
 
 /// The folder of the launcher's files.
 #[derive(Clone, Debug, PartialEq, Eq)]

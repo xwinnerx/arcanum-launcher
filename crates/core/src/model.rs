@@ -27,6 +27,8 @@ pub enum Page {
 pub enum Over {
     Report,
     Settings,
+    /// What to allow when Windows or the antivirus is in the way.
+    Protection,
 }
 
 /// The launcher itself.
@@ -66,6 +68,8 @@ pub enum Busy {
 pub enum Why {
     Gone,
     Denied,
+    /// The antivirus has stopped it, or a rule of Windows for programs it does not know.
+    Blocked,
     /// Another program holds the file.
     Busy,
     DiskFull,
@@ -73,6 +77,13 @@ pub enum Why {
     Taken,
     /// Something else, by its number in the system when it has one.
     Other(Option<i32>),
+}
+
+impl Why {
+    /// Could the player allow it?
+    pub fn is_of_protection(self) -> bool {
+        matches!(self, Why::Denied | Why::Blocked)
+    }
 }
 
 /// A line at the bottom of the window: what came of a deed.
@@ -145,6 +156,8 @@ pub enum Place {
     LastSave(usize),
     Home,
     Folder(PathBuf),
+    /// The window of Windows for its protection.
+    Security,
 }
 
 #[derive(Clone, Debug)]
@@ -186,6 +199,10 @@ pub enum Event {
     /// The folder of the original is gone since it was found.
     OriginalGone(usize),
     Ended(usize, Option<i32>),
+    /// It runs, though it was not started from this window: the launcher was closed meanwhile.
+    Runs(usize, Build),
+    /// That one was closed; how it ended is not known.
+    Closed(usize),
     /// So much of a version is installed, in per cent.
     Loading(usize, u8),
     /// It is, and these are on the disk now.
@@ -226,6 +243,8 @@ pub enum Task {
     /// Look for the original; the folder the player once chose is looked at first.
     Search(usize, Option<PathBuf>),
     LookAtDisk(usize),
+    /// Does the game run already?
+    LookIfRuns(usize),
     LookForNewer(usize),
     AskFolder(usize),
     Play(usize, Build, PathBuf),
@@ -280,7 +299,11 @@ impl Model {
         };
         let tasks = (0..model.games.len())
             .flat_map(|at| {
-                let disk = [Task::LookAtDisk(at), Task::LookForNewer(at)];
+                let disk = [
+                    Task::LookIfRuns(at),
+                    Task::LookAtDisk(at),
+                    Task::LookForNewer(at),
+                ];
                 model.search(at).into_iter().chain(disk)
             })
             .chain([Task::LookForOwn, Task::SendWaiting])
@@ -623,6 +646,12 @@ impl Model {
                 }
                 self.over(at);
             }
+            Event::Runs(at, build) => self.with(at, |game| {
+                // the card tells of the one that runs
+                game.build = Some(build);
+                game.running = true;
+            }),
+            Event::Closed(at) => self.over(at),
             Event::NotLoaded(at, why) => {
                 self.with(at, |game| {
                     game.loading = None;
@@ -980,6 +1009,7 @@ mod tests {
             tasks,
             [
                 Task::Search(0, Some("D:/A".into())),
+                Task::LookIfRuns(0),
                 Task::LookAtDisk(0),
                 Task::LookForNewer(0),
                 Task::LookForOwn,
@@ -1310,6 +1340,44 @@ mod tests {
         model.note = None;
         model.update(Msg::Happened(Event::SentLate(3)));
         assert_eq!(model.note, Some(Note::Sent(3)));
+    }
+
+    /// The launcher was closed while the game ran, and opened again.
+    #[test]
+    fn a_game_that_runs_already_is_not_started_again() {
+        let mut model = model(ready());
+        model.update(Msg::Happened(Event::Runs(0, build("0.2.0"))));
+        assert_eq!(model.games[0].card(), Card::Running);
+        // the disk is looked at after that
+        let builds = vec![build("0.2.0"), build("0.3.0")];
+        model.update(Msg::Happened(Event::Installed(0, builds)));
+        let running = model.games[0].build.as_ref().map(|it| it.version);
+        assert_eq!(running, Some(version("0.2.0")));
+        assert_eq!(model.update(Msg::Do(0, Deed::Play)), []);
+        model.update(Msg::Happened(Event::Closed(0)));
+        let next = model.games[0].build.as_ref().map(|it| it.version);
+        assert_eq!(next, Some(version("0.3.0")));
+        assert_eq!(
+            (model.games[0].card(), model.games[0].wrong()),
+            (Card::Ready, None)
+        );
+    }
+
+    #[test]
+    fn what_the_player_could_allow_is_told_apart() {
+        let mut game = ready();
+        for (trouble, is_blocked) in [
+            (Trouble::NotStarted(Why::Blocked), true),
+            (Trouble::NotStarted(Why::Gone), true),
+            (Trouble::NotStarted(Why::DiskFull), false),
+            (Trouble::NotLoaded(NotLoaded::NoConnection), true),
+            (Trouble::NotLoaded(NotLoaded::System(Why::Denied)), true),
+            (Trouble::NotLoaded(NotLoaded::System(Why::Gone)), false),
+            (Trouble::Crashed(None), false),
+        ] {
+            game.trouble = Some(trouble.clone());
+            assert_eq!(game.is_blocked(), is_blocked, "{trouble:?}");
+        }
     }
 
     #[test]

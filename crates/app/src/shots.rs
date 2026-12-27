@@ -182,6 +182,14 @@ const STATES: &[(&str, Set)] = &[
         out(m);
         game(m).trouble = Some(Trouble::NotLoaded(NotLoaded::System(Why::DiskFull)));
     }),
+    ("no_room", |m, _| {
+        game(m).build = None;
+        out(m);
+        game(m).trouble = Some(Trouble::NotLoaded(NotLoaded::NoRoom(8_740_000_000)));
+    }),
+    ("blocked", |m, _| {
+        game(m).trouble = Some(Trouble::NotStarted(Why::Blocked));
+    }),
     ("files_gone", |m, _| {
         game(m).build = None;
         out(m);
@@ -318,6 +326,13 @@ const SHOTS: &[Shot] = &[
     shot("not_sent_small_en", |m, _| m.note = Some(kept()))
         .sized(SMALL)
         .en(),
+    shot("protection", |m, _| m.over = Some(Over::Protection)),
+    shot("protection_small_en", |m, _| {
+        m.over = Some(Over::Protection)
+    })
+    .sized(SMALL)
+    .en(),
+    shot("not_kept", |m, _| m.note = Some(Note::NotKept(Why::Denied))),
     shot("settings", |m, _| m.over = Some(Over::Settings)),
     shot("settings_en", |m, _| m.over = Some(Over::Settings)).en(),
     shot("settings_wrong", |m, _| {

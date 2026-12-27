@@ -119,7 +119,10 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
         (Some(trouble), _) => {
             // the logs are attached to the form already
             let broken = matches!(trouble, Trouble::Crashed(_) | Trouble::NotStarted(_));
-            let tell = broken.then_some((words.tell, Msg::Open(Over::Report)));
+            let tell = match game.is_blocked() {
+                true => Some((words.what_to_do, Msg::Open(Over::Protection))),
+                false => broken.then_some((words.tell, Msg::Open(Over::Report))),
+            };
             (vec![(told(trouble, words), error)], tell)
         }
         (None, Card::Looking) => (vec![(words.looking.to_owned(), SMALL)], None),
@@ -234,7 +237,7 @@ pub(crate) fn not_asked(why: NotAsked, words: &Words) -> &'static str {
 }
 
 /// Words that stand alone and not after others.
-fn capital(text: &str) -> String {
+pub(crate) fn capital(text: &str) -> String {
     let mut letters = text.chars();
     let first = letters.next().map(char::to_uppercase);
     first.into_iter().flatten().chain(letters).collect()
@@ -249,6 +252,7 @@ fn told(trouble: &Trouble, words: &Words) -> String {
         Trouble::NotLoaded(NotLoaded::NoConnection) => words.connection_lost.to_owned(),
         Trouble::NotLoaded(NotLoaded::Withdrawn) => words.withdrawn.to_owned(),
         Trouble::NotLoaded(NotLoaded::Missing) => words.missing.to_owned(),
+        Trouble::NotLoaded(NotLoaded::NoRoom(bytes)) => words.no_room(*bytes),
         Trouble::NotLoaded(NotLoaded::System(why)) => {
             format!("{}: {}", words.not_loaded, words.why(*why))
         }
