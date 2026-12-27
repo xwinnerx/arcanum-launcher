@@ -92,6 +92,7 @@ home/
 ├─ releases/arcanum/             versions that came with the launcher: versions.toml and the archives
 ├─ lists/arcanum.toml            the list the internet gave last, with its signature; launcher.toml is that of the launcher
 ├─ loading/arcanum/              a version being installed; gone when it is done
+├─ loading/launcher/             a new launcher that was brought: it waits until the player is ready, and is gone when it took its place
 ├─ loading/parts/                files on their way from the internet, each under its SHA-256
 ├─ data/arcanum/saves/           saves and settings of the game
 ├─ data/arcanum/backups/         copies of the saves, 0001-0.1.0: those of version 0.1.0

@@ -25,7 +25,7 @@ use launcher_core::settings::Settings;
 use launcher_platform::installed::Place;
 use launcher_platform::{Home, original, run, system};
 
-use crate::install::Source;
+use crate::install::{Failed, Source};
 use crate::patience::shortly;
 use crate::setup::Beside;
 pub use crate::web::Online;
@@ -44,6 +44,8 @@ struct Inside {
     beside: Beside,
     online: Online,
     web: Web,
+    /// Held by who writes or reads a list that is kept: two may ask for the same one at once.
+    lists: Mutex<()>,
     /// What was left of the last update of the launcher is cleared away.
     tidy: Once,
     say: Box<dyn Fn(Event) + Send + Sync>,
@@ -72,6 +74,7 @@ impl Engine {
         Engine(Arc::new(Inside {
             web: Web::new(online.keys.clone(), launcher),
             online,
+            lists: Mutex::default(),
             tidy: Once::new(),
             home,
             stops: ports.iter().map(|_| Mutex::default()).collect(),
@@ -226,26 +229,40 @@ impl Engine {
         let Some(address) = address.filter(|_| self.0.web.has_keys()) else {
             return Ok(false);
         };
+        let text = self.0.web.list(id, address)?;
+        // it is read from there: to go on would be to say that there is nothing new
+        self.keep_list(id, text.as_deref())
+            .map(|()| true)
+            .map_err(|e| {
+                log::error!("{}: {e}", self.0.home.list(id).display());
+                NotAsked::NotKept(system::why(&e))
+            })
+    }
+
+    /// None is a list that was taken back.
+    fn keep_list(&self, id: &str, text: Option<&str>) -> io::Result<()> {
         let file = self.0.home.list(id);
-        let done = match self.0.web.list(id, address)? {
-            Some(text) => shortly(|| put(&file, &text)),
-            // what was there was taken back
+        let _held = self.lists();
+        match text {
+            Some(text) => shortly(|| put(&file, text)),
             None => match shortly(|| fs::remove_file(&file)) {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
                 done => done,
             },
-        };
-        // it is read from there: to go on would be to say that there is nothing new
-        done.map(|()| true).map_err(|e| {
-            log::error!("{}: {e}", file.display());
-            NotAsked::NotKept(system::why(&e))
-        })
+        }
+    }
+
+    fn lists(&self) -> impl Drop {
+        (self.0.lists.lock()).unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The list the internet gave last. It is compared with its signature again: it lay on the disk.
     fn kept(&self, id: &str) -> Option<Releases> {
         let file = self.0.home.list(id);
-        let text = fs::read_to_string(&file).ok()?;
+        let text = {
+            let _held = self.lists();
+            fs::read_to_string(&file).ok()?
+        };
         (self.0.web.kept(id, &text).and_then(Releases::read))
             .inspect_err(|e| log::warn!("{}: {e}", file.display()))
             .ok()
@@ -260,13 +277,13 @@ impl Engine {
         }
     }
 
-    /// A version, and where its file is taken from: the folder on the disk if it is there.
-    fn find<'a>(
+    /// A version, and the places its file can be taken from: the folder on the disk if it is there, then the internet.
+    fn places<'a>(
         &'a self,
         id: &str,
         address: Option<&'a str>,
         version: Version,
-    ) -> Option<(Release, Source<'a>)> {
+    ) -> Vec<(Release, Source<'a>)> {
         let folder = self.0.home.releases(id);
         let here = match listed(&folder) {
             Listed::List(list) => list.of(version).cloned(),
@@ -280,13 +297,41 @@ impl Engine {
             };
             Some((self.kept(id)?.of(version)?.clone(), source))
         };
-        match here {
-            Some(release) if folder.join(&release.archive).is_file() => {
-                Some((release, Source::Folder(folder)))
-            }
-            Some(release) => there().or(Some((release, Source::Folder(folder)))),
-            None => there(),
+        let is_here = |release: &Release| folder.join(&release.archive).is_file();
+        let mut places = vec![];
+        if let Some(release) = here.clone().filter(is_here) {
+            places.push((release, Source::Folder(folder.clone())));
         }
+        places.extend(there());
+        // to say that the file is gone
+        if let (true, Some(release)) = (places.is_empty(), here) {
+            places.push((release, Source::Folder(folder)));
+        }
+        places
+    }
+
+    /// Does `deed` with a version from the first of its places, and with that from the next one when it is damaged there or cannot be read.
+    /// None when no list tells of that version.
+    fn with_version(
+        &self,
+        id: &str,
+        address: Option<&str>,
+        version: Version,
+        tell: &dyn Fn(u8),
+        deed: impl Fn(&Release, &Source<'_>) -> Result<(), Failed>,
+    ) -> Option<Result<(), Failed>> {
+        let mut places = self.places(id, address, version).into_iter().peekable();
+        while let Some((release, source)) = places.next() {
+            match deed(&release, &source) {
+                Err(e @ (Failed::Damaged(_) | Failed::Unread(_))) if places.peek().is_some() => {
+                    log::warn!("{id}: {version} in {source}: {e}; there is another place");
+                    // it begins anew
+                    tell(0);
+                }
+                done => return Some(done),
+            }
+        }
+        None
     }
 
     /// The versions on the disk that can be started.
@@ -305,20 +350,17 @@ impl Engine {
             return self.say(Event::Loaded(at, builds));
         }
         // the list is read anew: it may have changed since the launcher was opened
-        let Some((release, source)) = self.find(id, self.address(at), version) else {
+        log::info!("{id}: installing {version}");
+        let (to, aside) = (home.versions(id), home.loading(id));
+        let tell = |percent| self.say(Event::Loading(at, percent));
+        let done = self.with_version(id, self.address(at), version, &tell, |release, source| {
+            install::install(release, source, &to, &aside, stop, &tell)
+        });
+        let Some(done) = done else {
             log::warn!("{id}: version {version} is not in the list any more");
             let gone = system::why(&io::ErrorKind::NotFound.into());
             return self.say(Event::NotLoaded(at, NotLoaded::System(gone)));
         };
-        log::info!("{id}: installing {version}");
-        let done = install::install(
-            &release,
-            &source,
-            &home.versions(id),
-            &home.loading(id),
-            stop,
-            &|percent| self.say(Event::Loading(at, percent)),
-        );
         self.say(match done {
             Ok(()) => {
                 log::info!("{id}: {version} is installed");

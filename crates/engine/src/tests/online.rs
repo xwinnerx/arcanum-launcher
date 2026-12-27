@@ -436,9 +436,208 @@ fn a_new_launcher_comes_from_the_internet() {
     stage.next();
     assert!(new.is_file());
 
+    fs::remove_file(&new).unwrap();
     server.off.store(true, Ordering::Relaxed);
     let lost = stage.load_own("0.2.0");
     assert!(matches!(lost, Event::OwnNotLoaded(NotLoaded::NoConnection)));
+}
+
+impl Stage {
+    /// Looks for a newer launcher; the versions that are known in the end.
+    fn look_for_own(&self) -> Vec<String> {
+        self.engine.run(Task::LookForOwn);
+        self.next();
+        match self.next() {
+            Event::OwnListed(listed) => versions_in(&listed),
+            event => panic!("{event:?}"),
+        }
+    }
+}
+
+/// The player was told to end the game first, or the new launcher did not start: they press again.
+#[test]
+fn a_new_launcher_that_waits_is_not_brought_again() {
+    const FILE: &str = "launcher/new-setup.exe";
+    let server = Server::new();
+    let stage = stage("web-own-waits", &server);
+    let bytes = program("0.2.0");
+    server.publish(OWN, "0.2.0", "new-setup.exe", &bytes);
+    assert_eq!(stage.look_for_own(), ["0.2.0"]);
+    assert!(matches!(stage.load_own("0.2.0"), Event::OwnLoaded));
+    assert!(matches!(stage.load_own("0.2.0"), Event::OwnLoaded));
+    assert_eq!(server.asked_for(FILE), [0]);
+
+    // the player has closed the launcher and pressed another day
+    let next = self::stage("web-own-waits", &server);
+    assert_eq!(next.look_for_own(), ["0.2.0"]);
+    assert!(matches!(next.load_own("0.2.0"), Event::OwnLoaded));
+    assert_eq!(server.asked_for(FILE), [0]);
+
+    // someone has changed it since
+    let new = next.engine.0.home.loading(OWN).join("launcher.exe");
+    let mut bent = bytes.clone();
+    bent[5] ^= 1;
+    fs::write(&new, bent).unwrap();
+    assert!(matches!(next.load_own("0.2.0"), Event::OwnLoaded));
+    assert_eq!(server.asked_for(FILE), [0, 0]);
+    assert_eq!(fs::read(&new).unwrap(), bytes);
+}
+
+/// What the last update has left is the launcher that runs now, and a version that was taken back is of no use.
+#[test]
+fn a_launcher_no_one_waits_for_is_cleared_away() {
+    let server = Server::new();
+    let first = stage("web-own-rest", &server);
+    let rest = first.engine.0.home.loading(OWN);
+    server.publish(OWN, "0.1.0", "new-setup.exe", &program("0.1.0"));
+    assert_eq!(first.look_for_own(), ["0.1.0"]);
+    fs::create_dir_all(&rest).unwrap();
+    fs::write(rest.join("launcher.exe"), program("0.1.0")).unwrap();
+    let second = stage("web-own-rest", &server);
+    assert_eq!(second.look_for_own(), ["0.1.0"]);
+    assert!(!rest.exists());
+
+    server.publish(OWN, "0.2.0", "new-setup.exe", &program("0.2.0"));
+    second.look_for_own();
+    assert!(matches!(second.load_own("0.2.0"), Event::OwnLoaded));
+    server.publish(OWN, "0.3.0", "new-setup.exe", &program("0.3.0"));
+    second.look_for_own();
+    let third = stage("web-own-rest", &server);
+    assert_eq!(third.look_for_own(), ["0.3.0"]);
+    assert!(!rest.exists());
+}
+
+/// The check at the start may not be over when the player asks again.
+#[test]
+fn two_who_ask_at_once_do_not_disturb_each_other() {
+    let server = Server::new();
+    let stage = stage("web-both", &server);
+    let text = signed::sign(&Releases::default().write().unwrap(), "arcanum", &SECRET);
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                for _ in 0..50 {
+                    stage.engine.keep_list("arcanum", Some(&text)).unwrap();
+                    assert!(stage.engine.kept("arcanum").is_some());
+                }
+            });
+        }
+    });
+}
+
+impl Stage {
+    /// The archive of this version in the folder on the disk, and the list there.
+    fn put_on_disk(&self, release: &Release, bytes: &[u8]) {
+        let folder = self.engine.0.home.releases("arcanum");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(&release.archive), bytes).unwrap();
+        list(self, release);
+    }
+}
+
+#[test]
+fn what_is_damaged_on_the_disk_is_taken_from_the_internet() {
+    let server = Server::new();
+    let stage = stage("web-instead", &server);
+    let bytes = archive("0.2.0");
+    let release = server.publish("arcanum", "0.2.0", "arcanum-0.2.0.zip", &bytes);
+    assert_eq!(stage.look().2, Ok(()));
+    let mut bent = bytes.clone();
+    bent[200_000] ^= 1;
+    for wrong in [&bent[..], &bytes[..200_000], b""] {
+        stage.put_on_disk(&release, wrong);
+        let (event, _) = stage.load("0.2.0");
+        assert!(matches!(event, Event::Loaded(0, _)), "{event:?}");
+        assert_eq!(stage.folders(), ["0.2.0"]);
+        fs::remove_dir_all(stage.engine.0.home.versions("arcanum")).unwrap();
+    }
+    assert_eq!(server.asked_for(NAME), [0, 0, 0]);
+
+    // whole it is not asked for
+    stage.put_on_disk(&release, &bytes);
+    assert!(matches!(stage.load("0.2.0").0, Event::Loaded(0, _)));
+    assert_eq!(server.asked_for(NAME).len(), 3);
+    fs::remove_dir_all(stage.engine.0.home.versions("arcanum")).unwrap();
+
+    // it can be had, but not now: the player has to know that it is worth pressing again
+    stage.put_on_disk(&release, &bent);
+    server.site().fault = Some("503 Service Unavailable");
+    let (event, told) = stage.load("0.2.0");
+    assert!(matches!(
+        event,
+        Event::NotLoaded(0, NotLoaded::NoConnection)
+    ));
+    // the half that was behind is not behind any more
+    assert_eq!(told[told.len() - 2..], [50, 0], "{told:?}");
+
+    // no one else has it
+    server.site().fault = None;
+    server.site().files.clear();
+    assert_eq!(stage.look().2, Ok(()));
+    let (event, _) = stage.load("0.2.0");
+    assert!(matches!(event, Event::NotLoaded(0, NotLoaded::Damaged)));
+}
+
+/// A disk that fails says so, as a rule, and gives no wrong bytes.
+#[test]
+fn what_the_disk_does_not_give_is_taken_from_the_internet() {
+    let server = Server::new();
+    let stage = stage("web-unread", &server);
+    let bytes = archive("0.2.0");
+    let release = server.publish("arcanum", "0.2.0", "arcanum-0.2.0.zip", &bytes);
+    assert_eq!(stage.look().2, Ok(()));
+    stage.put_on_disk(&release, &bytes);
+    let file = stage
+        .engine
+        .0
+        .home
+        .releases("arcanum")
+        .join(release.archive);
+    // it can be opened, but every reading fails
+    let held = File::options().write(true).open(file).unwrap();
+    held.lock().unwrap();
+    let (event, _) = stage.load("0.2.0");
+    assert!(matches!(event, Event::Loaded(0, _)), "{event:?}");
+    assert_eq!(server.asked_for(NAME), [0]);
+
+    // and when no one else has it, the player is told of the disk
+    fs::remove_dir_all(stage.engine.0.home.versions("arcanum")).unwrap();
+    server.site().files.clear();
+    assert_eq!(stage.look().2, Ok(()));
+    let (event, _) = stage.load("0.2.0");
+    assert!(
+        matches!(event, Event::NotLoaded(0, NotLoaded::System(_))),
+        "{event:?}"
+    );
+}
+
+#[test]
+fn a_launcher_that_is_damaged_on_the_disk_is_taken_from_the_internet() {
+    let server = Server::new();
+    let stage = stage("web-own-instead", &server);
+    let bytes = program("0.2.0");
+    server.publish(OWN, "0.2.0", "new-setup.exe", &bytes);
+    let here = publish_own(&stage, "0.2.0", &bytes);
+    let folder = stage.engine.0.home.releases(OWN);
+    fs::write(folder.join(here.archive), &bytes[..9]).unwrap();
+    assert_eq!(stage.look_for_own(), ["0.2.0"]);
+    let event = stage.load_own("0.2.0");
+    assert!(matches!(event, Event::OwnLoaded), "{event:?}");
+    let new = stage.engine.0.home.loading(OWN).join("launcher.exe");
+    assert_eq!(fs::read(&new).unwrap(), bytes);
+
+    // of the right length it is copied whole before that is seen
+    fs::remove_file(new).unwrap();
+    let mut bent = bytes.clone();
+    bent[5] ^= 1;
+    publish_own(&stage, "0.2.0", &bytes);
+    fs::write(folder.join("new-setup.exe"), bent).unwrap();
+    stage.engine.run(Task::LoadOwn("0.2.0".parse().unwrap()));
+    let mut told = vec![];
+    while let Event::OwnLoading(percent) = stage.next() {
+        told.push(percent);
+    }
+    assert_eq!(told, [100, 0, 100]);
 }
 
 #[test]
@@ -515,6 +714,48 @@ fn the_proxy_of_windows_is_gone_through() {
     let is_straight = |address: &str| proxy.is_no_proxy(&address.parse().unwrap());
     assert!(is_straight("https://a.example/") && is_straight("https://192.168.0.1/"));
     assert!(!is_straight("https://github.com/"));
+}
+
+/// Programs that lead the computer around a wall set several: a SOCKS one for all, and one for `https` beside it.
+#[test]
+fn of_the_proxies_of_the_environment_one_that_can_be_used_is_taken() {
+    let of = |all: &[(&str, &str)]| {
+        let all = all.to_vec();
+        crate::web::of_environment(move |name| {
+            let found = all.iter().find(|(its, _)| *its == name);
+            found.map(|(_, value)| (*value).to_owned())
+        })
+    };
+    for socks in ["socks", "socks4", "socks4a", "socks5", "socks5h", "SOCKS5H"] {
+        let address = format!("{socks}://127.0.0.1:1080");
+        assert_eq!(of(&[("ALL_PROXY", &address)]), None, "{socks}");
+        let both = [
+            ("ALL_PROXY", address.as_str()),
+            ("HTTPS_PROXY", "http://127.0.0.1:10809"),
+        ];
+        assert_eq!(of(&both).unwrap().port(), 10809, "{socks}");
+    }
+    assert_eq!(of(&[]), None);
+    assert_eq!(of(&[("ALL_PROXY", ""), ("HTTP_PROXY", "::")]), None);
+    let proxy = of(&[("ALL_PROXY", ""), ("HTTP_PROXY", "[::1]:3128")]).unwrap();
+    assert_eq!((proxy.host(), proxy.port()), ("[::1]", 3128));
+
+    let proxy = of(&[
+        ("HTTPS_PROXY", "https://an%20na:p%40ss@proxy.example"),
+        ("NO_PROXY", "a.example, .b.example,,"),
+    ])
+    .unwrap();
+    assert_eq!(proxy.protocol(), ureq::ProxyProtocol::Https);
+    assert_eq!((proxy.host(), proxy.port()), ("proxy.example", 443));
+    assert_eq!(proxy.username(), Some("an na"));
+    assert_eq!(proxy.password(), Some("p@ss"));
+    let is_straight = |address: &str| proxy.is_no_proxy(&address.parse().unwrap());
+    assert!(is_straight("https://a.example/") && is_straight("https://x.b.example/"));
+    assert!(!is_straight("https://github.com/"));
+
+    // where capitals matter they are written small, as a rule
+    let small = of(&[("https_proxy", "http://a:1"), ("no_proxy", "github.com")]).unwrap();
+    assert!(small.is_no_proxy(&"https://github.com/".parse().unwrap()));
 }
 
 /// The real thing: the protection of the connection by Windows, the way GitHub sends on to another address, and a part of a file. The file

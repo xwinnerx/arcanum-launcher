@@ -9,13 +9,13 @@ use std::sync::atomic::AtomicBool;
 
 use launcher_core::OWN;
 use launcher_core::build::Version;
-use launcher_core::card::NotLoaded;
+use launcher_core::card::{Listed, NotLoaded};
 use launcher_core::model::{Event, Why};
 use launcher_platform::installed::{self, Files, Place};
 use launcher_platform::{Home, run, system};
 
 use crate::Engine;
-use crate::install::{self, clear};
+use crate::install::{self, clear, is_whole};
 use crate::patience::{LONG, patiently, shortly};
 use crate::setup::Beside;
 
@@ -26,15 +26,18 @@ pub const UPDATED: &str = "--updated";
 
 impl Engine {
     pub(crate) fn look_for_own(&self) {
+        let known = self.known(OWN);
         // once: a new one may be on its way when it is asked again
         self.0.tidy.call_once(|| {
-            // the one that has just updated this launcher
+            // the one that has just updated this launcher; a newer one waits for the player
             let rest = self.0.home.loading(OWN);
-            if let Err(e) = clear(&rest) {
+            if !self.waits(&known)
+                && let Err(e) = clear(&rest)
+            {
                 log::warn!("{}: {e}", rest.display());
             }
         });
-        self.say(Event::OwnListed(self.known(OWN)));
+        self.say(Event::OwnListed(known));
         match self.ask(OWN, self.0.online.own.as_deref()) {
             Ok(true) => self.say(Event::OwnListed(self.known(OWN))),
             Ok(false) => {}
@@ -42,25 +45,37 @@ impl Engine {
         }
     }
 
-    pub(crate) fn load_own(&self, version: Version) {
-        let aside = self.0.home.loading(OWN);
-        let Some((release, source)) = self.find(OWN, self.0.online.own.as_deref(), version) else {
-            log::warn!("launcher {version} is not in the list any more");
-            return self.say(Event::OwnNotLoaded(NotLoaded::System(Why::Gone)));
+    /// Is there a launcher that was brought and not started yet? The player may have been in the middle of a game.
+    fn waits(&self, known: &Listed) -> bool {
+        let Listed::List(list) = known else {
+            return false;
         };
+        let new = self.new_own();
+        (list.all.iter())
+            .any(|release| release.version > self.0.launcher && is_whole(&new, release))
+    }
+
+    pub(crate) fn load_own(&self, version: Version) {
         log::info!("bringing launcher {version}");
+        let (aside, to) = (self.0.home.loading(OWN), self.new_own());
         let tell = |percent| self.say(Event::OwnLoading(percent));
-        self.say(
-            match install::program(&release, &source, &aside, &self.new_own(), &tell) {
-                Ok(()) => Event::OwnLoaded,
-                Err(failed) => {
-                    log::error!("launcher {version}: {failed}");
-                    // no one can stop it
-                    let why = failed.why().unwrap_or(NotLoaded::System(Why::Other(None)));
-                    Event::OwnNotLoaded(why)
-                }
-            },
-        );
+        let address = self.0.online.own.as_deref();
+        let done = self.with_version(OWN, address, version, &tell, |release, source| {
+            install::program(release, source, &aside, &to, &tell)
+        });
+        self.say(match done {
+            Some(Ok(())) => Event::OwnLoaded,
+            Some(Err(failed)) => {
+                log::error!("launcher {version}: {failed}");
+                // no one can stop it
+                let why = failed.why().unwrap_or(NotLoaded::System(Why::Other(None)));
+                Event::OwnNotLoaded(why)
+            }
+            None => {
+                log::warn!("launcher {version} is not in the list any more");
+                Event::OwnNotLoaded(NotLoaded::System(Why::Gone))
+            }
+        });
     }
 
     /// The program of the new launcher, until it is in its place.

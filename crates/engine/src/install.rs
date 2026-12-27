@@ -32,6 +32,15 @@ pub(crate) enum Source<'a> {
     },
 }
 
+impl fmt::Display for Source<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Source::Folder(folder) => folder.display().fmt(f),
+            Source::Web { address, .. } => f.write_str(address),
+        }
+    }
+}
+
 /// Why a version was not installed.
 #[derive(Debug)]
 pub(crate) enum Failed {
@@ -39,6 +48,8 @@ pub(crate) enum Failed {
     Stopped,
     /// The archive is not what it should be.
     Damaged(String),
+    /// What it is read from does not give it: a disk that fails, or another program that holds it.
+    Unread(io::Error),
     System(io::Error),
     /// Another program holds what was written.
     Held(io::Error),
@@ -57,7 +68,7 @@ impl Failed {
             Failed::Held(_) => Some(NotLoaded::System(Why::Busy)),
             Failed::Lost(_) => Some(NotLoaded::NoConnection),
             Failed::Withdrawn => Some(NotLoaded::Withdrawn),
-            Failed::System(e) => Some(NotLoaded::System(system::why(e))),
+            Failed::Unread(e) | Failed::System(e) => Some(NotLoaded::System(system::why(e))),
         }
     }
 }
@@ -68,7 +79,7 @@ impl fmt::Display for Failed {
             Failed::Stopped => f.write_str("stopped"),
             Failed::Damaged(why) | Failed::Lost(why) => f.write_str(why),
             Failed::Withdrawn => f.write_str("it is not on the server any more"),
-            Failed::Held(e) | Failed::System(e) => e.fmt(f),
+            Failed::Held(e) | Failed::Unread(e) | Failed::System(e) => e.fmt(f),
         }
     }
 }
@@ -172,7 +183,7 @@ pub(crate) fn install(
 }
 
 /// Brings the program of a launcher into the folder `aside`, whole and compared. Unlike the versions of a game it is no archive: the file
-/// that installs the launcher is the launcher.
+/// that installs the launcher is the launcher. One that was brought before and is still there is not brought again.
 pub(crate) fn program(
     release: &Release,
     source: &Source<'_>,
@@ -180,14 +191,25 @@ pub(crate) fn program(
     to: &Path,
     tell: &dyn Fn(u8),
 ) -> Result<(), Failed> {
-    clear(aside)?;
-    fs::create_dir_all(aside)?;
-    let never = AtomicBool::new(false);
-    let mut way = Way::new(&never, tell, release.size);
-    let done = take(release, source, to, &mut way).and_then(|file| {
+    let brought = || {
+        if is_whole(to, release) {
+            return Ok(());
+        }
+        clear(aside)?;
+        fs::create_dir_all(aside)?;
+        let never = AtomicBool::new(false);
+        let file = take(
+            release,
+            source,
+            to,
+            &mut Way::new(&never, tell, release.size),
+        )?;
         if file != to {
             shortly(|| fs::rename(&file, to))?;
         }
+        Ok(())
+    };
+    let done = brought().and_then(|()| {
         // one of another version would be offered again and again
         match release.version.is_of(&shortly(|| fs::read(to))?) {
             true => Ok(()),
@@ -305,8 +327,8 @@ fn part(parts: &Path, release: &Release) -> PathBuf {
 
 /// The archive, copied to the launcher's own folder and compared on the way: what is unpacked is what was compared.
 fn copy(release: &Release, from: &Path, to: &Path, way: &mut Way<'_>) -> Result<(), Failed> {
-    let mut from = File::open(from)?;
-    let size = from.metadata()?.len();
+    let mut from = shortly(|| File::open(from)).map_err(Failed::Unread)?;
+    let size = from.metadata().map_err(Failed::Unread)?.len();
     if size != release.size {
         let wanted = release.size;
         return Err(Failed::Damaged(format!("{size} bytes and not {wanted}")));
@@ -325,7 +347,7 @@ fn copy(release: &Release, from: &Path, to: &Path, way: &mut Way<'_>) -> Result<
 /// Is this the archive the list tells of?
 pub(crate) fn is_whole(archive: &Path, release: &Release) -> bool {
     let sum = || -> io::Result<String> {
-        let (mut from, mut sum) = (File::open(archive)?, Sha256::new());
+        let (mut from, mut sum) = (shortly(|| File::open(archive))?, Sha256::new());
         let mut part = vec![0; 256 * 1024];
         loop {
             match from.read(&mut part)? {
@@ -353,7 +375,7 @@ pub(crate) fn pour(
             Ok(read) => read,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(e) if is_of_the_file(&e) => return Err(Failed::Damaged(e.to_string())),
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(Failed::Unread(e)),
         };
         seen(&part[..read]);
         to.write_all(&part[..read])?;

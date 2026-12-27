@@ -237,7 +237,34 @@ pub(crate) enum Lost {
 
 /// The proxy to go through at this moment: that of the environment, else that of Windows.
 fn proxy_now() -> Option<Proxy> {
-    Proxy::try_from_env().or_else(|| through(&proxy::set()?))
+    of_environment(|name| std::env::var(name).ok()).or_else(|| through(&proxy::set()?))
+}
+
+/// The first proxy named in the environment that can be used. A SOCKS one cannot, and is passed by: the programs that name it name one for
+/// `https` beside it, as a rule.
+pub(crate) fn of_environment(of: impl Fn(&str) -> Option<String>) -> Option<Proxy> {
+    let named = |name: &str| of(name).or_else(|| of(&name.to_ascii_lowercase()));
+    let can_be_used =
+        |proxy: &Proxy| matches!(proxy.protocol(), ProxyProtocol::Http | ProxyProtocol::Https);
+    let proxy = (["ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY"].iter())
+        .filter_map(|name| Proxy::new(&named(name)?).ok())
+        .find(can_be_used)?;
+    let except = named("NO_PROXY").unwrap_or_default();
+    let mut with = Proxy::builder(proxy.protocol())
+        .host(proxy.host())
+        .port(proxy.port());
+    if let Some(name) = proxy.username() {
+        with = with.username(name);
+    }
+    if let Some(word) = proxy.password() {
+        with = with.password(word);
+    }
+    (except.split(',').map(str::trim))
+        .filter(|it| !it.is_empty())
+        .fold(with, |with, it| with.no_proxy(it))
+        .build()
+        .inspect_err(|e| log::warn!("the proxy of the environment: {e}"))
+        .ok()
 }
 
 pub(crate) fn through(set: &proxy::Proxy) -> Option<Proxy> {

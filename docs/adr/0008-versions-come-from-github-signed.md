@@ -32,8 +32,9 @@ has signed is not used, and what is in it is not looked at.
   compared again each time it is read.
 - A file is brought to `home/loading/parts` under its SHA-256. When the connection is lost it goes on from there, at once or another day; what
   no one asked for in two weeks is deleted.
-- Nothing of the player or the computer is sent: only the address of the file and the version of the launcher. The proxy set in Windows
-  is used, as it is at that moment; one that is chosen by a script, and SOCKS, are not.
+- Nothing of the player or the computer is sent: only the address of the file and the version of the launcher. The proxy named in the
+  environment (`HTTPS_PROXY` and the like) is used, else the one set in Windows, as it is at that moment. A SOCKS one, and one that is
+  chosen by a script, are passed by.
 - Without a key the launcher asks no one. `cargo xtask key` makes one; `cargo xtask release` with a tag refuses to go on without.
 - At GitHub the list is signed by a script of this project (`.github/sign.mjs`) in a job that builds nothing: the libraries the launcher
   is built with never run where the key is.
@@ -41,5 +42,5 @@ has signed is not used, and what is in it is not looked at.
   `release.pub` has to be given out first.
 - A version is withdrawn by taking it out of the list. The signature does not tell an old list from a new one: who holds the place could
   hide a new version, but not give out another one or an older one as newer.
-- The folder `home/releases` on the disk is looked at as before, and what is there is not downloaded. It is not signed: who can write
-  there can change the launcher too.
+- The folder `home/releases` on the disk is looked at as before, and what is there is not downloaded, unless it is damaged or cannot be
+  read. It is not signed: who can write there can change the launcher too.
