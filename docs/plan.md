@@ -26,7 +26,8 @@ Seen only on the screen; the owner checks it:
 - Play: the game opens, and after it ends the card is ready again.
 - The window is moved, stretched by its edges and maximised without covering the taskbar.
 - An update: "Update to …", the bar, Play of the new version, and the way back in the menu of the card.
-- Installing from `dist/setup`: the shortcuts, the line in "Apps" with its icon, removing.
+- Installing from `dist/setup`: the shortcuts, the line in "Apps" with its icon, removing. It has launcher 0.1.4 and version 0.2.0 of the
+  game with its pictures and movies (2026-12-27): the game installed from it, how it looks, and a movie.
 - "Update launcher": the launcher closes, the new one opens and says its version; the shortcuts still work.
 - Choosing a folder, and opening folders in Explorer.
 
@@ -54,18 +55,19 @@ sending. It never turns a protection off by itself.
 1. **Open the repository of the launcher.** The owner has decided (2026-12-27) that it will be public; the game stays in its own, private
    one. The commits, the documents and the pictures are ready for it. It is opened by the owner, or on
    their word.
-2. **The first release.** All is written: a tag makes a draft of a release ([testing.md](testing.md#at-github)), the launcher takes the list
-   and the files from there. The key is made, and its secret half is in the secrets of the repository (the owner's words). The tag `v0.1.3`
-   is at GitHub. Left: the draft it makes, to be published by the owner; 0.1.4, which knows packs; a trial with the real address, which takes an open repository and a second
-   release, since the first one is installed by hand. The versions of the game are put there by hand (`pack`, `sign`), on the
-   owner's word ([below](#before-anything-is-public)); later its own project does it by a tag; then the words "not out yet" go from README.md and `.github/release-notes.md`.
+2. **The first release.** All is written: a tag makes a draft of a release ([testing.md](testing.md#at-github)), the launcher takes the
+   list and the files from there. The key is made, and its secret half is in the secrets of the repository (the owner's words). The tag
+   `v0.1.3` is at GitHub. Left: the draft it makes, to be published by the owner; 0.1.4, which knows packs; a trial with the real address,
+   which takes an open repository and a second release, since the first one is installed by hand. The versions of the game are put there
+   by hand (`pack`, `sign`), on the owner's word ([below](#before-anything-is-public)); later its own project does it by a tag; then the
+   words "not out yet" go from README.md and `.github/release-notes.md`.
 3. **Send feedback**, once the owner has decided where to.
 4. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing
    are never in the repository.
-5. **A package for Linux.** The owner wants one file for Unix too. First build and check the game there: it has code for
-   systems other than Windows, but there is no record of a Linux build. The launcher needs its own folders, search for the original, font and opening of folders for Linux (`platform`), and
-   words without "Windows".
+5. **A package for Linux.** The owner wants one file for Unix too. First build and check the game there: it has code for systems other
+   than Windows, but there is no record of a Linux build. The launcher needs its own folders, search for the original, font and opening of
+   folders for Linux (`platform`), and words without "Windows".
 6. **The Russian translation of the game** by a tick on the card. The game has to accept a layer of data over the original; that is work
    in its own project.
 
@@ -81,8 +83,8 @@ Later: mods as add-ons, a site, multiplayer.
 ## Before anything is public
 
 - The enlarged movies of the story: which of them go out with the game is for the owner to say.
-- The libraries built into `ffmpeg` ask for their notices to go with it: the build brings only the licence of `ffmpeg` itself. They are to be
-  collected, or a build with fewer of them taken.
+- The libraries built into `ffmpeg` ask for their notices to go with it: the build brings only the licence of `ffmpeg` itself. They are to
+  be collected, or a build with fewer of them taken.
 - The game packed by `pack` is to be tried on a second computer, without Visual C++ and `ffmpeg`.
 - Version 0.1.1 in `dist/home/releases` names the user of this computer. `sign` refuses it: it is taken out of the list before that.
 - What else the game owes before it is given away (the tables of names) is in its own project.
