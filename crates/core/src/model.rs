@@ -33,14 +33,27 @@ pub struct Own {
     pub home: PathBuf,
 }
 
+/// Why the system did not do what it was asked. Its own words go to the log of the launcher: they are in the language of Windows, not
+/// in that of the launcher.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    Gone,
+    Denied,
+    /// Another program holds the file.
+    Busy,
+    DiskFull,
+    /// Something else, by its number in the system when it has one.
+    Other(Option<i32>),
+}
+
 /// A line at the bottom of the window: what came of a deed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Note {
     Saved(PathBuf),
-    NotSaved(String),
-    NotShown(String),
+    NotSaved(Why),
+    NotShown(Why),
     NoLog,
-    NotKept(String),
+    NotKept(Why),
 }
 
 /// What can go with feedback: how long the log is, and the name and length of the last save.
@@ -103,7 +116,7 @@ pub enum Event {
     Chosen(usize, Option<(PathBuf, Option<String>)>),
     /// The version of a game there is on the disk.
     Installed(usize, Option<Build>),
-    NotStarted(usize, String),
+    NotStarted(usize, Why),
     /// The version that was to be started is not on the disk any more.
     BuildGone(usize),
     /// The folder of the original is gone since it was found.
@@ -111,10 +124,10 @@ pub enum Event {
     Ended(usize, Option<i32>),
     NotLoaded(usize),
     Attached(Attached),
-    Saved(Result<PathBuf, String>),
-    NotShown(String),
+    Saved(Result<PathBuf, Why>),
+    NotShown(Why),
     NoLog,
-    NotKept(String),
+    NotKept(Why),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -142,12 +155,6 @@ impl Model {
         games: Vec<Game>,
         own: Own,
     ) -> (Model, Vec<Task>) {
-        let tasks = (games.iter().enumerate())
-            .flat_map(|(i, game)| {
-                let chosen = settings.originals.get(&game.port.id).cloned();
-                [Task::Search(i, chosen), Task::LookAtDisk(i)]
-            })
-            .collect();
         let model = Model {
             lang: settings.lang.unwrap_or(windows),
             page: Page::Games,
@@ -160,7 +167,15 @@ impl Model {
             loads: false,
             settings,
         };
+        let tasks = (0..model.games.len())
+            .flat_map(|at| model.search(at).into_iter().chain([Task::LookAtDisk(at)]))
+            .collect();
         (model, tasks)
+    }
+
+    fn search(&self, at: usize) -> Option<Task> {
+        let id = &self.games.get(at)?.port.id;
+        Some(Task::Search(at, self.settings.originals.get(id).cloned()))
     }
 
     pub fn update(&mut self, msg: Msg) -> Vec<Task> {
@@ -245,11 +260,12 @@ impl Model {
             Event::NotShown(why) => self.note = Some(Note::NotShown(why)),
             Event::NoLog => self.note = Some(Note::NoLog),
             Event::NotKept(why) => self.note = Some(Note::NotKept(why)),
-            Event::Searched(at, found) => {
-                self.with(at, |game| {
-                    game.copy = found.map_or(Copy::Missing, Copy::Found)
-                });
-            }
+            Event::Searched(at, found) => self.with(at, |game| {
+                // the player may have shown the folder before a slow search came to its end
+                if game.copy == Copy::Looking {
+                    game.copy = found.map_or(Copy::Missing, Copy::Found);
+                }
+            }),
             Event::Chosen(at, answer) => return self.chosen(at, answer),
             Event::Installed(at, build) => self.with(at, |game| {
                 game.build = build;
@@ -263,10 +279,14 @@ impl Model {
                 self.with(at, |game| game.running = false);
                 return vec![Task::LookAtDisk(at)];
             }
-            Event::OriginalGone(at) => self.with(at, |game| {
-                game.running = false;
-                game.copy = Copy::Missing;
-            }),
+            Event::OriginalGone(at) => {
+                self.with(at, |game| {
+                    game.running = false;
+                    game.copy = Copy::Looking;
+                });
+                // it may be in a store too
+                return self.search(at).into_iter().collect();
+            }
             Event::Ended(at, code) => self.with(at, |game| {
                 game.running = false;
                 game.trouble = (code != Some(0)).then_some(Trouble::Crashed(code));
@@ -399,8 +419,27 @@ mod tests {
     fn an_original_that_is_gone_is_asked_for() {
         let mut model = model(ready());
         model.update(Msg::Do(0, Deed::Play));
-        model.update(Msg::Happened(Event::OriginalGone(0)));
+        // first it is looked for in the stores again
+        let tasks = model.update(Msg::Happened(Event::OriginalGone(0)));
+        assert_eq!(tasks, [Task::Search(0, None)]);
+        assert_eq!(model.games[0].card(), Card::Looking);
+        model.update(Msg::Happened(Event::Searched(0, None)));
         assert_eq!(model.games[0].card(), Card::NoOriginal);
+    }
+
+    #[test]
+    fn a_slow_search_does_not_undo_the_choice_of_the_player() {
+        let mut model = model(Game {
+            copy: Copy::Looking,
+            ..ready()
+        });
+        model.update(Msg::Do(0, Deed::ChooseFolder));
+        model.update(Msg::Happened(Event::Chosen(0, Some(("D:/A".into(), None)))));
+        model.update(Msg::Happened(Event::Searched(0, None)));
+        assert_eq!(
+            model.games[0].found().unwrap().folder,
+            PathBuf::from("D:/A")
+        );
     }
 
     #[test]

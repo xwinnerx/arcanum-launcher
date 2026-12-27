@@ -9,4 +9,5 @@
 | How the game is attached and what it must be able to do | [port.md](port.md) |
 | How the window looks: colours, sizes, rules | [design.md](design.md) |
 | How to check it | [testing.md](testing.md) |
+| Whose work the launcher is built with | [licences/launcher.txt](../licences/launcher.txt) |
 | Why it was decided this way | [adr/](adr/README.md) |

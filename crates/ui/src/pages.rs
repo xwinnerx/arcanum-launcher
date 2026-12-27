@@ -1,6 +1,6 @@
-//! The pages of the launcher: the shelf of games, the news, the thanks.
+//! The pages of the launcher: the game, the news, the thanks.
 
-use egui::{Align2, Pos2, Rect, ScrollArea, Sense, Ui, pos2, vec2};
+use egui::{Align2, Key, Pos2, Rect, ScrollArea, Sense, Ui, pos2, vec2};
 use launcher_core::model::{Msg, Page};
 use launcher_core::port::News;
 
@@ -21,6 +21,7 @@ fn rolled(ui: &mut Ui, name: &str, draw: impl FnOnce(&mut Ui, Pos2, f32) -> f32)
         .id_salt(name)
         .auto_shrink(false)
         .show(ui, |ui| {
+            by_keys(ui);
             let from = ui.max_rect().min;
             let width = ui.available_width();
             let high = draw(ui, from, width);
@@ -28,6 +29,35 @@ fn rolled(ui: &mut Ui, name: &str, draw: impl FnOnce(&mut Ui, Pos2, f32) -> f32)
         });
 }
 
+/// A page is rolled by the keys too: there may be nothing on it for Tab to stop at.
+fn by_keys(ui: &mut Ui) {
+    if !ui.is_enabled() {
+        return;
+    }
+    let page = ui.clip_rect().height() - 40.0;
+    let free = ui.memory(|m| m.focused().is_none());
+    let down = ui.input(|i| {
+        let far = 1.0e5;
+        let keys = [
+            (Key::PageDown, page, true),
+            (Key::PageUp, -page, true),
+            (Key::End, far, true),
+            (Key::Home, -far, true),
+            // the arrows go from button to button while one is chosen
+            (Key::ArrowDown, 60.0, free),
+            (Key::ArrowUp, -60.0, free),
+        ];
+        (keys.into_iter())
+            .filter(|(key, _, on)| *on && i.key_pressed(*key))
+            .map(|(_, by, _)| by)
+            .sum::<f32>()
+    });
+    if down != 0.0 {
+        ui.scroll_with_delta(vec2(0.0, -down));
+    }
+}
+
+/// The game on the left and what is new in it on the right. Should there be more games, they stand in rows and the news under them.
 pub fn games(
     ui: &mut Ui,
     covers: &mut [Cover],
@@ -35,94 +65,78 @@ pub fn games(
     scene: &mut Scene<'_>,
 ) {
     rolled(ui, "games", |ui, from, width| {
-        let words = scene.words;
         let games = &scene.model.games;
         let left = from.x + SIDE;
         let width = width - 2.0 * SIDE;
         let title = pos2(left, from.y + 16.0);
-        draw::text(
-            ui.painter(),
-            title,
-            Align2::LEFT_TOP,
-            words.my_games,
-            SECTION,
-        );
+        let name = scene.words.game;
+        draw::text(ui.painter(), title, Align2::LEFT_TOP, name, SECTION);
 
         let columns = (((width + GAP) / (CARD_MIN + GAP)).floor() as usize).max(1);
         let wide = (width - GAP * (columns - 1) as f32) / columns as f32;
         let top = title.y + 35.0;
-        let places = games.len().next_multiple_of(columns);
-        for at in 0..places {
+        for at in 0..games.len() {
             let (row, column) = ((at / columns) as f32, (at % columns) as f32);
             let corner = pos2(left + column * (wide + GAP), top + row * (card::HIGH + GAP));
             let rect = Rect::from_min_size(corner, vec2(wide, card::HIGH));
-            if at < games.len() {
-                card::show(ui, rect, at, covers.get_mut(at), menu, scene);
-            } else {
-                soon(ui, rect, at == games.len(), scene);
-            }
+            card::show(ui, rect, at, covers.get_mut(at), menu, scene);
         }
-        let rows = places.div_ceil(columns) as f32;
-        let mut bottom = top + rows * (card::HIGH + GAP) - 4.0;
+        let rows = games.len().div_ceil(columns) as f32;
+        let bottom = top + rows * (card::HIGH + GAP) - GAP;
 
-        let news: Vec<(&News, Accent)> = (games.iter())
-            .flat_map(|g| g.news.iter().map(|n| (n, Accent::from(g.port.colours))))
-            .take(2)
-            .collect();
-        if !news.is_empty() {
-            draw::text(
-                ui.painter(),
-                pos2(left, bottom),
-                Align2::LEFT_TOP,
-                words.fresh,
-                SECTION,
-            );
-            let rect = Rect::from_min_size(pos2(left, bottom + 35.0), vec2(width, 126.0));
-            fresh(ui, rect, &news, scene);
-            // the whole page fits a window of 1280 by 720
-            bottom = rect.bottom() + 8.0;
-        }
-        bottom - from.y
+        let taken = games.len() % columns;
+        let news = if taken > 0 {
+            let from = pos2(left + taken as f32 * (wide + GAP), bottom - card::HIGH);
+            Rect::from_min_max(from, pos2(left + width, bottom))
+        } else {
+            Rect::from_min_size(pos2(left, bottom + GAP + 35.0), vec2(width, 220.0))
+        };
+        fresh(ui, news, scene);
+        news.bottom().max(bottom) + 8.0 - from.y
     });
 }
 
-/// A place that waits for the next game.
-fn soon(ui: &Ui, rect: Rect, first: bool, scene: &Scene<'_>) {
-    const SOON: Hand = Hand::new(Weight::Regular, 12.0, theme::DIM).spaced(1.7);
-    draw::dashed(ui.painter(), rect);
-    let centre = rect.center();
-    let mut below = centre;
-    if first {
-        let hand = Hand::new(Weight::Regular, 14.0, theme::MUTED);
-        let at = centre - vec2(0.0, 11.0);
-        draw::text(
-            ui.painter(),
-            at,
-            Align2::CENTER_CENTER,
-            scene.words.next,
-            hand,
-        );
-        below.y += 13.0;
+/// What is new: the newest entries, as many of their lines as there is room for, and the way to all of them.
+fn fresh(ui: &Ui, rect: Rect, scene: &mut Scene<'_>) {
+    let (words, model) = (scene.words, scene.model);
+    if model.games.iter().all(|game| game.news.is_empty()) {
+        return;
     }
-    draw::text(
-        ui.painter(),
-        below,
-        Align2::CENTER_CENTER,
-        scene.words.soon,
-        SOON,
-    );
-}
-
-/// The two newest entries side by side, two lines of each.
-fn fresh(ui: &Ui, rect: Rect, news: &[(&News, Accent)], scene: &Scene<'_>) {
+    let title = rect.min - vec2(0.0, 35.0);
+    let title = draw::text(ui.painter(), title, Align2::LEFT_TOP, words.fresh, SECTION);
+    let at = pos2(rect.right(), title.center().y);
+    let (hand, hot) = (draw::SMALL.coloured(theme::ACCENT.fill), theme::ACCENT.hot);
+    let name = words.all_news;
+    if draw::link(
+        ui,
+        id("all news"),
+        at,
+        Align2::RIGHT_CENTER,
+        name,
+        hand,
+        hot,
+    ) {
+        scene.said.push(Msg::Go(Page::News));
+    }
     draw::panel(ui.painter(), rect);
     let inner = rect.shrink2(vec2(21.0, 17.0));
-    let wide = (inner.width() - 32.0) / 2.0;
-    for (at, (news, accent)) in news.iter().enumerate() {
-        let from = inner.min + vec2(at as f32 * (wide + 32.0), 0.0);
-        entry(ui, from, wide, news, *accent, 2, scene);
+    let mut y = inner.top();
+    for game in &model.games {
+        let accent = Accent::from(game.port.colours);
+        for news in &game.news {
+            let lines = ((inner.bottom() - y - CAPTION) / LINE).floor() as usize;
+            if lines == 0 {
+                return;
+            }
+            let from = pos2(inner.left(), y);
+            y += entry(ui, from, inner.width(), news, accent, lines, scene) + 14.0;
+        }
     }
 }
+
+/// The height of the title of an entry, and of a line of it.
+const CAPTION: f32 = 22.0;
+const LINE: f32 = 39.0;
 
 /// One entry of what is new; its height.
 fn entry(
@@ -134,12 +148,11 @@ fn entry(
     lines: usize,
     scene: &Scene<'_>,
 ) -> f32 {
-    const LINE: f32 = 39.0;
     let lang = scene.model.lang;
     let title = news.title.of(lang).to_uppercase();
     let hand = CAPS.coloured(accent.fill);
     draw::cut(ui.painter(), from, wide, &title, hand);
-    let mut y = from.y + 22.0;
+    let mut y = from.y + CAPTION;
     for line in news.lines.iter().take(lines) {
         let across = egui::Rangef::new(from.x, from.x + wide);
         ui.painter().hline(across, y + 0.5, theme::line());
@@ -176,7 +189,7 @@ pub fn news(ui: &mut Ui, scene: &mut Scene<'_>) {
         for game in &scene.model.games {
             let accent = Accent::from(game.port.colours);
             for news in &game.news {
-                let high = 22.0 + 39.0 * news.lines.len() as f32 + 28.0;
+                let high = CAPTION + LINE * news.lines.len() as f32 + 28.0;
                 let rect = Rect::from_min_size(pos2(left, y), vec2(wide, high));
                 draw::panel(ui.painter(), rect);
                 let inner = rect.min + vec2(21.0, 17.0);

@@ -1,7 +1,6 @@
 //! The engine on a folder of its own: nothing here touches the files of the player or opens a window.
 
 use std::sync::mpsc::{Receiver, channel};
-use std::time::Duration;
 
 use launcher_core::build::Run;
 use launcher_core::port::Lang;
@@ -87,6 +86,11 @@ fn of_two_versions_the_newer_is_played() {
     assert!(matches!(stage.next(), Event::Installed(0, None)));
     stage.install("0.9.0", "");
     let newer = stage.install("0.10.0", "");
+    // a copy, or a version that is not all there yet, is not started
+    let part = stage.install("0.12.0", "");
+    let folder = stage.engine.0.home.versions("arcanum");
+    fs::rename(folder.join("0.12.0"), folder.join("0.12.0.part")).unwrap();
+    assert!(part.version > newer.version);
     // a folder without a program is no version
     fs::create_dir_all(stage.engine.0.home.versions("arcanum").join("0.11.0")).unwrap();
     stage.engine.run(Task::LookAtDisk(0));
@@ -107,8 +111,6 @@ fn a_game_is_told_the_folders_and_its_words_are_kept() {
     let log = fs::read_to_string(stage.engine.log(0)).unwrap();
     assert!(log.contains("saves") && log.contains("original"), "{log}");
     assert!(stage.engine.0.home.saves("arcanum").is_dir());
-    // a start that came to nothing does not cost the log of the last run
-    fs::write(stage.engine.log(0).with_file_name("game-before.log"), "").unwrap();
     // the second run has a log of its own, the first one's is kept
     assert!(matches!(stage.play(&build), Event::Ended(0, Some(0))));
     assert!(
@@ -125,6 +127,32 @@ fn a_crash_comes_with_its_code() {
     let stage = Stage::new("crash");
     let build = stage.install("0.1.0", "@exit 101\r\n");
     assert!(matches!(stage.play(&build), Event::Ended(0, Some(101))));
+    // and the log, which goes with feedback, says what ran and how it ended
+    let log = fs::read_to_string(stage.engine.log(0)).unwrap();
+    assert!(log.contains("Arcanum 0.1.0"), "{log}");
+    assert!(log.contains("error: 101 (0x00000065)"), "{log}");
+}
+
+#[test]
+fn a_start_that_came_to_nothing_does_not_cost_the_log_of_a_crash() {
+    let stage = Stage::new("nothing");
+    let crash = stage.install("0.1.0", "@echo crash\r\n@exit 101\r\n");
+    stage.play(&crash);
+    let app = stage.engine.0.home.versions("arcanum").join("0.1.0");
+    // a program that is no program
+    fs::write(app.join("no.exe"), "").unwrap();
+    let mut broken = crash.clone();
+    broken.run.exe = "no.exe".to_owned();
+    fs::write(app.join("game.toml"), toml::to_string(&broken).unwrap()).unwrap();
+    for _ in 0..2 {
+        assert!(matches!(stage.play(&broken), Event::NotStarted(0, _)));
+    }
+    let [last, before] = stage
+        .engine
+        .logs(0)
+        .map(|log| fs::read_to_string(log).unwrap());
+    assert!(last.contains(NOT_STARTED), "{last}");
+    assert!(before.contains("crash"), "{before}");
 }
 
 #[test]

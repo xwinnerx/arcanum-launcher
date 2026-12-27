@@ -13,7 +13,8 @@ mod shots;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use launcher_platform::Home;
+use launcher_core::words::Words;
+use launcher_platform::{Home, system};
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
@@ -46,6 +47,12 @@ type Done = Result<(), Box<dyn std::error::Error>>;
 
 fn open(live: Option<PathBuf>) -> Done {
     let home = Home::find()?;
+    let Some(_taken) = home.take()? else {
+        let lang = launcher_engine::settings(&home).lang;
+        return Err(Words::of(lang.unwrap_or_else(system::language))
+            .open_already
+            .into());
+    };
     logger::start(&home);
     launcher::open(home, live)
 }

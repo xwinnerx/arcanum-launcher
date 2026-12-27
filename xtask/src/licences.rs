@@ -1,0 +1,218 @@
+//! The licences of the libraries a program is built with, in one file that goes out beside it. The list is what cargo builds the program
+//! from, the texts are those the libraries came with.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::Done;
+
+const TARGET: &str = "x86_64-pc-windows-msvc";
+const APACHE: &str = "Apache License";
+/// Some libraries only name this licence; its text is the same for all.
+const MOZILLA: &str = include_str!("../../licences/MPL-2.0.txt");
+
+struct Library {
+    name: String,
+    licence: String,
+    from: String,
+    texts: Vec<String>,
+}
+
+/// Writes `file` for the program `package` of the project in `project`.
+pub fn write(project: &Path, package: &str, file: &Path) -> Done {
+    let libraries = libraries(project, package)?;
+    fs::write(file, letter(package, &libraries)?)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    println!("{}: {} libraries", file.display(), libraries.len());
+    Ok(())
+}
+
+fn libraries(project: &Path, package: &str) -> Result<Vec<Library>, String> {
+    let out = Command::new(env!("CARGO"))
+        .args([
+            "tree",
+            "--locked",
+            "--package",
+            package,
+            "--edges",
+            "normal",
+        ])
+        .args(["--target", TARGET, "--prefix", "none", "--no-dedupe"])
+        .args(["--format", "{p}|{l}|{r}"])
+        .current_dir(project)
+        .output()
+        .map_err(|e| format!("cargo tree: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+    }
+    let sources = sources()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+    lines.sort_unstable();
+    lines.dedup();
+    let mut libraries = Vec::new();
+    for line in lines {
+        let mut parts = line.split('|');
+        let (Some(what), Some(licence), Some(from)) = (parts.next(), parts.next(), parts.next())
+        else {
+            return Err(format!("cargo tree: {line:?}"));
+        };
+        // the parts of the project itself stand there with their folder
+        if what.contains(":\\") || what.contains(":/") {
+            continue;
+        }
+        let mut words = what.split_whitespace();
+        let name = words.next().unwrap_or_default();
+        let version = words.next().unwrap_or_default().trim_start_matches('v');
+        let folder = (sources.iter().map(|s| s.join(format!("{name}-{version}"))))
+            .find(|folder| folder.is_dir())
+            .ok_or_else(|| format!("{name} {version}: its sources are not on this computer"))?;
+        let mut texts = texts(&folder);
+        if texts.is_empty() && licence == "MPL-2.0" {
+            texts.push(MOZILLA.trim_matches('\n').to_owned());
+        }
+        if licence.is_empty() || (texts.is_empty() && !licence.contains("Apache-2.0")) {
+            return Err(format!(
+                "{name} {version} ({licence}): no text of its licence"
+            ));
+        }
+        libraries.push(Library {
+            name: format!("{name} {version}"),
+            licence: licence.to_owned(),
+            from: from.to_owned(),
+            texts,
+        });
+    }
+    Ok(libraries)
+}
+
+/// The folders cargo keeps the sources of libraries in.
+fn sources() -> Result<Vec<PathBuf>, String> {
+    let home = std::env::var_os("CARGO_HOME").map(PathBuf::from);
+    let home = home
+        .or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".cargo")))
+        .ok_or("no folder of cargo")?;
+    let all = home.join("registry/src");
+    let entries = fs::read_dir(&all).map_err(|e| format!("{}: {e}", all.display()))?;
+    Ok(entries.flatten().map(|entry| entry.path()).collect())
+}
+
+/// The licences that lie in the folder of a library, those of its fonts too.
+fn texts(folder: &Path) -> Vec<String> {
+    const NAMES: [&str; 6] = [
+        "license",
+        "licence",
+        "copying",
+        "copyright",
+        "notice",
+        "unlicense",
+    ];
+    let files = |folder: &Path| -> Vec<PathBuf> {
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        let mut files: Vec<PathBuf> = entries.map(|entry| entry.path()).collect();
+        files.sort();
+        files
+    };
+    let mut found = Vec::new();
+    for path in files(folder) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let name = name.to_lowercase();
+        if NAMES.iter().any(|start| name.starts_with(start)) {
+            if path.is_dir() {
+                found.extend(files(&path));
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    let fonts = files(&folder.join("fonts")).into_iter();
+    found.extend(fonts.filter(|file| file.extension().is_some_and(|x| x == "txt")));
+    (found.iter())
+        .filter(|file| file.extension().is_none_or(|x| x != "rs"))
+        .filter_map(|file| fs::read_to_string(file).ok())
+        .map(|text| text.replace("\r\n", "\n").trim_matches('\n').to_owned())
+        .filter(|text| !text.is_empty())
+        .collect()
+}
+
+/// Each text once, under the names of all the libraries that have it.
+fn letter(package: &str, libraries: &[Library]) -> Result<String, String> {
+    let line = "=".repeat(80);
+    let mut of: BTreeMap<String, (&str, Vec<&str>)> = BTreeMap::new();
+    for library in libraries {
+        for text in &library.texts {
+            // the same words are often broken into lines differently
+            let same = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let (_, names) = of.entry(same).or_insert((text, vec![]));
+            if names.last() != Some(&library.name.as_str()) {
+                names.push(&library.name);
+            }
+        }
+    }
+    let bare: Vec<&str> = (libraries.iter())
+        .filter(|library| library.texts.is_empty())
+        .map(|library| library.name.as_str())
+        .collect();
+    let mut texts: Vec<(&str, Vec<&str>)> = of.into_values().collect();
+    if !bare.is_empty() {
+        let apache = (texts.iter_mut())
+            .filter(|(text, _)| text.trim_start().starts_with(APACHE))
+            .max_by_key(|(_, names)| names.len())
+            .ok_or("no library has the text of the Apache License")?;
+        apache.1.extend(&bare);
+        apache.1.sort_unstable();
+    }
+    texts.sort_by(|a, b| a.1.cmp(&b.1));
+
+    let mut out = format!("The program {package} is built with the work of others. Thank you.\n");
+    out.push_str("\nThe libraries, their licences and where their sources are:\n\n");
+    for Library {
+        name,
+        licence,
+        from,
+        ..
+    } in libraries
+    {
+        out.push_str(&format!("{name}: {licence}\n    {from}\n"));
+    }
+    out.push_str(
+        "The Rust standard library: MIT OR Apache-2.0\n    https://github.com/rust-lang/rust\n",
+    );
+    if !bare.is_empty() {
+        let bare = bare.join(", ");
+        out.push_str(&format!("\nTaken under the Apache License 2.0, as they come without a text of their own: {bare}.\n"));
+    }
+    for (text, names) in texts {
+        out.push_str(&format!(
+            "\n{line}\n{}\n{line}\n\n{text}\n",
+            names.join(", ")
+        ));
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_stands_once_and_no_library_is_without_one() {
+        let library = |name: &str, texts: &[&str]| Library {
+            name: name.to_owned(),
+            licence: "MIT OR Apache-2.0".to_owned(),
+            from: String::new(),
+            texts: texts.iter().map(|t| (*t).to_owned()).collect(),
+        };
+        let all = [
+            library("a 1", &["Apache License\nwords", "MIT of a"]),
+            library("b 1", &["Apache License words"]),
+            library("c 1", &[]),
+        ];
+        let text = letter("x", &all).unwrap();
+        assert_eq!(text.matches("Apache License\nwords").count(), 1);
+        assert!(text.contains("\na 1, b 1, c 1\n"), "{text}");
+        assert!(letter("x", &all[2..]).is_err());
+    }
+}

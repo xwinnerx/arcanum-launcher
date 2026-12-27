@@ -12,6 +12,7 @@ Code, documents and commit messages are in English. The words the player sees ar
 
 - After any change of code: `cargo xtask verify` (the rules, formatting, clippy, tests).
 - After a change of a screen: `cargo xtask shots`, then look at the frames in `shots/`: both languages, windows of 960×600 and 1280×720.
+- After a change of the libraries: `cargo xtask licences`.
 - More in [docs/testing.md](docs/testing.md).
 
 ## Never
@@ -31,7 +32,7 @@ Code, documents and commit messages are in English. The words the player sees ar
 - anything seen from outside: the repository, publishing versions, receiving feedback.
 
 No need to ask: a commit for every green step (`feat:`, `fix:`, `docs:`, `refactor:`), documents, work by the plan.
-The owner pushes to GitHub, unless they ask for it. The author's name and mail are in the git settings of this folder.
+Only the owner pushes to GitHub, unless they ask you to. The author's name and mail are in the git settings of this folder.
 
 ## Documents
 

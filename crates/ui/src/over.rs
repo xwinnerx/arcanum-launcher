@@ -6,7 +6,7 @@ use egui::{
     TextEdit, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use launcher_core::card::{Deed, Trouble};
-use launcher_core::model::{Msg, Note, Over, Page, Place};
+use launcher_core::model::{Msg, Note, Over, Page, Place, Why};
 use launcher_core::report::{Draft, Kind};
 
 use crate::draw::{self, BODY, Button, HEADING, Hand, SMALL};
@@ -118,19 +118,13 @@ fn report(ui: &mut Ui, inner: Rect, draft: &mut Draft, scene: &mut Scene<'_>) ->
     }
 
     let row = inner.with_min_y(inner.bottom() - HIGH);
-    let width = draw::width(ui, words.save_to_file, draw::LABEL) + 32.0;
+    let width = draw::width(ui, words.keep, draw::LABEL) + 32.0;
     let save = row.with_min_x(row.right() - width);
     let told = draft.is_told();
     let mut sent = false;
     if !told {
-        draw::button_off(ui, save, words.save_to_file);
-    } else if draw::button(
-        ui,
-        id("save"),
-        save,
-        Button::Main(ACCENT),
-        words.save_to_file,
-    ) {
+        draw::button_off(ui, save, words.keep);
+    } else if draw::button(ui, id("save"), save, Button::Main(ACCENT), words.keep) {
         scene.say(Msg::Send(draft.clone()));
         sent = true;
     }
@@ -327,23 +321,23 @@ fn settings(ui: &Ui, inner: Rect, scene: &mut Scene<'_>) {
         HEADING,
     );
     let mut y = inner.top() + 40.0;
-    let mut row = |name: &str, value: &str, hand: Hand, button: Option<(&str, Msg)>| {
+    let mut row = |at: usize, name: &str, value: &str, hand: Hand, button: Option<(&str, Msg)>| {
         ui.painter().hline(inner.x_range(), y + 0.5, theme::line());
         let mut width = inner.width();
         if let Some((text, msg)) = button {
             let wide = draw::width(ui, text, draw::LABEL) + 28.0;
             let right = inner.right();
             let rect = Rect::from_x_y_ranges(right - wide..=right, y + 11.0..=y + 11.0 + HIGH);
-            if draw::button(ui, id(("row", name)), rect, Button::Plain, text) {
+            if draw::button(ui, id(("row", at)), rect, Button::Plain, text) {
                 scene.said.push(msg);
             }
             width -= wide + 16.0;
         }
-        let at = pos2(inner.left(), y + 10.0);
-        draw::cut(ui.painter(), at, width, name, draw::LABEL);
-        let under = at + vec2(0.0, 20.0);
+        let from = pos2(inner.left(), y + 10.0);
+        draw::cut(ui.painter(), from, width, name, draw::LABEL);
+        let under = from + vec2(0.0, 20.0);
         let line = draw::cut(ui.painter(), under, width, value, hand);
-        ui.interact(line, id(("value", name)), Sense::hover())
+        ui.interact(line, id(("value", at)), Sense::hover())
             .on_hover_text(value);
         y += ROW;
     };
@@ -355,13 +349,13 @@ fn settings(ui: &Ui, inner: Rect, scene: &mut Scene<'_>) {
             (_, Some(found)) => (found.folder.display().to_string(), SMALL),
             (_, None) => (words.not_chosen.to_owned(), SMALL),
         };
-        let name = words.folder_of(&game.port.name);
         let change = (!game.running).then_some((words.change, Msg::Do(at, Deed::ChooseFolder)));
-        row(&name, &folder, hand, change);
+        row(at, words.original_folder, &folder, hand, change);
     }
     let home = model.own.home.display().to_string();
     let open = Some((words.open, Msg::Show(Place::Home)));
-    row(words.launcher_folder, &home, SMALL, open);
+    let last = model.games.len();
+    row(last, words.launcher_folder, &home, SMALL, open);
 
     let bottom = inner.with_min_y(inner.bottom() - HIGH);
     let left = bottom.left_center();
@@ -387,18 +381,20 @@ fn settings(ui: &Ui, inner: Rect, scene: &mut Scene<'_>) {
     }
 }
 
-/// The line at the bottom of the window that says what came of a deed.
+/// The line that says what came of a deed: at the bottom of the window, or on top while a form is open, whose buttons it would lie
+/// over.
 pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
     let words = scene.words;
     let Some(note) = &scene.model.note else {
         return;
     };
+    let failed = |what: &str, why: &Why| format!("{what}: {}", words.why(*why));
     let (text, colour, folder) = match note {
         Note::Saved(folder) => (words.saved.to_owned(), theme::GOOD, Some(folder)),
-        Note::NotSaved(why) => (format!("{}: {why}", words.not_saved), theme::ERROR, None),
-        Note::NotShown(why) => (format!("{}: {why}", words.not_shown), theme::ERROR, None),
+        Note::NotSaved(why) => (failed(words.not_saved, why), theme::ERROR, None),
+        Note::NotShown(why) => (failed(words.not_shown, why), theme::ERROR, None),
         Note::NoLog => (words.no_log.to_owned(), theme::WARN, None),
-        Note::NotKept(why) => (format!("{}: {why}", words.not_kept), theme::ERROR, None),
+        Note::NotKept(why) => (failed(words.not_kept, why), theme::ERROR, None),
     };
     let button = folder.map_or(0.0, |_| {
         draw::width(ui, words.open_folder, draw::LABEL) + 32.0
@@ -406,7 +402,11 @@ pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
     let most = window.width() - 2.0 * theme::SIDE - button - 96.0;
     let wide = draw::width(ui, &text, BODY).min(most);
     let size = vec2(20.0 + 18.0 + wide + 12.0 + button + 44.0, 52.0);
-    let centre = pos2(window.center().x, window.bottom() - 16.0 - size.y / 2.0);
+    let middle = match scene.model.over {
+        Some(_) => window.top() + theme::TOP + 8.0 + size.y / 2.0,
+        None => window.bottom() - 16.0 - size.y / 2.0,
+    };
+    let centre = pos2(window.center().x, middle);
     let rect = Rect::from_center_size(centre, size);
     ui.painter()
         .add(theme::menu_shadow().as_shape(rect, theme::ROUND_CARD));

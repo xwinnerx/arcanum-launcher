@@ -46,7 +46,9 @@ impl fmt::Display for Version {
     }
 }
 
+/// A field or a mark the launcher does not know is an error: a version made for a newer launcher must not be started half understood.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Build {
     pub version: Version,
     /// The day it was built, `2026-12-27`: versions of a game in the making change slower than its builds.
@@ -58,6 +60,7 @@ pub struct Build {
 /// The command that starts the game. In its arguments and variables `{app}` is the folder of this version, `{original}` that of the
 /// player's own copy and `{saves}` that of the saved games.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Run {
     pub exe: String,
     #[serde(default)]
@@ -82,7 +85,12 @@ pub struct Start {
 
 impl Build {
     pub fn read(text: &str) -> Result<Build, String> {
-        toml::from_str(text).map_err(|e| e.to_string())
+        let build: Build = toml::from_str(text).map_err(|e| e.to_string())?;
+        let run = &build.run;
+        match (run.args.iter().chain(run.env.values())).find_map(|text| unknown_mark(text)) {
+            Some(mark) => Err(format!("{mark} is not known to this launcher")),
+            None => Ok(build),
+        }
     }
 }
 
@@ -98,17 +106,27 @@ impl Run {
     }
 }
 
+const MARKS: [&str; 3] = ["{app}", "{original}", "{saves}"];
+
+/// The first `{word}` in the text that is none of the marks.
+fn unknown_mark(text: &str) -> Option<&str> {
+    text.match_indices('{').find_map(|(from, _)| {
+        let mark = &text[from..=from + text[from..].find('}')?];
+        let word = &mark[1..mark.len() - 1];
+        let is_word = !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase());
+        (is_word && !MARKS.contains(&mark)).then_some(mark)
+    })
+}
+
 /// The text with the places put in. A path goes in as the system has it, a letter no text can hold too.
 fn filled(text: &str, places: &Places<'_>) -> OsString {
-    let marks = [
-        ("{app}", places.app),
-        ("{original}", places.original),
-        ("{saves}", places.saves),
-    ];
+    let marks = MARKS
+        .into_iter()
+        .zip([places.app, places.original, places.saves]);
     let mut out = OsString::new();
     let mut rest = text;
-    while let Some((at, mark, place)) = (marks.iter())
-        .filter_map(|(mark, place)| rest.find(mark).map(|at| (at, *mark, *place)))
+    while let Some((at, mark, place)) = (marks.clone())
+        .filter_map(|(mark, place)| rest.find(mark).map(|at| (at, mark, place)))
         .min_by_key(|(at, ..)| *at)
     {
         out.push(&rest[..at]);
@@ -168,6 +186,18 @@ mod tests {
                 ("ARC_HD_MOVIES".to_owned(), "".into()),
             ]
         );
+    }
+
+    #[test]
+    fn a_version_for_a_newer_launcher_is_not_read() {
+        let of = |more: &str, arg: &str| {
+            Build::read(&format!(
+                "version = \"0.2.0\"\n{more}\n[run]\nexe = \"a.exe\"\nargs = [\"{arg}\"]"
+            ))
+        };
+        assert!(of("", "{saves}/{}/{A b}").is_ok());
+        assert!(of("layers = 1", "{saves}").is_err());
+        assert!(of("", "{saves}/{lang}").unwrap_err().contains("{lang}"));
     }
 
     #[test]

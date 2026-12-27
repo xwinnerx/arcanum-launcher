@@ -35,11 +35,11 @@ pub fn show(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
     let brand = pos2(bar.left() + 24.0, middle);
     let brand = draw::text(ui.painter(), brand, Align2::LEFT_CENTER, words.brand, BRAND);
     let mut left = brand.right() + 43.0;
-    for (page, name) in [(Page::Games, words.games), (Page::News, words.news)] {
+    for (page, name) in [(Page::Games, words.game), (Page::News, words.news)] {
         left = tab(ui, bar, left, page, name, scene);
     }
 
-    let mut right = window_buttons(ui, bar, maximised, scene) - 12.0;
+    let mut right = bar.right() - 3.0 * WINDOW_BUTTON - 12.0;
     let mut place = |width: f32| {
         let rect = Rect::from_center_size(pos2(right - width / 2.0, middle), vec2(width, HIGH));
         right -= width + 12.0;
@@ -163,8 +163,10 @@ fn languages(ui: &Ui, rect: Rect, scene: &mut Scene<'_>) {
     (ui.painter()).rect_stroke(rect, theme::ROUND_BUTTON, theme::line(), StrokeKind::Inside);
 }
 
-/// The three buttons of every window; where they begin.
-fn window_buttons(ui: &Ui, bar: Rect, maximised: bool, scene: &Scene<'_>) -> f32 {
+/// The three buttons of every window. They come after all the rest, for Tab to reach them last: Enter on one closes the launcher.
+pub fn window_buttons(ui: &Ui, window: Rect, scene: &Scene<'_>) {
+    let bar = window.with_max_y(window.top() + theme::TOP);
+    let maximised = ui.input(|i| i.viewport().maximized.unwrap_or(false));
     let words = scene.words;
     let size = if maximised {
         (Icon::Restore, words.restore)
@@ -172,17 +174,17 @@ fn window_buttons(ui: &Ui, bar: Rect, maximised: bool, scene: &Scene<'_>) -> f32
         (Icon::Maximise, words.maximise)
     };
     let buttons = [
-        (Icon::Close, words.close),
-        size,
         (Icon::Minimise, words.minimise),
+        size,
+        (Icon::Close, words.close),
     ];
-    let mut right = bar.right();
+    let mut left = bar.right() - 3.0 * WINDOW_BUTTON;
     for (at, (icon, name)) in buttons.into_iter().enumerate() {
         let rect = Rect::from_min_max(
-            pos2(right - WINDOW_BUTTON, bar.top()),
-            pos2(right, bar.bottom() - 1.0),
+            pos2(left, bar.top()),
+            pos2(left + WINDOW_BUTTON, bar.bottom() - 1.0),
         );
-        right = rect.left();
+        left = rect.right();
         let response = draw::pressable(ui, id(("window", at)), rect, name);
         let response = response.on_hover_cursor(CursorIcon::Default);
         let closes = matches!(icon, Icon::Close);
@@ -202,7 +204,6 @@ fn window_buttons(ui: &Ui, bar: Rect, maximised: bool, scene: &Scene<'_>) -> f32
             });
         }
     }
-    right
 }
 
 /// The edges by which the window is stretched, and the line round it.

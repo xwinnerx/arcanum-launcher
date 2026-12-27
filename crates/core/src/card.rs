@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use crate::build::{Build, Version};
+use crate::model::Why;
 use crate::port::{News, Port};
 
 /// Where the player's own copy of the original was found.
@@ -51,7 +52,7 @@ pub struct Loading {
 pub enum Trouble {
     /// The game ended by itself with this code; none when the system stopped it.
     Crashed(Option<i32>),
-    NotStarted(String),
+    NotStarted(Why),
     /// The folder the player chose has no such file.
     WrongFolder(String),
     /// The download broke off.
@@ -82,6 +83,8 @@ pub enum Card {
     NoOriginal,
     NotInstalled,
     Loading(Loading),
+    /// A newer version is on its way, and the one there is can be played.
+    Updating(Loading),
     Ready,
     Newer(Version),
     Unchecked,
@@ -126,7 +129,11 @@ impl Game {
             return Card::Running;
         }
         if let Some(loading) = self.loading {
-            return Card::Loading(loading);
+            let playable = self.build.is_some() && self.found().is_some();
+            return match playable {
+                true => Card::Updating(loading),
+                false => Card::Loading(loading),
+            };
         }
         match self.copy {
             Copy::Looking => return Card::Looking,
@@ -162,6 +169,10 @@ impl Card {
             Card::Loading(_) => Deeds {
                 plain: Some(Deed::Cancel),
                 main: None,
+            },
+            Card::Updating(_) => Deeds {
+                plain: Some(Deed::Cancel),
+                main: Some(Deed::Play),
             },
             Card::Ready | Card::Unchecked => only(Some(Deed::Play)),
             // the player updates when they want to: the version they have is played as before
@@ -220,6 +231,20 @@ pub(crate) mod tests {
         assert_eq!(card, Card::Newer(version("0.3.1")));
         assert!(card.offers(Deed::Play));
         assert!(card.offers(Deed::Update(version("0.3.1"))));
+        // and while it is on its way
+        let loading = Some(Loading {
+            version: version("0.3.1"),
+            percent: 45,
+        });
+        let card = Game { loading, ..game }.card();
+        assert!(card.offers(Deed::Play) && card.offers(Deed::Cancel));
+        // there is nothing to play yet when it is the first one
+        let first = Game {
+            loading,
+            build: None,
+            ..ready()
+        };
+        assert!(!first.card().offers(Deed::Play) && first.card().offers(Deed::Cancel));
     }
 
     #[test]

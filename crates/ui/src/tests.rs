@@ -2,8 +2,8 @@
 
 use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 use launcher_core::build::{Build, Run};
-use launcher_core::card::{Copy, Deed, Found, Game, Newer, Store};
-use launcher_core::model::{Model, Msg, Note, Over, Own, Page};
+use launcher_core::card::{Copy, Deed, Found, Game, Newer, Store, Trouble};
+use launcher_core::model::{Model, Msg, Note, Over, Own, Page, Why};
 use launcher_core::port::{Lang, Port};
 use launcher_core::settings::Settings;
 
@@ -143,7 +143,7 @@ fn feedback_is_written_and_handed_over() {
     };
     assert_eq!(draft.text, "Пропала музыка");
     // not saved: the words are still there; saved: the form is empty
-    window.model.note = Some(Note::NotSaved(String::new()));
+    window.model.note = Some(Note::NotSaved(Why::Denied));
     window.frame(vec![]);
     assert!(window.view.draft.is_told());
     window.press(840.0, 631.0);
@@ -219,18 +219,71 @@ fn the_whole_of_a_field_is_pressed_and_written_in() {
     assert_eq!(window.view.draft.contact.len(), 2);
 }
 
-#[test]
-fn tab_stops_only_where_something_is_pressed() {
-    let mut window = Window::new();
-    window.model.over = Some(Over::Settings);
-    window.frame(vec![]);
-    let key = |key| Event::Key {
+fn key(key: egui::Key) -> Event {
+    Event::Key {
         key,
         physical_key: None,
         pressed: true,
         repeat: false,
         modifiers: Modifiers::NONE,
-    };
+    }
+}
+
+#[test]
+fn tab_comes_to_play_before_it_comes_to_close() {
+    let mut window = Window::new();
+    let mut way = vec![];
+    for _ in 0..16 {
+        window.frame(vec![key(egui::Key::Tab)]);
+        way.extend(window.ctx.memory(|m| m.focused()));
+    }
+    let place = |id| way.iter().position(|on| *on == id).expect("is reached");
+    let close = place(crate::id(("window", 2_usize)));
+    assert!(place(crate::id(("play", 0_usize))) < close);
+    assert!(place(crate::id("feedback")) < close);
+}
+
+#[test]
+fn a_menu_opened_by_a_key_is_gone_through_by_the_keys() {
+    let mut window = Window::new();
+    let more = crate::id(("more", 0_usize));
+    window.ctx.memory_mut(|m| m.request_focus(more));
+    window.frame(vec![]);
+    window.frame(vec![key(egui::Key::Enter)]);
+    window.frame(vec![]);
+    let on = |window: &Window| window.ctx.memory(|m| m.focused());
+    assert_eq!(on(&window), Some(crate::id(("item", 0_usize))));
+    window.frame(vec![key(egui::Key::Escape)]);
+    window.frame(vec![]);
+    assert!(window.view.menu.is_none());
+    assert_eq!(on(&window), Some(more));
+}
+
+#[test]
+fn a_message_goes_before_the_form_it_lies_on() {
+    let mut window = Window::new();
+    window.model.over = Some(Over::Settings);
+    window.model.note = Some(Note::NoLog);
+    let said = window.frame(vec![key(egui::Key::Escape)]);
+    assert!(matches!(said[..], [Msg::Forget]), "{said:?}");
+}
+
+#[test]
+fn a_crash_leads_to_feedback() {
+    let mut window = Window::new();
+    window.model.games[0].trouble = Some(Trouble::Crashed(None));
+    window.frame(vec![]);
+    let link = window.ctx.read_response(crate::id(("status", 0_usize)));
+    let at = link.unwrap().rect.center();
+    let said = window.press(at.x, at.y);
+    assert!(matches!(said[..], [Msg::Open(Over::Report)]), "{said:?}");
+}
+
+#[test]
+fn tab_stops_only_where_something_is_pressed() {
+    let mut window = Window::new();
+    window.model.over = Some(Over::Settings);
+    window.frame(vec![]);
     for _ in 0..40 {
         window.frame(vec![key(egui::Key::Tab)]);
         let on = window.ctx.memory(|m| m.focused());

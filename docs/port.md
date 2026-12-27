@@ -9,7 +9,7 @@ The folder `ports/<id>/` is built into the program and named in the list `PORTS`
 | File | What is in it |
 | --- | --- |
 | `port.toml` | name, description and credits in both languages, colours of the button, the files the original is known by, its numbers in GOG and Steam |
-| `news.toml` | what is new, the newest first; the first two entries stand on the main page |
+| `news.toml` | what is new, the newest first; the main page shows as many as it has room for |
 | `cover.png` | the cover: a frame of the game's menu, 1920×1200 |
 
 An extra field, a missing language or a wrong colour is an error of reading, and a test catches it.
@@ -28,6 +28,9 @@ args = ["game", "--game", "{original}", "--saves", "{saves}"]
 env = { ARC_HD_ART = "{app}/hd", ARC_HD_WORLD = "", ARC_HD_MOVIES = "" }
 ```
 
+A field or a `{mark}` the launcher does not know makes it pass the version by: a game made for a newer launcher is not started half
+understood. **Every published build raises the version**: only the version says that something is newer, and it names the folder.
+
 `{app}` is the folder of this version, `{original}` the player's copy of the original, `{saves}` the folder of the saves.
 
 ## What the game must be able to do
@@ -40,7 +43,8 @@ env = { ARC_HD_ART = "{app}/hd", ARC_HD_WORLD = "", ARC_HD_MOVIES = "" }
 | writes errors to stderr, exits with 0 only when it ended normally | yes |
 | the format of its saves has a number | writes 2, reads 1 and 2 |
 | the paths of pictures and movies can be given; it runs without them | `ARC_HD_ART`, `ARC_HD_WORLD`, `ARC_HD_MOVIES`; empty means none |
-| starts on a clean Windows | no: it has to be built with the C library inside |
+| starts on a clean Windows | no: it needs `VCRUNTIME140.dll`; it has to be built with the C library inside |
+| plays movies | only with `ffmpeg` and `ffprobe` on `PATH` or in `ARC_FFMPEG` and `ARC_FFPROBE`; without them it passes the movies by |
 | accepts a layer of data over the original (translation, mods) | no |
 
 `cargo xtask dist` puts the folders of `../arcanum/hd-assets` into these variables: such a build works on this computer only.

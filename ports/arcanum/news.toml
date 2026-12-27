@@ -1,25 +1,24 @@
-# What is new in the game, the newest first. The first two entries stand on the main page, two lines of each; the page of news has them all.
+# What is new in the game, the newest first. The main page shows the newest, as many as it has room for; the page of news has them all.
 
 [[news]]
 title = { ru = "Arcanum · 27 декабря", en = "Arcanum · 27 December" }
 lines = [
-    { ru = "Тайный вход в Клан Колеса открывается тому, кто в нужных очках", en = "The hidden entrance of the Wheel Clan opens to the right spectacles" },
-    { ru = "Алтарь Велориена карает за неверный путь и благословляет за верный", en = "The altar of Velorien punishes the wrong path and blesses the right one" },
+    { ru = "Тайный вход в Клан Колеса открывают нужные очки", en = "The right spectacles open the hidden way to the Wheel Clan" },
 ]
 
 [[news]]
 title = { ru = "Arcanum · 25 декабря", en = "Arcanum · 25 December" }
 lines = [
     { ru = "Книги, записки, газеты и телеграммы открываются и читаются", en = "Books, notes, newspapers and telegrams can be read" },
-    { ru = "Вещи, навыки и заклинания кладутся в быстрые ячейки", en = "Things, skills and spells go into the quick slots" },
-    { ru = "Обмен вещами со спутниками бесплатный, как в оригинале", en = "Trading things with followers is free, as in the original" },
-    { ru = "Полная карточка вещи под мышью: урон, броня, заряды, прочность", en = "The full card of a thing under the mouse: damage, armour, charges, wear" },
+    { ru = "Вещи, навыки и заклинания кладутся в быстрые ячейки", en = "Items, skills and spells can be put in quick slots" },
+    { ru = "Алтарь Велориена карает и благословляет", en = "The altar of Velorien punishes and blesses" },
+    { ru = "Обмен вещами со спутниками бесплатный, как в оригинале", en = "Exchanging items with followers is free, as in the original" },
+    { ru = "Полная карточка вещи под мышью: урон, броня, заряды", en = "Full item details under the mouse: damage, armour, charges" },
 ]
 
 [[news]]
 title = { ru = "Arcanum · 24 декабря", en = "Arcanum · 24 December" }
 lines = [
-    { ru = "Бой в реальном времени и по ходам", en = "Combat in real time and in turns" },
+    { ru = "Бой в реальном времени и по ходам", en = "Real-time and turn-based combat" },
     { ru = "Спутники растут вместе с героем и заступаются за него", en = "Followers grow with the hero and stand up for them" },
-    { ru = "Весь мир в высоком разрешении", en = "The whole world in high resolution" },
 ]

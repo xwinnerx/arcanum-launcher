@@ -1,10 +1,25 @@
 //! What the system says of itself: its language, its version, its fonts, the folder of the player.
 
+use std::io;
 use std::path::PathBuf;
 
+use launcher_core::model::Why;
 use launcher_core::port::Lang;
 
 use crate::registry::{self, Root};
+
+/// What an error of the system comes down to for the player.
+pub fn why(e: &io::Error) -> Why {
+    // ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION
+    const HELD: [i32; 2] = [32, 33];
+    match (e.kind(), e.raw_os_error()) {
+        (io::ErrorKind::NotFound, _) => Why::Gone,
+        (io::ErrorKind::PermissionDenied, _) => Why::Denied,
+        (io::ErrorKind::StorageFull, _) => Why::DiskFull,
+        (_, Some(code)) if cfg!(windows) && HELD.contains(&code) => Why::Busy,
+        (_, code) => Why::Other(code),
+    }
+}
 
 /// The language Windows speaks: that chosen by the player, else that it was installed in.
 pub fn language() -> Lang {

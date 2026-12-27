@@ -4,7 +4,7 @@ use egui::emath::GuiRounding as _;
 use egui::epaint::RectShape;
 use egui::{Align2, Area, Color32, CornerRadius, Order, Rect, Sense, StrokeKind, Ui, pos2, vec2};
 use launcher_core::card::{Card, Deed, Game, Store, Trouble};
-use launcher_core::model::{Model, Msg, Page, Place};
+use launcher_core::model::{Model, Msg, Over, Page, Place};
 use launcher_core::words::Words;
 
 use crate::cover::Cover;
@@ -52,12 +52,16 @@ pub fn show(
             Some((open, _)) if open == at => None,
             _ => Some((at, more)),
         };
+        // opened by a key, it is gone through by the keys
+        if menu.is_some() && !ui.input(|i| i.pointer.any_click()) {
+            ui.data_mut(|d| d.insert_temp(id("by keys"), true));
+        }
     } else if let Some((_, button)) = menu.as_mut().filter(|(open, _)| *open == at) {
         // the page may have been scrolled or the window stretched
         *button = more;
     }
 
-    if let Card::Loading(loading) = state {
+    if let Card::Loading(loading) | Card::Updating(loading) = state {
         let track = Rect::from_min_size(inner.min + vec2(0.0, 48.0), vec2(inner.width(), 6.0));
         ui.painter().rect_filled(track, 3, theme::LINE);
         let share = f32::from(loading.percent.min(100)) / 100.0;
@@ -109,9 +113,10 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
     let error = SMALL.coloured(theme::ERROR);
     let (texts, link) = match (&game.trouble, state) {
         (Some(trouble), _) => {
-            let crashed = matches!(trouble, Trouble::Crashed(_));
-            let log = crashed.then_some((words.log, Msg::Show(Place::Log(at))));
-            (vec![(told(trouble, words), error)], log)
+            // the logs are attached to the form already
+            let broken = matches!(trouble, Trouble::Crashed(_) | Trouble::NotStarted(_));
+            let tell = broken.then_some((words.tell, Msg::Open(Over::Report)));
+            (vec![(told(trouble, words), error)], tell)
         }
         (None, Card::Looking) => (vec![(words.looking.to_owned(), SMALL)], None),
         (None, Card::NoOriginal) => (vec![(words.no_original.to_owned(), warn)], None),
@@ -177,7 +182,7 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
 fn told(trouble: &Trouble, words: &Words) -> String {
     match trouble {
         Trouble::Crashed(_) => words.crashed.to_owned(),
-        Trouble::NotStarted(why) => words.not_started(why),
+        Trouble::NotStarted(why) => words.not_started(*why),
         Trouble::WrongFolder(file) => words.wrong_folder(file),
         Trouble::NotLoaded => words.not_loaded.to_owned(),
     }
@@ -299,6 +304,16 @@ pub fn menu(ui: &Ui, open: &mut Option<(usize, Rect)>, scene: &mut Scene<'_>) {
         let at = i.pointer.interact_pos();
         pressed && at.is_some_and(|p| !area.response.rect.contains(p) && !button.contains(p))
     });
+    // in the first frame of the menu nothing in it can be chosen yet
+    let first = id(("item", 0_usize));
+    if ui.data(|d| d.get_temp::<bool>(id("by keys")).is_some()) {
+        if ui.memory(|m| m.has_focus(first)) {
+            ui.data_mut(|d| d.remove::<bool>(id("by keys")));
+        } else {
+            ui.memory_mut(|m| m.request_focus(first));
+            ui.ctx().request_repaint();
+        }
+    }
     if outside || chosen.is_some() {
         *open = None;
     }

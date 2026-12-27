@@ -139,7 +139,7 @@ impl Launcher {
         let game = &self.model.games[at];
         let words = Words::of(self.model.lang);
         let mut window = rfd::FileDialog::new()
-            .set_title(words.folder_of(&game.port.name))
+            .set_title(words.original_folder)
             .set_parent(frame);
         if let Some(found) = game.found() {
             window = window.set_directory(&found.folder);

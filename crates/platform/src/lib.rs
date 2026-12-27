@@ -6,6 +6,7 @@ mod registry;
 pub mod run;
 pub mod system;
 
+use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -34,12 +35,33 @@ impl Home {
         &self.0
     }
 
+    /// Takes the folder for this launcher until the file is dropped; none when another launcher has it. Where files cannot be locked
+    /// the launcher goes on without.
+    pub fn take(&self) -> io::Result<Option<File>> {
+        fs::create_dir_all(&self.0)?;
+        let file = (File::options().write(true).create(true).truncate(false))
+            .open(self.0.join("launcher.lock"))?;
+        match file.try_lock() {
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(e)) => {
+                log::warn!("launcher.lock: {e}");
+                Ok(Some(file))
+            }
+            Ok(()) => Ok(Some(file)),
+        }
+    }
+
     pub fn settings(&self) -> PathBuf {
         self.0.join("settings.toml")
     }
 
     pub fn log(&self) -> PathBuf {
         self.0.join("launcher.log")
+    }
+
+    /// The log of the start before.
+    pub fn log_before(&self) -> PathBuf {
+        self.0.join("launcher-before.log")
     }
 
     pub fn reports(&self) -> PathBuf {
@@ -57,5 +79,22 @@ impl Home {
 
     pub fn game_log(&self, game: &str) -> PathBuf {
         self.0.join("data").join(game).join("logs").join("game.log")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_is_for_one_launcher_at_a_time() {
+        let folder = std::env::temp_dir().join(format!("launcher-lock-{}", std::process::id()));
+        let home = Home::at(&folder);
+        let first = home.take().unwrap();
+        assert!(first.is_some());
+        assert!(home.take().unwrap().is_none());
+        drop(first);
+        assert!(home.take().unwrap().is_some());
+        fs::remove_dir_all(folder).unwrap();
     }
 }

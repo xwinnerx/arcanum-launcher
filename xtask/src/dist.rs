@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use launcher_core::build::{Build, Run};
+use launcher_core::build::{Build, Run, Version};
 
-use crate::{Done, cargo};
+use crate::{Done, cargo, licences};
 
 /// The game built beside this project, and the enlarged pictures and movies it takes from there.
 const GAME: &str = "../arcanum/arc-dat/target/release/arc-dat.exe";
@@ -23,8 +23,11 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
         &dist.join("launcher.exe"),
     )?;
 
+    licences::write(root, "launcher", &dist.join("licences.txt"))?;
+
     let exe = game.unwrap_or_else(|| root.join(GAME));
-    let version = version_of(&exe)?;
+    let project = project_of(&exe)?;
+    let version = version_of(&project)?;
     let build = Build {
         version: version.parse()?,
         built: Some(day_of(&exe)?),
@@ -41,8 +44,22 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
     copy(&exe, &app.join("arc-dat.exe"))?;
     let text = toml::to_string(&build).map_err(|e| e.to_string())?;
     fs::write(app.join("game.toml"), text).map_err(|e| e.to_string())?;
+    licences::write(&project, "arc-dat", &app.join("licences.txt"))?;
     println!("{}: Arcanum {version}", dist.join("launcher.exe").display());
+    // the launcher starts the newest one there is
+    if let Some(newer) = newer_than(build.version, &home.join("games/arcanum")) {
+        let newer = newer.display();
+        println!("but Play starts a newer one: {newer}\nremove that folder to start {version}");
+    }
     Ok(())
+}
+
+fn newer_than(version: Version, games: &Path) -> Option<PathBuf> {
+    let folders = fs::read_dir(games).ok()?.flatten().map(|e| e.path());
+    (folders.filter_map(|f| Some((f.file_name()?.to_str()?.parse::<Version>().ok()?, f))))
+        .filter(|(it, _)| *it > version)
+        .max()
+        .map(|(_, folder)| folder)
 }
 
 /// A program that is running cannot be written over, and the message of the system does not say so.
@@ -53,12 +70,16 @@ fn copy(from: &Path, to: &Path) -> Done {
     })
 }
 
-/// The version written in the project of the game the program was built from.
-fn version_of(exe: &Path) -> Result<String, String> {
-    let project = (exe.ancestors())
-        .map(|folder| folder.join("Cargo.toml"))
-        .find(|file| file.is_file())
-        .ok_or_else(|| format!("{}: no Cargo.toml above it", exe.display()))?;
+/// The project of the game the program was built from.
+fn project_of(exe: &Path) -> Result<PathBuf, String> {
+    (exe.ancestors())
+        .find(|folder| folder.join("Cargo.toml").is_file())
+        .map(Path::to_owned)
+        .ok_or_else(|| format!("{}: no Cargo.toml above it", exe.display()))
+}
+
+fn version_of(project: &Path) -> Result<String, String> {
+    let project = project.join("Cargo.toml");
     let text = fs::read_to_string(&project).map_err(|e| e.to_string())?;
     let table: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
     let version = (table.get("workspace").and_then(|w| w.get("package")))

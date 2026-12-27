@@ -3,17 +3,17 @@
 mod reports;
 
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use launcher_core::build::{Build, Places, Version};
 use launcher_core::model::{Attached, Event, Place, Task};
 use launcher_core::port::Port;
 use launcher_core::settings::Settings;
-use launcher_platform::{Home, original, run};
+use launcher_platform::{Home, original, run, system};
 
 /// Cheap to clone: a thread takes one with it.
 #[derive(Clone)]
@@ -48,7 +48,8 @@ impl Engine {
         // in the order they come, not to write an old choice over a new one
         if let Task::Keep(settings) = &task {
             if let Err(e) = keep(&self.0.home, settings) {
-                self.say(Event::NotKept(e.to_string()));
+                log::warn!("settings: {e}");
+                self.say(Event::NotKept(system::why(&e)));
             }
             return;
         }
@@ -94,7 +95,10 @@ impl Engine {
             }
             Task::Save(at, draft, lang) => {
                 let saved = self.save_report(at, &draft, lang);
-                self.say(Event::Saved(saved.map_err(|e| e.to_string())));
+                self.say(Event::Saved(saved.map_err(|e| {
+                    log::error!("feedback: {e}");
+                    system::why(&e)
+                })));
             }
             Task::Load(..) | Task::StopLoading(_) | Task::LoadOwn => {
                 log::error!("{task:?}: there is nowhere to load from yet");
@@ -129,11 +133,13 @@ impl Engine {
             Ok(mut child) => {
                 let code = child.wait().ok().and_then(|status| status.code());
                 log::info!("{} ended: {code:?}", port.id);
+                note(&self.log(at), &ended(code));
                 self.say(Event::Ended(at, code));
             }
             Err(e) => {
                 log::error!("{} did not start: {e}", port.id);
-                self.say(Event::NotStarted(at, e.to_string()));
+                note(&self.log(at), &format!("{NOT_STARTED}: {e}"));
+                self.say(Event::NotStarted(at, system::why(&e)));
             }
         }
     }
@@ -143,17 +149,22 @@ impl Engine {
         let (saves, [log, before]) = (home.saves(&ports[at].id), self.logs(at));
         fs::create_dir_all(&saves)?;
         fs::create_dir_all(log.parent().unwrap_or(home.path()))?;
-        // the player may start the game again before telling of a crash; a start that came to nothing has no log worth keeping
-        if log.metadata().is_ok_and(|about| about.len() > 0) {
-            let _ = fs::rename(&log, before);
-        }
+        put_aside(&log, &before);
+        let built = build.built.as_deref().unwrap_or("?");
+        note(
+            &log,
+            &format!("{} {}, built {built}", ports[at].name, build.version),
+        );
         let start = build.run.start(&Places {
             app,
             original,
             saves: &saves,
         });
         log::info!("start {start:?}");
-        run::game(&start, app, File::create(&log)?)
+        // a log that cannot be written does not stand in the way of the game
+        let log = (File::options().append(true).create(true).open(&log))
+            .inspect_err(|e| log::warn!("{}: {e}", log.display()));
+        run::game(&start, app, log.ok())
     }
 
     fn show(&self, place: Place) {
@@ -184,7 +195,8 @@ impl Engine {
             Place::Folder(folder) => run::show(&folder),
         };
         if let Err(e) = shown {
-            self.say(Event::NotShown(e.to_string()));
+            log::warn!("not shown: {e}");
+            self.say(Event::NotShown(system::why(&e)));
         }
     }
 
@@ -198,6 +210,43 @@ impl Engine {
             is_save.then_some((written, path, about.len()))
         });
         files.max().map(|(_, path, size)| (path, size))
+    }
+}
+
+/// How the line begins that says the game did not start.
+const NOT_STARTED: &str = "did not start";
+
+/// A line of the launcher's own in the log of the game: which version ran and how it ended go with feedback.
+fn note(log: &Path, text: &str) {
+    let file = File::options().append(true).create(true).open(log);
+    if let Err(e) = file.and_then(|mut file| writeln!(file, "[launcher] {text}")) {
+        log::warn!("{}: {e}", log.display());
+    }
+}
+
+fn ended(code: Option<i32>) -> String {
+    match code {
+        Some(0) => "ended well".to_owned(),
+        // the codes of Windows are known by this look: 0xC0000005
+        Some(code) => format!("ended with an error: {code} ({code:#010X})"),
+        None => "was stopped by the system".to_owned(),
+    }
+}
+
+/// The log of the last run becomes that of the run before: the player may start the game again before telling of a crash. A start that
+/// came to nothing is not worth losing an older one for. When the file cannot be moved, the next run is written after it.
+fn put_aside(log: &Path, before: &Path) {
+    const LITTLE: u64 = 4096;
+    let Ok(about) = log.metadata() else { return };
+    let nothing = about.len() < LITTLE
+        && fs::read_to_string(log)
+            .is_ok_and(|text| text.contains(&format!("[launcher] {NOT_STARTED}")));
+    let moved = match nothing {
+        true => fs::remove_file(log),
+        false => fs::rename(log, before),
+    };
+    if let Err(e) = moved {
+        log::warn!("{}: {e}", log.display());
     }
 }
 
@@ -216,7 +265,18 @@ fn chosen_of(home: &Home, game: &str) -> Option<PathBuf> {
 /// next choice of the player is written over it.
 pub fn settings(home: &Home) -> Settings {
     let file = home.settings();
-    let read = match fs::read_to_string(&file) {
+    let mut text = fs::read_to_string(&file);
+    // a program that looks through new files holds one for a moment
+    for _ in 0..5 {
+        match &text {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                std::thread::sleep(Duration::from_millis(100));
+                text = fs::read_to_string(&file);
+            }
+            _ => break,
+        }
+    }
+    let read = match text {
         Ok(text) => Settings::read(&text),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Settings::default()),
         Err(e) => Err(e.to_string()),
@@ -238,7 +298,8 @@ fn keep(home: &Home, settings: &Settings) -> io::Result<()> {
     fs::rename(aside, file)
 }
 
-/// The versions of a game that can be started, each with its folder.
+/// The versions of a game that can be started, each with its folder. The folder is called by the version: one with another name is a
+/// copy, or is not all there yet.
 fn versions(folder: &Path) -> Vec<(Build, PathBuf)> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     (entries.map(|entry| entry.path()))
@@ -247,7 +308,8 @@ fn versions(folder: &Path) -> Vec<(Build, PathBuf)> {
             let build = Build::read(&text)
                 .inspect_err(|e| log::warn!("{}: {e}", app.display()))
                 .ok()?;
-            (app.join(&build.run.exe)).is_file().then_some((build, app))
+            let named = app.file_name()? == build.version.to_string().as_str();
+            (named && app.join(&build.run.exe).is_file()).then_some((build, app))
         })
         .collect()
 }

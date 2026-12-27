@@ -90,11 +90,18 @@ impl View {
         }
         self.form = form;
         over::note(ui, window, &mut scene);
+        bar::window_buttons(ui, window, &scene);
         bar::edges(ui, window);
 
         let escape = ui.input(|i| i.key_pressed(Key::Escape));
-        if escape && self.menu.take().is_none() && model.over.is_some() {
-            scene.say(Msg::Close);
+        if escape {
+            // what lies on top goes first
+            if let Some((at, _)) = self.menu.take() {
+                ui.memory_mut(|m| m.request_focus(id(("more", at))));
+            } else if model.over.is_some() {
+                let told = model.note.is_some();
+                scene.say(if told { Msg::Forget } else { Msg::Close });
+            }
         }
         scene.said
     }

@@ -4,12 +4,12 @@ id = "arcanum"
 name = "Arcanum"
 
 [about]
-ru = "Паропанк и магия. Нужна своя копия оригинала из GOG или Steam."
-en = "Steampunk and magick. Needs your own copy of the original from GOG or Steam."
+ru = "Ремейк Arcanum: Of Steamworks and Magick Obscura. Нужна своя копия оригинала."
+en = "A remake of Arcanum: Of Steamworks and Magick Obscura. Needs your own copy of the original."
 
 [need]
-ru = "Нужна своя копия Arcanum, например из GOG или Steam."
-en = "You need your own copy of Arcanum, from GOG or Steam for example."
+ru = "Нужна своя копия оригинальной Arcanum, например из GOG или Steam."
+en = "You need your own copy of the original Arcanum, for example from GOG or Steam."
 
 # The letters of the game's own menu: as they are, under the mouse, pressed, and the ink on them.
 [colours]
@@ -18,7 +18,7 @@ hot = "#FFDC82"
 pressed = "#AD7350"
 ink = "#1C0C04"
 
-# How the folder of the original is known. Arcanum.exe is not needed: the game takes only its data.
+# How the folder of the original is known. Arcanum.exe is not asked for: the game takes only its icon from it.
 [original]
 files = ["arcanum1.dat", "arcanum2.dat", "arcanum3.dat", "Arcanum4.dat", "tig.dat", "modules/Arcanum.dat"]
 dirs = ["data/proto"]

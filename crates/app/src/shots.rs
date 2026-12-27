@@ -1,4 +1,4 @@
-//! The frames of the launcher in every state, in both languages, without a window: for checking by eye and against the approved
+//! The frames of the launcher without a window, the states of the card in both languages: for checking by eye and against the approved
 //! pictures. What stands in them is made up here; nothing of the player's is read.
 
 use std::path::Path;
@@ -6,7 +6,7 @@ use std::path::Path;
 use egui::{ColorImage, Event, RawInput, Rect, Vec2, ViewportInfo, pos2, vec2};
 use launcher_core::build::{Build, Run, Version};
 use launcher_core::card::{Copy, Found, Game, Loading, Newer, Store, Trouble};
-use launcher_core::model::{Attached, Model, Note, Over, Own, Page};
+use launcher_core::model::{Attached, Model, Note, Over, Own, Page, Why};
 use launcher_core::port::Lang;
 use launcher_core::report::Draft;
 use launcher_core::settings::Settings;
@@ -95,6 +95,7 @@ const STATES: &[(&str, Set)] = &[
     ("install", |m, _| game(m).build = None),
     ("loading", |m, _| {
         let version = version("0.3.1");
+        game(m).build = None;
         game(m).loading = Some(Loading {
             version,
             percent: 45,
@@ -106,6 +107,15 @@ const STATES: &[(&str, Set)] = &[
     ("running", |m, _| game(m).running = true),
     ("crashed", |m, _| {
         game(m).trouble = Some(Trouble::Crashed(Some(101)))
+    }),
+    ("not_started", |m, _| {
+        game(m).trouble = Some(Trouble::NotStarted(Why::Denied));
+    }),
+    ("updating", |m, _| {
+        game(m).loading = Some(Loading {
+            version: version("0.3.1"),
+            percent: 45,
+        });
     }),
     ("wrong_folder", |m, _| {
         game(m).copy = Copy::Missing;
@@ -122,6 +132,7 @@ const SHOTS: &[Shot] = &[
     shot("main_en", |_, _| ()).en(),
     shot("main_16x9", |_, _| ()).sized(vec2(1280.0, 720.0)),
     shot("main_small", |_, _| ()).sized(SMALL),
+    shot("main_small_en", |_, _| ()).sized(SMALL).en(),
     shot("main_big", |_, _| ()).sized(vec2(1472.0, 880.0)),
     shot("main_play", |_, _| ()).under(230.0, 492.0),
     shot("update", |m, _| {
@@ -153,10 +164,12 @@ const SHOTS: &[Shot] = &[
     shot("saved", |m, _| {
         m.note = Some(Note::Saved("reports/0001".into()))
     }),
-    shot("not_shown", |m, _| {
-        let why = "Отказано в доступе. (os error 5)".to_owned();
-        m.note = Some(Note::NotShown(why));
-    }),
+    shot("not_shown", |m, _| m.note = Some(Note::NotShown(Why::Gone))),
+    shot("feedback_not_shown", |m, v| {
+        form(m, v);
+        m.note = Some(Note::NotShown(Why::Gone));
+    })
+    .sized(SMALL),
 ];
 
 pub fn write(folder: &Path) -> Done {

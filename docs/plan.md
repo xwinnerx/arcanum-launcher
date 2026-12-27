@@ -9,6 +9,8 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 - The window with the card of the game in all its states, in English and Russian.
 - The search for the original in GOG and Steam, choosing a folder, Play, the game's log.
 - Feedback is saved to a folder. Settings, news, credits.
+- The project was looked through from four sides (2026-12-27) and what was found is fixed, or stands below.
+- The licences of the libraries of the launcher and of the game are collected into files beside them.
 
 ## To be checked live
 
@@ -26,6 +28,9 @@ Seen only on the screen; the owner checks it:
 
 1. **Install and update the game.** The archive of a version, its signature, a check of every file, a download that can be resumed, a
    copy of the saves before an update, the way back to the version before. First from a folder on the disk, without the internet.
+   To be settled with it: unpack outside `games/` and move the folder in when it is whole; events for progress, end and cancel, and one
+   press starting one download; the news of a version come with the version, not with the launcher; a version that needs a newer
+   launcher says so on the card; the launcher does not update itself while the game runs.
 2. **Publish versions and send feedback**, once the owner has decided where. The private repository with the sources will not do:
    players do not see it.
 3. **An installer for Windows.** One file, no administrator rights, shortcuts, removal through "Apps". Removing the launcher does not
@@ -43,6 +48,7 @@ Later: mods and enlarged pictures as add-ons, a site, multiplayer.
 
 ## Waits for the owner
 
+- The licence of the launcher itself, and of the game.
 - Where new versions lie and where feedback goes.
 - What to make the Windows installer with (a new tool).
 - Whether a package for macOS is needed: it takes a Mac to build and check it.
@@ -51,8 +57,8 @@ Later: mods and enlarged pictures as add-ons, a site, multiplayer.
 
 ## Before anything is public
 
-- A file with the licences of the libraries the launcher is built with.
+- The game has to be built so that it needs no Visual C++ package. No item in its own project says so yet.
+- Movies: ship `ffmpeg` with its licence, or find another way ([port.md](port.md#what-the-game-must-be-able-to-do)).
+- What else the game owes before it is given away (the tables of names, enlarged pictures on the player's computer) is in its own project.
 - The authors of other people's work that is shipped with the game: `[[thanks]]` of the port.
-- What the game itself still owes (a build that needs no Visual C++ package, the tables of names, enlarged pictures on the player's
-  computer) is in its own project.
 - The cover repeats the menu of the original: whether to keep it.

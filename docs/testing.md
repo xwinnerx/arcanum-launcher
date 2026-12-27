@@ -4,8 +4,9 @@
 | --- | --- |
 | `cargo xtask verify` | the rules of the architecture, formatting, clippy, all tests |
 | `cargo xtask canon` | only the rules of the architecture |
-| `cargo xtask shots` | frames of all pages and states in `shots/`, without a window or the video card |
+| `cargo xtask shots` | frames of the pages and of all states of the card in `shots/`, without a window or the video card |
 | `cargo xtask live <file.png>` | opens the real window for a second, takes a picture of it and closes it |
+| `cargo xtask licences` | `licences/launcher.txt`: the licences of the libraries; an error when one has no text |
 | `cargo xtask dist` | the folder `dist/` with the game, ready to be started |
 
 ## What checks what
@@ -24,6 +25,7 @@ cargo test -p launcher-engine -- --ignored
 ## Pitfalls
 
 - egui does not take a press longer than 0.8 seconds for a click: in the tests 0.1 passes between frames.
+- In the first frame of an egui `Area` nothing in it can take the focus: ask again in the next one.
 - egui's `TexturesDelta` cannot just be dropped: a debug build panics, `clear()` it first.
 - The variable `NoDefaultCurrentDirectoryInExePath` forbids `cmd` to look for a program in the current folder: the tests write `.\game.cmd`.
 - Other programs do not see a folder that a sandboxed program made in `%LOCALAPPDATA%`. That is why `dist` keeps everything beside

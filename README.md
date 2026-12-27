@@ -29,6 +29,13 @@ cargo xtask dist
 `dist` puts the launcher and the game together. Saves, settings and feedback live in `dist/home`: **do not delete the `dist` folder**.
 Running `dist` again does not touch them.
 
+`dist/licences.txt` and the `licences.txt` beside the game name the work of others both are built with.
+
+## Licences
+
+The libraries of the launcher and their licences are in [licences/launcher.txt](licences/launcher.txt). The launcher itself has no
+licence yet: until it has one, all rights to it are reserved.
+
 ## Read on
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the code is built and the rules it keeps.

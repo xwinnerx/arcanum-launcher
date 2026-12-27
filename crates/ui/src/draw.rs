@@ -305,33 +305,6 @@ pub fn focus_ring(ui: &Ui, response: &Response, rect: Rect) {
     }
 }
 
-/// The dashed outline of a place that waits for a game.
-pub fn dashed(painter: &Painter, rect: Rect) {
-    let r = f32::from(theme::ROUND_CARD);
-    let rect = rect.shrink(0.5);
-    let corners = [
-        (pos2(rect.right() - r, rect.top() + r), -90.0),
-        (pos2(rect.right() - r, rect.bottom() - r), 0.0),
-        (pos2(rect.left() + r, rect.bottom() - r), 90.0),
-        (pos2(rect.left() + r, rect.top() + r), 180.0),
-    ];
-    let mut path: Vec<Pos2> = (corners.into_iter())
-        .flat_map(|(centre, from)| {
-            (0..=8).map(move |i| {
-                let angle = (from + 90.0 * i as f32 / 8.0_f32).to_radians();
-                centre + r * Vec2::angled(angle)
-            })
-        })
-        .collect();
-    path.push(path[0]);
-    painter.extend(Shape::dashed_line(
-        &path,
-        Stroke::new(1.0, theme::LINE_DASHED),
-        3.0,
-        3.0,
-    ));
-}
-
 #[derive(Clone, Copy, Debug)]
 pub enum Icon {
     Bubble,

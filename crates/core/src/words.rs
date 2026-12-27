@@ -1,6 +1,7 @@
 //! All the words of the launcher, in both languages: a word that lacks one of them does not compile.
 
 use crate::build::{Build, Version};
+use crate::model::Why;
 use crate::port::Lang;
 
 macro_rules! words {
@@ -22,7 +23,7 @@ macro_rules! words {
 words! {
     // the bar on top
     brand: "ЛАУНЧЕР", "LAUNCHER";
-    games: "Игры", "Games";
+    game: "Игра", "Game";
     news: "Новости", "News";
     feedback: "Отзыв", "Feedback";
     settings: "Настройки", "Settings";
@@ -32,12 +33,10 @@ words! {
     restore: "Вернуть размер", "Restore";
     close: "Закрыть", "Close";
 
-    // the page of games
-    my_games: "Мои игры", "My games";
+    // the page of the game
     fresh: "Что нового", "What's new";
     whats_new: "что нового", "what's new";
-    next: "Следующий ремейк", "Next remake";
-    soon: "СКОРО", "SOON";
+    all_news: "все новости", "all news";
     more: "Ещё", "More";
 
     // the card
@@ -49,35 +48,35 @@ words! {
     looking: "Ищем оригинал на компьютере…", "Looking for the original…";
     wait: "Поиск…", "Searching…";
     no_original: "Оригинал не найден", "Original not found";
-    not_installed: "Самой игры рядом с лаунчером пока нет", "The game itself is not here yet";
+    not_installed: "Самого ремейка рядом с лаунчером пока нет", "The remake itself is not here yet";
     unchecked: "обновления не проверены", "updates not checked";
     crashed: "Игра закрылась с ошибкой", "The game closed with an error";
-    not_loaded: "Связь оборвалась. Проверьте интернет.", "The connection broke off. Check your network.";
-    log: "журнал", "log";
+    not_loaded: "Связь оборвалась. Проверьте интернет.", "The connection was lost. Check your internet.";
+    tell: "сообщить", "report it";
 
     // the menu of the card
     original: "Оригинал", "Original";
-    original_folder: "Папка оригинала", "Original's folder";
+    original_folder: "Папка оригинала", "Original game folder";
     saves_folder: "Папка сохранений", "Saves folder";
-    another_folder: "Указать другую папку…", "Choose another folder…";
-    game_logs: "Журнал двух последних запусков", "Log of the last two runs";
+    another_folder: "Указать другую папку оригинала…", "Choose another original game folder…";
+    game_logs: "Журнал двух последних запусков", "Logs of the last two runs";
     game_log: "Журнал игры", "Game log";
 
     // feedback
-    feedback_note: "Отправлять отсюда пока некуда: отзыв сохранится в папку, её можно переслать автору.", "It cannot be sent from here yet: it is saved to a folder you can pass on to the author.";
+    feedback_note: "Отправлять отсюда пока некуда: отзыв сохранится в папку, её можно переслать автору.", "Feedback cannot be sent from here yet: it is saved to a folder you can pass on to the author.";
     bug: "Ошибка", "Bug";
     idea: "Идея", "Idea";
     translation: "Перевод", "Translation";
     what_happened: "Что случилось", "What happened";
-    what_idea: "Что предложить", "What do you suggest";
-    what_translation: "Где и что не так", "Where and what is wrong";
+    what_idea: "Что предложить", "What you suggest";
+    what_translation: "Где и что не так", "What is wrong, and where";
     contact: "Как с вами связаться (по желанию)", "How to reach you (optional)";
     contact_hint: "почта, Telegram или Discord — если нужен ответ", "e-mail, Telegram or Discord, if you want an answer";
     attach: "Приложить", "Attach";
     nothing_to_attach: "Журнала и сохранений пока нет: игра ещё не запускалась.", "No log and no saves yet: the game has not been started.";
     view: "Посмотреть", "View";
-    anonymous: "Имя пользователя Windows из журнала убирается.", "Your Windows user name is taken out of the log.";
-    save_to_file: "Сохранить в файл", "Save to file";
+    anonymous: "Имя пользователя Windows убирается из путей в журнале.", "Your Windows user name is taken out of the paths in the logs.";
+    keep: "Сохранить", "Save";
     saved: "Отзыв сохранён", "Feedback saved";
     open_folder: "Открыть папку", "Open folder";
 
@@ -88,7 +87,7 @@ words! {
     letter_system: "Система", "System";
 
     // settings
-    launcher_folder: "Папка лаунчера", "Launcher's folder";
+    launcher_folder: "Папка лаунчера", "Launcher folder";
     launcher_version: "Версия лаунчера", "Launcher version";
     not_chosen: "не найдена", "not found";
     change: "Изменить", "Change";
@@ -97,13 +96,14 @@ words! {
 
     // thanks
     thanks: "Благодарности", "Credits";
-    back: "← К играм", "← To the games";
+    back: "← К игре", "← Back to the game";
     origin: "ОРИГИНАЛЬНАЯ ИГРА", "THE ORIGINAL GAME";
     helpers: "РАБОТЫ ДРУГИХ АВТОРОВ", "WORK OF OTHERS";
     programs: "ПРОГРАММЫ", "SOFTWARE";
-    window_of: "окно лаунчера", "the launcher's window";
+    window_of: "окно лаунчера", "the launcher window";
 
     // what did not work
+    open_already: "Лаунчер уже открыт.", "The launcher is open already.";
     not_saved: "Отзыв не сохранился", "The feedback was not saved";
     not_shown: "Не открылось", "Could not open";
     no_log: "Журнала пока нет: игра ещё не запускалась", "No log yet: the game has not been started";
@@ -167,11 +167,36 @@ impl Words {
     pub fn wrong_folder(&self, file: &str) -> String {
         self.say(
             format!("В этой папке не та игра: нет {file}"),
-            format!("Not the game's folder: no {file}"),
+            format!("Not the original game: {file} is missing"),
         )
     }
 
-    pub fn not_started(&self, why: &str) -> String {
+    /// The end of a line that says what did not work.
+    pub fn why(&self, why: Why) -> String {
+        let (ru, en) = match why {
+            Why::Gone => (
+                "файла или папки нет на месте",
+                "the file or folder is missing",
+            ),
+            Why::Denied => ("Windows не даёт доступа", "Windows denies access"),
+            Why::Busy => (
+                "файл занят другой программой",
+                "another program is using the file",
+            ),
+            Why::DiskFull => ("на диске нет места", "the disk is full"),
+            Why::Other(None) => ("неизвестная ошибка", "unknown error"),
+            Why::Other(Some(code)) => {
+                return self.say(
+                    format!("ошибка Windows {code}"),
+                    format!("Windows error {code}"),
+                );
+            }
+        };
+        self.say(ru.to_owned(), en.to_owned())
+    }
+
+    pub fn not_started(&self, why: Why) -> String {
+        let why = self.why(why);
         self.say(
             format!("Игра не запустилась: {why}"),
             format!("The game did not start: {why}"),
@@ -180,10 +205,6 @@ impl Words {
 
     pub fn save(&self, name: &str) -> String {
         self.say(format!("Сохранение «{name}»"), format!("Save “{name}”"))
-    }
-
-    pub fn folder_of(&self, game: &str) -> String {
-        self.say(format!("Папка {game}"), format!("{game} folder"))
     }
 
     /// `12 КБ`, `1,4 МБ`: what a file takes, a small one a kilobyte at least.

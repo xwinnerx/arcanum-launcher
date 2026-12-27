@@ -1,4 +1,4 @@
-//! The log of the launcher: `launcher.log` in its folder, anew at each start.
+//! The log of the launcher: `launcher.log` in its folder, anew at each start; that of the start before is `launcher-before.log`.
 
 use std::fs::{self, File};
 use std::io::Write as _;
@@ -28,11 +28,18 @@ impl log::Log for Logger {
 
 /// Without a file to write to the launcher works as well, only silently.
 pub fn start(home: &Home) {
+    let _ = fs::rename(home.log(), home.log_before());
     let file = fs::create_dir_all(home.path()).and_then(|()| File::create(home.log()));
     if let Ok(file) = file
         && log::set_boxed_logger(Box::new(Logger(Mutex::new(file)))).is_ok()
     {
         log::set_max_level(log::LevelFilter::Info);
         log::info!("launcher {}", env!("CARGO_PKG_VERSION"));
+        // a program without a console has nowhere else to say it
+        let usual = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |about| {
+            log::error!("{about}");
+            usual(about);
+        }));
     }
 }

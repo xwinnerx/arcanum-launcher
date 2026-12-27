@@ -23,7 +23,7 @@ Dependencies go only downwards.
 | --- | --- | --- |
 | `core` | the port, versions, the states of the card, transitions, all words in both languages, the feedback letter | — |
 | `platform` | folders, the registry, GOG and Steam, the language and fonts of Windows, starting programs | `core` |
-| `engine` | does the work on background threads: the search, the start, feedback, settings | `core`, `platform` |
+| `engine` | does the work on background threads: the search, the start, feedback; settings are written at once, in their order | `core`, `platform` |
 | `ui` | draws the window and tells what the player did | `core` |
 | `app` | the program `launcher`: joins the parts, draws frames without a window | all |
 | `xtask` | checks, frames, the folder ready to be started | `core` |
@@ -49,13 +49,14 @@ player ─► ui ──Msg──► core::Model::update ──Task──► engi
 | `NoOriginal` | "Choose folder" | the original is not found |
 | `NotInstalled` | "Install" | where the original is from; while there is nowhere to install from, the button is off |
 | `Loading` | "Cancel" | a bar and per cent |
+| `Updating` | "Cancel" and "Play" | the same, while the version there is can be played |
 | `Ready` | "Play" | the version |
 | `Newer` | "Play" and "Update to …" | which version is out |
 | `Unchecked` | "Play" | updates were not checked |
 | `Running` | "Running", off | the version |
 
 A trouble (`Trouble`: the game crashed or did not start, a wrong folder, a broken download) is a line, not a state: it takes no
-button away.
+button away. After a crash or a start that failed the line leads to feedback, with the logs attached.
 
 ## The launcher's folder
 
@@ -64,14 +65,15 @@ button away.
 ```text
 home/
 ├─ settings.toml                 the language, the chosen folder of the original; if unreadable, copied to settings.bad
-├─ launcher.log                  the launcher's log, new at every start
+├─ launcher.log                  the launcher's log, new at every start; launcher-before.log is that of the start before
+├─ launcher.lock                 held by the open launcher: a second one says so and closes
 ├─ games/arcanum/0.1.0/          a version of the game: the program and game.toml
 ├─ data/arcanum/saves/           saves and settings of the game
-├─ data/arcanum/logs/            game.log, and game-before.log of the run before
+├─ data/arcanum/logs/            game.log, and game-before.log of the run before; the launcher writes the version and the exit code there
 └─ reports/0001/                 feedback: letter.txt, the logs, the save
 ```
 
-Of several versions the newest is started.
+Of several versions the newest is started. A folder whose name is not the version in its `game.toml` is passed by.
 
 ## Rules
 
@@ -81,12 +83,13 @@ Of several versions the newest is started.
 | `ui` has no disk, network or programs | `cargo xtask canon` |
 | what belongs to the system is only in `platform` | `cargo xtask canon` |
 | a crate uses only the crates below it | `cargo xtask canon` |
-| colours only in `ui/src/theme.rs` and the port, words only in `core/src/words.rs` and the port | `cargo xtask canon` |
+| colours only in `ui/src/theme.rs` and the port, words only in `core/src/words.rs` and the port | `cargo xtask canon`; an English word written elsewhere is caught by eye |
 | every word is in both languages | the build and a test |
 | documents are in English | `cargo xtask canon` |
 | nothing prints: `log::*` only | `cargo xtask canon` |
 | no `unsafe` | the build |
-| the Windows user name is taken out of the attached logs | a test |
+| the Windows user name is taken out of the paths in the attached logs | a test |
+| the player is told of an error in the launcher's language, the words of Windows go to `launcher.log` | the types: `Why` |
 | the text of feedback is not written to the launcher's log | by eye |
 | an update never takes "Play" away | a test |
 

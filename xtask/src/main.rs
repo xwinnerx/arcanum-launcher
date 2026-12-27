@@ -2,15 +2,17 @@
 
 mod canon;
 mod dist;
+mod licences;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 const HELP: &str = "\
-cargo xtask verify            everything below up to «canon», and the build without warnings
+cargo xtask verify            canon, formatting, clippy and all the tests
 cargo xtask canon             the rules of ARCHITECTURE.md that a search can check
 cargo xtask shots [folder]    frames of all the states without a window (shots/)
 cargo xtask live <file.png>   opens the window, writes what is on the screen, closes it
+cargo xtask licences          licences/launcher.txt: those of the libraries the launcher is built with
 cargo xtask dist [game.exe]   dist/: the launcher with the game built beside it, ready to be started";
 
 pub type Done = Result<(), String>;
@@ -24,6 +26,10 @@ fn main() -> ExitCode {
         ["shots"] => shots("shots"),
         ["shots", folder] => shots(folder),
         ["live", file] => launcher(&["--live", file]),
+        ["licences"] => {
+            let file = root().join("licences/launcher.txt");
+            licences::write(&root(), "launcher", &file)
+        }
         ["dist"] => dist::make(&root(), None),
         ["dist", game] => dist::make(&root(), Some(PathBuf::from(game))),
         _ => {

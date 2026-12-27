@@ -7,16 +7,20 @@ use std::process::{Child, Command, Stdio};
 
 use launcher_core::build::Start;
 
-/// Starts a game without a console; what it says goes to `log`. It lives on when the launcher is closed.
-pub fn game(start: &Start, folder: &Path, log: File) -> io::Result<Child> {
+/// Starts a game without a console; what it says goes to `log`, or nowhere without one. It lives on when the launcher is closed.
+pub fn game(start: &Start, folder: &Path, log: Option<File>) -> io::Result<Child> {
+    let (out, errors) = match log {
+        Some(log) => (log.try_clone()?.into(), log.into()),
+        None => (Stdio::null(), Stdio::null()),
+    };
     let mut command = Command::new(&start.exe);
     command
         .args(&start.args)
         .envs(start.env.iter().map(|(name, value)| (name, value)))
         .current_dir(folder)
         .stdin(Stdio::null())
-        .stdout(log.try_clone()?)
-        .stderr(log);
+        .stdout(out)
+        .stderr(errors);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;

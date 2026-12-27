@@ -18,7 +18,7 @@ pub struct Draft {
     pub kind: Kind,
     pub text: String,
     pub contact: String,
-    /// Attach the log of the game's last run, and its last save.
+    /// Attach the logs of the game's last two runs, and its last save.
     pub log: bool,
     pub save: bool,
 }
@@ -96,7 +96,8 @@ pub fn letter(draft: &Draft, facts: &Facts, lang: Lang) -> String {
 }
 
 /// The text with the player's own folder (`C:\Users\<name>`) named by the variable of Windows, whichever way its slashes lean and
-/// however often they are doubled, so that the name does not leave the computer.
+/// however often they are doubled, and with a folder elsewhere that is called by the name (`D:\Games\<name>`) named the same way. The
+/// name outside of a path stays: it may be a word like any other.
 pub fn anonymous(text: &str, profile: &str) -> String {
     let parts: Vec<Vec<char>> = (profile.split(['\\', '/']))
         .filter(|p| !p.is_empty())
@@ -107,6 +108,7 @@ pub fn anonymous(text: &str, profile: &str) -> String {
     if parts.len() < 2 {
         return text.to_owned();
     }
+    let name = &parts[parts.len() - 1];
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     while at < letters.len() {
@@ -114,6 +116,10 @@ pub fn anonymous(text: &str, profile: &str) -> String {
             Some(len) => {
                 out.push_str("%USERPROFILE%");
                 at += len;
+            }
+            None if at > 0 && slash(&letters[at - 1]) && is_folder(&letters[at..], name) => {
+                out.push_str("%USERNAME%");
+                at += name.len();
             }
             None => {
                 out.push(letters[at]);
@@ -124,9 +130,19 @@ pub fn anonymous(text: &str, profile: &str) -> String {
     out
 }
 
+fn slash(c: &char) -> bool {
+    matches!(c, '\\' | '/')
+}
+
+/// Does the text start with this name, whole?
+fn is_folder(text: &[char], name: &[char]) -> bool {
+    let same = |(a, b): (&char, &char)| a == b || a.to_lowercase().eq(b.to_lowercase());
+    let goes_on = text.get(name.len()).is_some_and(|c| c.is_alphanumeric());
+    text.len() >= name.len() && text.iter().zip(name).all(same) && !goes_on
+}
+
 /// How many letters the folder takes when the text starts with it.
 fn folder_ends(text: &[char], parts: &[Vec<char>]) -> Option<usize> {
-    let slash = |c: &char| matches!(c, '\\' | '/');
     let mut at = 0;
     for (i, part) in parts.iter().enumerate() {
         if i > 0 {
@@ -179,6 +195,7 @@ mod tests {
                 r"C:\Users\Анна C:\Users\Анна",
                 "%USERPROFILE% %USERPROFILE%",
             ),
+            (r"D:\Games\анна\x", r"D:\Games\%USERNAME%\x"),
         ] {
             assert_eq!(anonymous(text, HOME), clean);
         }
@@ -188,7 +205,7 @@ mod tests {
     fn other_folders_stay_as_they_are() {
         for text in [
             r"C:\Users\Аннабель\x",
-            r"D:\Users\Анна",
+            r"D:\Users\Аннабель",
             r"C:\Users",
             "Анна",
             "",
