@@ -43,13 +43,12 @@ sending. It never turns a protection off by itself.
 ## Next, in this order
 
 1. **Open the repository of the launcher.** The owner has decided (2026-12-27) that it will be public; the game stays in its own, private
-   one. Before that: look through all commits for what is not for others, decide about the cover and the icon (below), say in
-   `CONTRIBUTING.md` how others send changes. It is opened by the owner, or on their word.
-2. **Publish versions through GitHub Releases.** A tag of a version starts a build at GitHub, which runs `cargo xtask verify`, builds the
-   file and publishes it with the list; the launcher takes both from there, those of the game too. To be done with it: the list signed (a
-   library, and a key that is only in the secrets of the repository and with the owner; builds of other people's changes do not get it),
-   a download that can be resumed, the list kept for a start without the internet. The game is built from its private project, so its
-   versions are put there by hand or from there.
+   one. The commits, the documents and the pictures are ready for it. It is opened by the owner, or on
+   their word.
+2. **Take versions from GitHub Releases.** A tag of a version makes a draft of a release ([testing.md](testing.md#at-github)); it has not run
+   at GitHub yet. Still to be done: the launcher takes the list and the files from there, those of the game too; the list is signed with a
+   key that only the owner and the secrets of the repository have; a download that can be resumed; the list kept for a start without the
+   internet. The game is built from its private project, so its versions are put there by hand or from there.
 3. **Send feedback**, once the owner has decided where to.
 4. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing
@@ -80,4 +79,4 @@ Later: mods and enlarged pictures as add-ons, a site, multiplayer.
   of the game names them too, in the messages of its libraries: it has to be built with `--remap-path-prefix`, as `cargo xtask setup`
   builds the launcher.
 - The authors of other people's work that is shipped with the game: `[[thanks]]` of the port.
-- The cover repeats the menu of the original: whether to keep it.
+- The cover is our own picture, but after the menu of the original and with its name: the owner keeps it (2026-12-27).

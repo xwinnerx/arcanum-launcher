@@ -56,7 +56,7 @@ same with the launcher itself. All commands are in [docs/testing.md](docs/testin
 The launcher is under the [MIT licence](LICENSE). Its libraries and their licences are in
 [licences/launcher.txt](licences/launcher.txt).
 
-The licence is for the code. *Arcanum* and its sign belong to their owners: the cover in `ports/arcanum` and the icon are drawn after
+The licence is for the code. *Arcanum* and its sign belong to their owners: the cover in `ports/arcanum` and the icon are made after
 the original, and the licence gives no rights to it. This is a non-commercial work of a player, not connected with the makers or the
 owners of the original. None of the files of the original are here.
 
