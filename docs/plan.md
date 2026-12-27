@@ -68,7 +68,10 @@ Later: mods as add-ons, a site, multiplayer.
 
 ## Waits for the owner
 
-- The draft of launcher 0.1.3 at GitHub was passed over. It is to be deleted, and never published: it would become the "latest".
+- The certificate the program is signed with. The owner wants to be the publisher themselves (2026-12-27), so the free services for open source
+  (SignPath, OSSign) do not fit: they put their own name there. Looked up that day: a certificate for a person shows their legal name, never a
+  nickname; Certum Open Source, 49 EUR a year, "Open Source Developer" before the name; Certum Standard from 209 EUR and SSL.com 309 USD a year,
+  the name alone; that of Microsoft is for persons in the USA and Canada only. None of them takes the warning of SmartScreen away at once.
 - The licence of the game.
 - Whether a package for macOS is needed: it takes a Mac to build and check it.
 - The names of the translators for the credits: the translation may be given away only if they are named.
