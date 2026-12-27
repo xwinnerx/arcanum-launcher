@@ -28,6 +28,7 @@ cargo xtask dist [game.exe]   dist/: the launcher with the game built beside it,
 cargo xtask pack <version> [game.exe]
                               the game as that version, where the launcher in dist/ finds it as an update
 cargo xtask update [version]  the launcher as that version, or as that of the sources, where the one in dist/ finds it as an update
+cargo xtask release [tag]     target/release-files/: the launcher and its list as they are given out; the tag has to be that of the version
 cargo xtask live-update <file.png>
                               a launcher in target/live updates itself to a newer one, which writes what is on the screen;
                               three windows open and close by themselves";
@@ -54,6 +55,8 @@ fn main() -> ExitCode {
         ["pack", version, game] => pack::make(&root(), version, Some(PathBuf::from(game))),
         ["update"] => pack::launcher(&root(), None),
         ["update", version] => pack::launcher(&root(), Some(version)),
+        ["release"] => pack::release(&root(), None),
+        ["release", tag] => pack::release(&root(), Some(tag)),
         ["live-update", file] => live_update(&root(), file),
         ["dist"] => dist::make(&root(), None),
         ["dist", game] => dist::make(&root(), Some(PathBuf::from(game))),

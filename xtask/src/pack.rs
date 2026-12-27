@@ -63,6 +63,27 @@ pub fn launcher(root: &Path, version: Option<&str>) -> Done {
     Ok(())
 }
 
+/// What is given out of the launcher: the file and the list, alone in `target/release-files`. The tag it is released under names the
+/// version of the sources.
+pub fn release(root: &Path, tag: Option<&str>) -> Done {
+    let version = dist::own_version(root)?;
+    if tag.is_some_and(|tag| tag != format!("v{version}")) {
+        let tag = tag.unwrap_or_default();
+        return Err(format!(
+            "the tag is {tag}, but Cargo.toml says {version}: it has to be v{version}"
+        ));
+    }
+    let place = root.join("target/release-files");
+    if let Err(e) = fs::remove_dir_all(&place)
+        && e.kind() != io::ErrorKind::NotFound
+    {
+        return Err(format!("{}: {e}", place.display()));
+    }
+    launcher_to(root, version, &place)?;
+    println!("{}: launcher {version}", place.display());
+    Ok(())
+}
+
 pub fn launcher_to(root: &Path, version: Version, place: &Path) -> Done {
     raised(version, &list_in(place)?)?;
     dist::release_as(Some(version), &["build"], &[])?;

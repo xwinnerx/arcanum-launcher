@@ -1,0 +1,37 @@
+# Every change is checked as on the owner's computer: the rules, the formatting, clippy, all the tests.
+name: Check
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST: 1.100.1
+
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup toolchain install $env:RUST --profile minimal --component clippy,rustfmt
+          rustup default $env:RUST
+      - name: The libraries are those of Cargo.lock
+        run: cargo fetch --locked
+      - run: cargo xtask verify
+      - name: The licences of the libraries are written down
+        run: |
+          cargo xtask licences
+          git diff --exit-code -- licences
