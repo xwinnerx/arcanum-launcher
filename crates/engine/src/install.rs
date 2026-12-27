@@ -195,11 +195,31 @@ fn copy(release: &Release, from: &Path, to: &Path, way: &mut Way<'_>) -> Result<
     pour(&mut from, &mut File::create(to)?, way, |bytes| {
         sum.update(bytes);
     })?;
-    let sum: String = sum.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let sum = hex(&sum.finalize());
     if !sum.eq_ignore_ascii_case(&release.sha256) {
         return Err(Failed::Damaged(format!("SHA-256 is {sum}")));
     }
     Ok(())
+}
+
+/// Is this the archive the list tells of?
+pub(crate) fn is_whole(archive: &Path, release: &Release) -> bool {
+    let sum = || -> io::Result<String> {
+        let (mut from, mut sum) = (File::open(archive)?, Sha256::new());
+        let mut part = vec![0; 256 * 1024];
+        loop {
+            match from.read(&mut part)? {
+                0 => break Ok(hex(&sum.finalize())),
+                read => sum.update(&part[..read]),
+            }
+        }
+    };
+    archive.metadata().is_ok_and(|it| it.len() == release.size)
+        && sum().is_ok_and(|sum| sum.eq_ignore_ascii_case(&release.sha256))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn pour(

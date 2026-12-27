@@ -1,16 +1,17 @@
 //! Installs the launcher itself, and takes it away. What is the system's own of it is in `launcher_platform::installed`.
 
+use std::cmp::Reverse;
 use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 
 use launcher_core::build::Version;
-use launcher_core::release::is_inside;
+use launcher_core::release::{Releases, is_inside};
 use launcher_core::setup::{Setup, Stage, What};
 use launcher_platform::Home;
 use launcher_platform::installed::{Files, Place};
 
-use crate::install::clear;
+use crate::install::{clear, is_whole};
 use crate::patience::shortly;
 use crate::versions;
 
@@ -33,8 +34,7 @@ pub fn to_remove() -> Setup {
     }
 }
 
-/// Installs the program `exe`. Versions of games that lie beside it are taken along: until there is a place on the internet they come
-/// with the launcher.
+/// Installs the program `exe`, with the games that came with it. They are copied first: if they are not, nothing is installed.
 pub(crate) fn install(
     place: &Place,
     home: &Home,
@@ -49,29 +49,56 @@ pub(crate) fn install(
         licences,
         version,
     };
-    let done = shortly(|| place.install(&files, desktop))?;
+    bring_games(home, exe)?;
+    shortly(|| place.install(&files, desktop))
+}
+
+const LIST: &str = "versions.toml";
+
+/// Takes along the versions of games that lie beside the program `exe`: until there is a place on the internet they come with it.
+pub(crate) fn bring_games(home: &Home, exe: &Path) -> io::Result<()> {
     let beside = exe.with_file_name("releases");
     for game in fs::read_dir(&beside).into_iter().flatten().flatten() {
         let game = game.file_name();
         let from = beside.join(&game);
         if from.join(LIST).is_file() {
-            take_along(&from, &home.releases(&game.to_string_lossy()))?;
+            bring(&from, &home.releases(&game.to_string_lossy()))?;
         }
     }
-    Ok(done)
+    Ok(())
 }
 
-const LIST: &str = "versions.toml";
-
-/// The list last: it may not tell of an archive that is not there yet.
-fn take_along(from: &Path, to: &Path) -> io::Result<()> {
+/// What is there already stays in the list: the file may be older than what the player has.
+fn bring(from: &Path, to: &Path) -> io::Result<()> {
+    let coming = Releases::read(&fs::read_to_string(from.join(LIST))?).map_err(io::Error::other)?;
+    let mut have = match shortly(|| fs::read_to_string(to.join(LIST))) {
+        // one that cannot be understood is of no use to the launcher either
+        Ok(text) => Releases::read(&text).unwrap_or_default(),
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::InvalidData
+            ) =>
+        {
+            Releases::default()
+        }
+        Err(e) => return Err(e),
+    };
     fs::create_dir_all(to)?;
-    let names = fs::read_dir(from)?.flatten().map(|entry| entry.file_name());
-    let archives = names.filter(|name| name != LIST && from.join(name).is_file());
-    for name in archives.chain([LIST.into()]) {
-        shortly(|| fs::copy(from.join(&name), to.join(&name)))?;
+    for release in coming.all {
+        let (archive, copy) = (from.join(&release.archive), to.join(&release.archive));
+        let is_here = have.of(release.version) == Some(&release) && is_whole(&copy, &release);
+        if !is_here {
+            shortly(|| fs::copy(&archive, &copy))?;
+            have.all.retain(|it| it.version != release.version);
+            have.all.push(release);
+        }
     }
-    Ok(())
+    have.all.sort_by_key(|release| Reverse(release.version));
+    // the list last: it may not tell of an archive that is not there yet
+    let (list, aside) = (to.join(LIST), to.join("versions.new"));
+    fs::write(&aside, have.write().map_err(io::Error::other)?)?;
+    shortly(|| fs::rename(&aside, &list))
 }
 
 /// Takes the launcher away with the versions of the games `ids`. Saves, settings and feedback stay. While a game runs nothing is touched.

@@ -80,9 +80,13 @@ fn which(remove: bool) -> Window {
 
 fn open(window: Window, live: Option<(PathBuf, u64)>) -> Done {
     let home = Home::find()?;
+    let of_player = home.clone();
+    let words = || {
+        let lang = launcher_engine::settings(&of_player).lang;
+        Words::of(lang.unwrap_or_else(system::language))
+    };
     let Some(taken) = home.take()? else {
-        let lang = launcher_engine::settings(&home).lang;
-        let words = Words::of(lang.unwrap_or_else(system::language));
+        let words = words();
         return Err(match window {
             Window::Launcher => words.open_already.into(),
             _ => words.close_first.into(),
@@ -94,10 +98,11 @@ fn open(window: Window, live: Option<(PathBuf, u64)>) -> Done {
         Window::Install => Some(setup::to_install(&Place::of_player()?)),
         Window::Remove => Some(setup::to_remove()),
     };
-    if launcher::open(home, setup, live)? {
-        // the one that is opened needs the folder for itself
-        drop(taken);
-        run::program(&Place::of_player()?.exe())?;
+    if launcher::open(home, taken, setup, live)?
+        && let Err(e) = run::program(&Place::of_player()?.exe())
+    {
+        log::error!("the installed launcher: {e}");
+        return Err(words().not_opened(system::why(&e)).into());
     }
     Ok(())
 }

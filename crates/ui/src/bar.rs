@@ -207,6 +207,11 @@ pub fn window_buttons(ui: &Ui, window: Rect, scene: &Scene<'_>) {
             pos2(left + WINDOW_BUTTON, bar.bottom() - 1.0),
         );
         left = rect.right();
+        let works = (scene.model.setup).is_some_and(|setup| setup.is_working());
+        if works && matches!(icon, Icon::Close) {
+            icon.draw(ui.painter(), rect.center(), theme::LINE_LIT, theme::BG);
+            continue;
+        }
         let response = draw::pressable(ui, id(("window", at)), rect, name);
         let response = response.on_hover_cursor(CursorIcon::Default);
         let closes = matches!(icon, Icon::Close);

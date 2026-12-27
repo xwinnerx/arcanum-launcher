@@ -227,6 +227,7 @@ fn setups() -> Vec<Setup> {
         (What::Install(None), Stage::Done(None)),
         (What::Install(None), Stage::Done(Some(Why::Denied))),
         (What::Install(None), Stage::Failed(Why::DiskFull)),
+        (What::Install(Some(own)), Stage::NotBrought(Why::DiskFull)),
         (What::Remove, Stage::Asking),
         (What::Remove, Stage::Failed(Why::Busy)),
         (What::Remove, Stage::Working),

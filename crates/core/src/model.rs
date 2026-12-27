@@ -43,6 +43,8 @@ pub enum Why {
     /// Another program holds the file.
     Busy,
     DiskFull,
+    /// Another file has that name.
+    Taken,
     /// Something else, by its number in the system when it has one.
     Other(Option<i32>),
 }
@@ -148,6 +150,8 @@ pub enum Event {
     /// The saves were not copied yet.
     NoCopies,
     NotKept(Why),
+    /// The versions of the games are taken along.
+    Brought(Result<(), Why>),
     /// The launcher is installed or taken away; and why a shortcut was not made.
     SetUp(Result<Option<Why>, Why>),
 }
@@ -163,6 +167,8 @@ pub enum Task {
     Load(usize, Version),
     StopLoading(usize),
     LoadOwn,
+    /// Take the versions of the games that lie beside this program to the launcher that is installed.
+    BringGames,
     /// Install the launcher itself, with a shortcut on the desktop or without.
     InstallOwn(bool),
     RemoveOwn,
@@ -267,6 +273,11 @@ impl Model {
                 setup.stage = Stage::Working;
                 Task::RemoveOwn
             }
+            // a newer game may have come with this file, though the launcher is the same
+            Step::Open if setup.stage == Stage::Asking => {
+                setup.stage = Stage::Working;
+                Task::BringGames
+            }
             Step::Open => Task::Leave(true),
             Step::ShowRest => Task::Show(Place::Home),
             Step::Close => Task::Leave(false),
@@ -345,6 +356,18 @@ impl Model {
             Event::NoLog => self.note = Some(Note::NoLog),
             Event::NoCopies => self.note = Some(Note::NoCopies),
             Event::NotKept(why) => self.note = Some(Note::NotKept(why)),
+            Event::Brought(done) => {
+                let Some(setup) = &mut self.setup else {
+                    return vec![];
+                };
+                match done {
+                    Ok(()) => {
+                        setup.stage = Stage::Asking;
+                        return vec![Task::Leave(true)];
+                    }
+                    Err(why) => setup.stage = Stage::NotBrought(why),
+                }
+            }
             Event::SetUp(done) => {
                 if let Some(setup) = &mut self.setup {
                     setup.stage = done.map_or_else(Stage::Failed, Stage::Done);
@@ -545,6 +568,25 @@ mod tests {
         let tasks = model.update(Msg::Setup(Step::Install));
         assert_eq!(tasks, [Task::InstallOwn(false)]);
         model.update(Msg::Happened(Event::SetUp(Ok(None))));
+        assert_eq!(model.update(Msg::Setup(Step::Open)), [Task::Leave(true)]);
+    }
+
+    #[test]
+    fn an_installed_launcher_gets_the_game_that_came_with_the_file() {
+        let mut model = model(ready());
+        let asking = Setup {
+            what: crate::setup::What::Install(Some(model.own.version)),
+            desktop: true,
+            stage: Stage::Asking,
+        };
+        model.setup = Some(asking);
+        assert_eq!(model.update(Msg::Setup(Step::Open)), [Task::BringGames]);
+        let brought = |done| Msg::Happened(Event::Brought(done));
+        assert_eq!(model.update(brought(Ok(()))), [Task::Leave(true)]);
+        // told once; the launcher can be opened without it
+        model.setup = Some(asking);
+        model.update(Msg::Setup(Step::Open));
+        assert_eq!(model.update(brought(Err(Why::DiskFull))), []);
         assert_eq!(model.update(Msg::Setup(Step::Open)), [Task::Leave(true)]);
     }
 

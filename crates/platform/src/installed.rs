@@ -96,12 +96,28 @@ impl Place {
     }
 
     pub fn has_desktop_shortcut(&self) -> bool {
-        self.made(DESKTOP).is_some_and(|file| file.is_file())
+        self.made(DESKTOP).is_some()
     }
 
+    /// The shortcut that was made, if it is still there and leads to the launcher. The desktop may have been moved since then, to
+    /// OneDrive or another disk, and the shortcut with it.
     fn made(&self, what: &str) -> Option<PathBuf> {
-        let file = registry::text(Root::User, &self.key, what)?;
-        (!file.is_empty()).then(|| file.into())
+        let file = registry::text(Root::User, &self.key, what).filter(|file| !file.is_empty())?;
+        let file = PathBuf::from(file);
+        let folder = if what == MENU {
+            &self.menu
+        } else {
+            &self.desktop
+        };
+        let moved = folder.join(file.file_name()?);
+        [file, moved].into_iter().find(|file| Self::is_ours(file))
+    }
+
+    /// Does this shortcut lead to the launcher? One of the same name may be another program's. The folder is looked for and not the whole
+    /// path: Windows leaves that out when it writes a shortcut anew, for another icon.
+    fn is_ours(shortcut: &Path) -> bool {
+        let id: Vec<u8> = ID.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        fs::read(shortcut).is_ok_and(|bytes| bytes.windows(id.len()).any(|part| part == id))
     }
 
     /// Puts the launcher in its place, over an older one too. What comes back is why a shortcut could not be made: the launcher is
@@ -109,33 +125,45 @@ impl Place {
     pub fn install(&self, files: &Files<'_>, desktop: bool) -> io::Result<Option<io::Error>> {
         self.throw_away();
         let folder = self.folder();
-        fs::create_dir_all(&folder)?;
-        let coming = folder.join(COMING);
-        let put = write(&coming, files.program).and_then(|()| fs::rename(&coming, self.exe()));
-        if let Err(e) = put {
-            let _ = fs::remove_file(&coming);
-            // only when there is nothing else in it
-            let _ = fs::remove_dir(&folder);
-            return Err(e);
-        }
-        fs::write(folder.join(LICENCES), files.licences)?;
-
+        // with a line in "Apps" it is an installed one that has lost its program
+        let told = registry::text(Root::User, &self.key, "DisplayVersion").is_some();
+        let first = !told && !self.exe().exists();
         // the name may have been another one
         let old = [self.made(MENU), self.made(DESKTOP)];
         let name = format!("{NAME}.lnk");
+        let mut failed = None;
         let new = [
             Some(self.menu.join(&name)),
             desktop.then(|| self.desktop.join(&name)),
-        ];
-        // "Apps" first: from now on there is something to be removed
-        self.tell_windows(files, &new)?;
+        ]
+        .map(|file| {
+            // another program's shortcut is neither written over nor taken for ours
+            let taken = |file: &PathBuf| file.exists() && !Self::is_ours(file);
+            if file.as_ref().is_some_and(taken) {
+                failed = Some(io::ErrorKind::AlreadyExists.into());
+                return None;
+            }
+            file
+        });
+
+        if let Err(e) = self.put(files, &new) {
+            forget(&folder.join(COMING));
+            if first {
+                // nothing is left of what did not come to its end
+                forget(&self.exe());
+                forget(&folder.join(LICENCES));
+                let _ = registry::remove(&self.key);
+                // only when there is nothing else in it
+                let _ = fs::remove_dir(&folder);
+            }
+            return Err(e);
+        }
         for file in old.into_iter().flatten() {
             if !new.contains(&Some(file.clone())) {
                 forget(&file);
             }
         }
         let link = shortcut::to(&self.exe(), NAME);
-        let mut failed = None;
         for file in new.into_iter().flatten() {
             let made = (fs::create_dir_all(file.parent().unwrap_or(&folder)))
                 .and_then(|()| write(&file, &link));
@@ -145,6 +173,17 @@ impl Place {
             }
         }
         Ok(failed)
+    }
+
+    /// The files, the program last, and then "Apps": from there on there is something to be removed.
+    fn put(&self, files: &Files<'_>, shortcuts: &[Option<PathBuf>; 2]) -> io::Result<()> {
+        let folder = self.folder();
+        let coming = folder.join(COMING);
+        fs::create_dir_all(&folder)?;
+        write(&coming, files.program)?;
+        fs::write(folder.join(LICENCES), files.licences)?;
+        fs::rename(&coming, self.exe())?;
+        self.tell_windows(files, shortcuts)
     }
 
     fn tell_windows(&self, files: &Files<'_>, shortcuts: &[Option<PathBuf>; 2]) -> io::Result<()> {
@@ -229,8 +268,13 @@ impl Place {
 /// Windows puts on what was downloaded, and the player has answered for that already.
 fn write(file: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut out = File::create(file)?;
-    out.write_all(bytes)?;
-    out.sync_all()
+    let done = out.write_all(bytes).and_then(|()| out.sync_all());
+    drop(out);
+    if done.is_err() {
+        // half of a file is worse than none
+        forget(file);
+    }
+    done
 }
 
 fn forget(file: &Path) {
@@ -333,6 +377,87 @@ mod tests {
         assert_eq!(place.version(), None);
         // once more there is nothing to do
         place.remove().unwrap();
+    }
+
+    #[test]
+    fn a_shortcut_of_another_program_stays() {
+        let stage = Stage::new("foreign");
+        let link = stage.0.join("Desktop").join(format!("{NAME}.lnk"));
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        fs::write(&link, "another program").unwrap();
+        let why = stage.install("one", "0.1.0", true).unwrap();
+        assert_eq!(why.kind(), io::ErrorKind::AlreadyExists);
+        assert!(!stage.1.has_desktop_shortcut());
+        stage.1.remove().unwrap();
+        assert_eq!(fs::read_to_string(&link).unwrap(), "another program");
+    }
+
+    #[test]
+    fn a_shortcut_that_moved_with_the_desktop_is_found() {
+        let mut stage = Stage::new("moved");
+        stage.install("one", "0.1.0", true);
+        let moved = stage.0.join("OneDrive");
+        fs::rename(stage.0.join("Desktop"), &moved).unwrap();
+        stage.1.desktop = moved.clone();
+        assert!(stage.1.has_desktop_shortcut());
+        stage.1.remove().unwrap();
+        assert_eq!(fs::read_dir(moved).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_first_install_that_fails_leaves_nothing() {
+        let stage = Stage::new("half");
+        // a folder stands where the licences should be
+        let program = stage.1.exe();
+        fs::create_dir_all(stage.1.folder().join(LICENCES)).unwrap();
+        let files = Files {
+            program: b"one",
+            licences: "MIT",
+            version: "0.1.0".parse().unwrap(),
+        };
+        assert!(stage.1.install(&files, true).is_err());
+        assert!(!program.exists() && stage.1.version().is_none());
+        assert!(stage.all().is_empty(), "{:?}", stage.all());
+    }
+
+    #[test]
+    fn an_installed_one_that_lost_its_program_is_not_forgotten() {
+        let stage = Stage::new("lost");
+        stage.install("one", "0.1.0", true);
+        fs::remove_file(stage.1.exe()).unwrap();
+        // and it cannot be installed again
+        let licences = stage.1.folder().join(LICENCES);
+        fs::remove_file(&licences).unwrap();
+        fs::create_dir(&licences).unwrap();
+        let files = Files {
+            program: b"two",
+            licences: "MIT",
+            version: "0.2.0".parse().unwrap(),
+        };
+        assert!(stage.1.install(&files, true).is_err());
+        assert!(stage.1.has_desktop_shortcut());
+        fs::remove_dir(licences).unwrap();
+        stage.1.remove().unwrap();
+        assert!(stage.all().is_empty(), "{:?}", stage.all());
+    }
+
+    /// The player gives the shortcut another icon, and Windows writes it anew in its own way.
+    #[test]
+    fn a_shortcut_with_another_icon_is_still_ours() {
+        let stage = Stage::new("icon");
+        stage.install("one", "0.1.0", true);
+        let link = stage.0.join("Desktop").join(format!("{NAME}.lnk"));
+        let before = fs::read(&link).unwrap();
+        let change = "$l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); $l.IconLocation='shell32.dll,3'; $l.Save()";
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", change])
+            .env("LINK", &link)
+            .output()
+            .unwrap();
+        assert_ne!(fs::read(&link).unwrap(), before);
+        assert!(stage.1.has_desktop_shortcut());
+        stage.1.remove().unwrap();
+        assert!(!link.exists());
     }
 
     #[test]

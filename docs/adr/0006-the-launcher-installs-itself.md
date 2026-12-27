@@ -18,4 +18,7 @@ the places and the shortcut differ.
   needs `unsafe`, which the project forbids.
 - A program that runs cannot delete itself. It moves itself to the temporary files, where Windows clears it away; installing again
   deletes it too.
+- Until there is a place on the internet, the versions of the game lie in `releases` beside the file and are taken along.
+- The window that installs cannot be closed while it works: its work would be cut off in the middle.
+- A shortcut is known by where it leads, not by its name: that of another program is neither replaced nor removed.
 - Removing takes away the launcher and the versions of the game. Saves, settings and feedback stay, and so do the archives in `releases`.

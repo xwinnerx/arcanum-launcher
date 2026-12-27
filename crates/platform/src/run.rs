@@ -30,9 +30,11 @@ pub fn game(start: &Start, folder: &Path, log: Option<File>) -> io::Result<Child
     command.spawn()
 }
 
-/// Starts a program that goes on by itself.
+/// Starts a program that goes on by itself, in its own folder: the folder a program stands in can be neither deleted nor taken out with its
+/// disk.
 pub fn program(exe: &Path) -> io::Result<()> {
-    Command::new(exe).spawn().map(drop)
+    let folder = exe.parent().unwrap_or(Path::new("."));
+    (Command::new(exe).current_dir(folder).spawn()).map(drop)
 }
 
 /// Opens a folder, or a file in the program it belongs to.

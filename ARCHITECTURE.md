@@ -73,7 +73,8 @@ A version made for a newer launcher is told of in the line and not offered. The 
 
 `core::setup::Setup` is the state of that window, `platform::installed::Place` knows the folder, the shortcuts and the key in the registry
 ([why so](docs/adr/0006-the-launcher-installs-itself.md)). The name of the launcher is written once, `launcher_core::NAME`; the folder
-and the key do not change with it. The folder `releases` beside the file that installs is copied to the launcher's folder.
+and the key do not change with it. The versions in the folder `releases` beside the file that installs are added to those in the
+launcher's folder, by "Open" too: a newer game may come with the same launcher.
 
 ## The launcher's folder
 

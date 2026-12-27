@@ -17,6 +17,8 @@ pub enum Stage {
     /// Done; and why a shortcut could not be made.
     Done(Option<Why>),
     Failed(Why),
+    /// The game that came with this file was not copied; the launcher that is installed is as it was.
+    NotBrought(Why),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +62,11 @@ impl Setup {
     pub fn asks_for_shortcut(&self, own: Version) -> bool {
         let (plain, main) = self.steps(own);
         plain == Some(Step::Install) || main == Some(Step::Install)
+    }
+
+    /// The window is not closed then: the work would be cut off in the middle.
+    pub fn is_working(&self) -> bool {
+        self.stage == Stage::Working
     }
 
     pub fn offers(&self, step: Step, own: Version) -> bool {

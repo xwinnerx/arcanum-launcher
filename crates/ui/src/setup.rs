@@ -66,6 +66,10 @@ pub fn show(ui: &Ui, below: Rect, setup: Setup, cover: Option<&mut Cover>, scene
             };
             Some((format!("{what}: {}", words.why(why)), theme::ERROR))
         }
+        Stage::NotBrought(why) => {
+            let text = format!("{}: {}", words.not_brought, words.why(why));
+            Some((text, theme::ERROR))
+        }
         Stage::Done(Some(why)) => {
             let text = format!("{}: {}", words.setup_no_shortcut, words.why(why));
             Some((text, theme::WARN))

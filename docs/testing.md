@@ -8,7 +8,7 @@
 | `cargo xtask live <file.png> [seconds]` | opens the real window of the release build for a second, or for so many, takes a picture of it and closes it; with `setup` or `uninstall` at the end it is the window that installs or removes, and nothing is installed. Tell the owner first: a window that goes away by itself looks like a failure |
 | `cargo xtask licences` | `licences/launcher.txt`: the licences of the libraries; an error when one has no text |
 | `cargo xtask pack <version>` | the game as that version in `dist/home/releases`: the launcher in `dist/` offers it as an update when it is newer than what is installed there |
-| `cargo xtask setup` | `dist/setup/`: the file that installs the launcher, and beside it the packed versions of the game |
+| `cargo xtask setup` | `dist/setup/`: made anew: the file that installs the launcher, and beside it the packed versions of the game, without which it is not made. Both go together. Not to be given out yet: the game names the folders of this computer |
 | `cargo xtask icon` | draws `crates/app/launcher.ico` anew; a test says when it is out of date |
 | `cargo xtask dist` | the folder `dist/` with the game, ready to be started |
 

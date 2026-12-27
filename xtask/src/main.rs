@@ -92,16 +92,7 @@ fn launcher(args: &[&str]) -> Done {
 
 /// The window is that of the program the player gets, not of a build for work.
 fn live(args: &[&str]) -> Done {
-    let run = [
-        "run",
-        "--quiet",
-        "--release",
-        "--package",
-        "launcher",
-        "--",
-        "--live",
-    ];
-    cargo(&[&run, args].concat())
+    dist::release(&["run", "--quiet"], &[&["--", "--live"], args].concat())
 }
 
 pub fn cargo(args: &[&str]) -> Done {

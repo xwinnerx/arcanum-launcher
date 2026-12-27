@@ -17,6 +17,7 @@ pub fn why(e: &io::Error) -> Why {
         (io::ErrorKind::PermissionDenied, _) => Why::Denied,
         (io::ErrorKind::StorageFull, _) => Why::DiskFull,
         (io::ErrorKind::ResourceBusy, _) => Why::Busy,
+        (io::ErrorKind::AlreadyExists, _) => Why::Taken,
         (_, Some(code)) if cfg!(windows) && HELD.contains(&code) => Why::Busy,
         (_, code) => Why::Other(code),
     }

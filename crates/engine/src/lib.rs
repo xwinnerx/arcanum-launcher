@@ -150,6 +150,12 @@ impl Engine {
                 let done = done.map(|shortcut| shortcut.as_ref().map(system::why));
                 self.say(Event::SetUp(done.map_err(|e| system::why(&e))));
             }
+            Task::BringGames => {
+                let done =
+                    std::env::current_exe().and_then(|exe| setup::bring_games(&self.0.home, &exe));
+                log::info!("the games beside: {done:?}");
+                self.say(Event::Brought(done.map_err(|e| system::why(&e))));
+            }
             Task::RemoveOwn => {
                 let ids = ports.iter().map(|port| port.id.as_str());
                 let done =

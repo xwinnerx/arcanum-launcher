@@ -762,6 +762,65 @@ fn the_launcher_is_installed_with_the_versions_beside_it() {
 
 #[test]
 #[cfg(windows)]
+fn an_older_file_does_not_hide_a_newer_game() {
+    let stage = Stage::new("own-older");
+    let home = &stage.engine.0.home;
+    let (releases, exe) = (home.releases("arcanum"), stage.exe());
+    let beside = exe.with_file_name("releases").join("arcanum");
+    fs::create_dir_all(beside.parent().unwrap()).unwrap();
+    for version in ["0.2.0", "0.1.0"] {
+        // each file comes with the one version it was made with
+        let aside = stage.folder.join("aside");
+        let there = releases.exists();
+        if there {
+            fs::rename(&releases, &aside).unwrap();
+        }
+        let text = about(version);
+        publish(&stage, version, &[("game.toml", &text), ("game.exe", "MZ")]);
+        let _ = fs::remove_dir_all(&beside);
+        fs::rename(&releases, &beside).unwrap();
+        if there {
+            fs::rename(&aside, &releases).unwrap();
+        }
+        setup::bring_games(home, &exe).unwrap();
+    }
+    let Listed::List(list) = stage.engine.listed(0) else {
+        panic!("no list");
+    };
+    let versions: Vec<String> = (list.all.iter()).map(|it| it.version.to_string()).collect();
+    assert_eq!(versions, ["0.2.0", "0.1.0"]);
+    // a damaged copy of the same length is copied again
+    let copy = releases.join(&list.of("0.1.0".parse().unwrap()).unwrap().archive);
+    let whole = fs::read(&copy).unwrap();
+    fs::write(&copy, vec![0; whole.len()]).unwrap();
+    setup::bring_games(home, &exe).unwrap();
+    assert_eq!(fs::read(&copy).unwrap(), whole);
+    assert!(matches!(stage.load("0.2.0").0, Event::Loaded(0, _)));
+}
+
+#[test]
+#[cfg(windows)]
+fn without_its_game_the_launcher_is_not_installed() {
+    let stage = Stage::new("own-torn");
+    let own = Own::new(&stage, "torn");
+    let text = about("0.2.0");
+    publish(&stage, "0.2.0", &[("game.toml", &text), ("game.exe", "MZ")]);
+    let home = &stage.engine.0.home;
+    let releases = home.releases("arcanum");
+    let beside = stage.folder.join("download/releases/arcanum");
+    fs::create_dir_all(&beside).unwrap();
+    // the archive has not come
+    fs::rename(releases.join("versions.toml"), beside.join("versions.toml")).unwrap();
+    fs::remove_dir_all(&releases).unwrap();
+    let version = "0.1.0".parse().unwrap();
+    let refused = setup::install(&own.1, home, &stage.exe(), "MIT", version, true);
+    assert_eq!(system::why(&refused.unwrap_err()), Why::Gone);
+    assert!(own.1.version().is_none() && !own.1.folder().exists());
+    assert!(!releases.join("versions.toml").exists());
+}
+
+#[test]
+#[cfg(windows)]
 fn removing_the_launcher_leaves_the_saves() {
     let stage = Stage::new("own-remove");
     let own = Own::new(&stage, "remove");

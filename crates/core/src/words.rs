@@ -51,9 +51,10 @@ words! {
     removing: "Удаляем…", "Removing…";
     removed: "Лаунчер удалён", "The launcher is removed";
     removed_about: "Сохранения, настройки и отзывы остались в своей папке.", "Saves, settings and feedback are still in their folder.";
+    not_brought: "Новая версия игры не скопировалась", "The new version of the game was not copied";
     not_removed: "Не удалилось", "Not removed";
     game_is_open: "Игра ещё открыта. Закройте её и нажмите ещё раз.", "The game is still open. Close it and press again.";
-    close_first: "Лаунчер открыт. Закройте его и попробуйте ещё раз.", "The launcher is open. Close it and try again.";
+    close_first: "Лаунчер или окно его установки открыты. Закройте и попробуйте ещё раз.", "The launcher or the window that installs it is open. Close it and try again.";
 
     // the page of the game
     fresh: "Что нового", "What's new";
@@ -127,7 +128,7 @@ words! {
     window_of: "окно лаунчера", "the launcher window";
 
     // what did not work
-    open_already: "Лаунчер уже открыт.", "The launcher is open already.";
+    open_already: "Лаунчер или окно его установки уже открыты.", "The launcher or the window that installs it is open already.";
     not_saved: "Отзыв не сохранился", "The feedback was not saved";
     not_shown: "Не открылось", "Could not open";
     no_log: "Журнала пока нет: игра ещё не запускалась", "No log yet: the game has not been started";
@@ -203,6 +204,14 @@ impl Words {
         )
     }
 
+    pub fn not_opened(&self, why: Why) -> String {
+        let why = self.why(why);
+        self.say(
+            format!("Лаунчер установлен, но не открылся: {why}."),
+            format!("The launcher is installed but did not open: {why}."),
+        )
+    }
+
     pub fn setup_update(&self, have: Version, own: Version) -> String {
         self.say(
             format!("Обновление с {have} до {own}."),
@@ -237,6 +246,7 @@ impl Words {
                 "another program is using the file",
             ),
             Why::DiskFull => ("на диске нет места", "the disk is full"),
+            Why::Taken => ("такое имя уже занято", "the name is taken already"),
             Why::Other(None) => ("неизвестная ошибка", "unknown error"),
             Why::Other(Some(code)) => {
                 return self.say(

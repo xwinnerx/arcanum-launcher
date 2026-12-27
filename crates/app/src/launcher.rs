@@ -1,5 +1,6 @@
 //! The window: hands the deeds of the player to the state, its tasks to the engine, and what came of them back to the state.
 
+use std::fs::File;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,6 +12,7 @@ use egui::{Context, IconData, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, 
 use launcher_core::NAME;
 use launcher_core::build::Version;
 use launcher_core::model::{Event, Model, Msg, Own, Task};
+use launcher_core::settings::Settings;
 use launcher_core::setup::Setup;
 use launcher_core::words::Words;
 use launcher_engine::{Engine, settings};
@@ -32,6 +34,9 @@ struct Launcher {
     fitted: bool,
     /// The launcher that is installed is to be opened when this window is closed.
     open_next: Arc<AtomicBool>,
+    home: Home,
+    /// The folder of the launcher's files is this window's while it has this.
+    taken: Option<File>,
 }
 
 /// The one frame that is written, how many are waited for before it, and until when.
@@ -48,6 +53,7 @@ pub fn version() -> Version {
 /// Opens the window; is another launcher to be opened after it?
 pub fn open(
     home: Home,
+    taken: File,
     setup: Option<Setup>,
     live: Option<(PathBuf, u64)>,
 ) -> Result<bool, Box<dyn std::error::Error>> {
@@ -95,6 +101,7 @@ pub fn open(
                 model.setup = setup;
                 tasks.clear();
             }
+            let files = home.clone();
             let engine = Engine::new(home, ports, version(), LICENCES, move |event| {
                 // the window is gone when no one listens
                 if say.send(event).is_ok() {
@@ -110,6 +117,8 @@ pub fn open(
                 live,
                 fitted: setup.is_some(),
                 open_next: opens,
+                home: files,
+                taken: Some(taken),
             }))
         }),
     )?;
@@ -131,6 +140,21 @@ pub fn dress(ctx: &Context) {
 }
 
 impl eframe::App for Launcher {
+    /// What does not wait for the window to be seen: this is called for a minimised one too.
+    fn logic(&mut self, ctx: &Context, frame: &mut Frame) {
+        let works = self.model.setup.is_some_and(|setup| setup.is_working());
+        if works && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+        }
+        while let Ok(event) = self.events.try_recv() {
+            if matches!(event, Event::SetUp(Ok(_))) {
+                // the launcher may be opened from the Start menu before this window is closed
+                self.taken = None;
+            }
+            self.update(Msg::Happened(event), ctx, frame);
+        }
+    }
+
     fn ui(&mut self, ui: &mut Ui, frame: &mut Frame) {
         if !self.fitted
             && let Some(monitor) = ui.input(|i| i.viewport().monitor_size)
@@ -140,9 +164,6 @@ impl eframe::App for Launcher {
                 (ui.ctx()).send_viewport_cmd(ViewportCommand::InnerSize(size));
                 (ui.ctx()).send_viewport_cmd(ViewportCommand::OuterPosition(at));
             }
-        }
-        while let Ok(event) = self.events.try_recv() {
-            self.update(Msg::Happened(event), ui.ctx(), frame);
         }
         for msg in self.view.show(ui, &self.model) {
             self.update(msg, ui.ctx(), frame);
@@ -164,8 +185,15 @@ impl Launcher {
             match task {
                 Task::AskFolder(at) => self.ask_folder(at, frame),
                 Task::Leave(open_next) => {
+                    self.taken = None;
                     self.open_next.store(open_next, Ordering::Relaxed);
                     ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+                Task::Keep(mine) if self.taken.is_none() => {
+                    // another launcher may have written its own since: only the language is this window's
+                    let now = settings(&self.home);
+                    let lang = mine.lang;
+                    self.engine.run(Task::Keep(Settings { lang, ..now }));
                 }
                 task => self.engine.run(task),
             }

@@ -15,7 +15,7 @@ pub const GAME: &str = "../arcanum/arc-dat/target/release/arc-dat.exe";
 const PICTURES: &str = "../arcanum/hd-assets";
 
 pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
-    cargo(&["build", "--release", "--package", "launcher"])?;
+    release(&["build"], &[])?;
     let dist = root.join("dist");
     let home = dist.join("home");
     fs::create_dir_all(&home).map_err(|e| format!("{}: {e}", home.display()))?;
@@ -43,18 +43,62 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
 /// The file that installs the launcher: it is the launcher itself. It lies in a folder of its own, for beside `home` it would not
 /// install but use it. The versions of the game packed for `dist` go with it: there is no other place to take them from yet.
 pub fn setup(root: &Path) -> Done {
-    cargo(&["build", "--release", "--package", "launcher"])?;
-    let folder = root.join("dist/setup");
     let releases = root.join("dist/home/releases/arcanum");
+    if !releases.join("versions.toml").is_file() {
+        return Err("no version of the game to go with it: cargo xtask pack <version>".to_owned());
+    }
+    release(&["build"], &[])?;
+    let program = root.join("target/release/launcher.exe");
+    says_nothing_of_this_computer(&program)?;
+    let folder = root.join("dist/setup");
+    // all of it is made here; what an earlier version left would be given out too
+    if let Err(e) = fs::remove_dir_all(&folder)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        let folder = folder.display();
+        return Err(format!("{folder}: {e}\nIs something from it still open?"));
+    }
     let to = folder.join("releases/arcanum");
     fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
     let version = version_of(root)?;
     let file = folder.join(format!("{NAME}-{version}-setup.exe").to_lowercase());
-    copy(&root.join("target/release/launcher.exe"), &file)?;
-    for entry in fs::read_dir(&releases).into_iter().flatten().flatten() {
+    copy(&program, &file)?;
+    for entry in fs::read_dir(&releases).map_err(|e| format!("{}: {e}", releases.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
         copy(&entry.path(), &to.join(entry.file_name()))?;
     }
     println!("{}", file.display());
+    println!(
+        "it goes with the folder releases beside it; not to be given out yet: the game in it names the folders of this computer"
+    );
+    Ok(())
+}
+
+/// Builds or runs the launcher as it is given out. The folders of this computer, which the messages of the libraries name, are left out
+/// of it.
+pub fn release(what: &[&str], args: &[&str]) -> Done {
+    let user = std::env::var("USERPROFILE").map_err(|e| format!("USERPROFILE: {e}"))?;
+    // added to the flags in .cargo/config.toml; the variable RUSTFLAGS would take their place
+    let flags = format!("target.x86_64-pc-windows-msvc.rustflags=['--remap-path-prefix={user}=~']");
+    let all = [
+        &["--config", &flags],
+        what,
+        &["--release", "--package", "launcher"],
+        args,
+    ];
+    cargo(&all.concat())
+}
+
+fn says_nothing_of_this_computer(program: &Path) -> Done {
+    let user = std::env::var("USERPROFILE").map_err(|e| format!("USERPROFILE: {e}"))?;
+    let bytes = fs::read(program).map_err(|e| format!("{}: {e}", program.display()))?;
+    let is_there =
+        |text: &[u8]| (bytes.windows(text.len())).any(|it| it.eq_ignore_ascii_case(text));
+    let wide: Vec<u8> = user.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    if is_there(user.as_bytes()) || is_there(user.replace('\\', "/").as_bytes()) || is_there(&wide)
+    {
+        return Err(format!("{}: it names {user}", program.display()));
+    }
     Ok(())
 }
 
