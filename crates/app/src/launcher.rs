@@ -240,12 +240,13 @@ fn shoot(ctx: &Context, live: Option<Live>) {
 
 /// The sign of the launcher in the taskbar.
 fn icon() -> IconData {
-    const SIZE: u32 = 64;
-    IconData {
-        rgba: crate::icon::rgba(SIZE),
-        width: SIZE,
-        height: SIZE,
-    }
+    const SIZE: u8 = 64;
+    let picture = |rgba| IconData {
+        rgba,
+        width: SIZE.into(),
+        height: SIZE.into(),
+    };
+    crate::icon::rgba(SIZE).map(picture).unwrap_or_default()
 }
 
 #[cfg(test)]

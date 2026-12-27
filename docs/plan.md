@@ -67,6 +67,8 @@ Later: mods and enlarged pictures as add-ons, a site, multiplayer.
 - The game has to be built so that it needs no Visual C++ package. No item in its own project says so yet.
 - Movies: ship `ffmpeg` with its licence, or find another way ([port.md](port.md#what-the-game-must-be-able-to-do)).
 - What else the game owes before it is given away (the tables of names, enlarged pictures on the player's computer) is in its own project.
+- The icon is our own drawing, but of the sign of the original (a red gear with a blue swirl), as the owner wished: to be thought of together
+  with the name.
 - `cargo xtask pack` has to leave out the folders of this computer: now they are in `game.toml`, with the name of its user. The program
   of the game names them too, in the messages of its libraries: it has to be built with `--remap-path-prefix`, as `cargo xtask setup`
   builds the launcher.

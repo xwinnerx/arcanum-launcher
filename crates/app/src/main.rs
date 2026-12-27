@@ -1,7 +1,7 @@
 //! The launcher: puts the parts together. Without arguments it opens its window. A program that is neither installed nor carried about
 //! with its folder `home` opens the window that installs it; Windows starts the installed one with `--uninstall` to take it away.
 //!
-//! For work on it: `--shots <folder>` writes the frames of all its states without a window, `--icon <file>` writes its icon,
+//! For work on it: `--shots <folder>` writes the frames of all its states without a window,
 //! `--live <file.png> [seconds] [setup | uninstall]` opens a window, writes what is on the screen and closes it.
 
 // a program with a window has no console; a build for work keeps it
@@ -29,7 +29,6 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(|arg| &**arg).collect();
     let done = match args[..] {
         ["--shots", folder] => shots::write(&PathBuf::from(folder)),
-        ["--icon", file] => icon::ico().and_then(|ico| Ok(std::fs::write(file, ico)?)),
         ["--live", file, ref more @ ..] => {
             let seconds = more.iter().find_map(|word| word.parse().ok());
             let window = match more.last() {
