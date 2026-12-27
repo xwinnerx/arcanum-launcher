@@ -30,7 +30,8 @@ Code, documents and commit messages are in English. The words the player sees ar
 ## Never
 
 - Write into the folder of the original, or give away its files or anything made from them.
-- Add co-authors or signatures of programs to commits: a commit has one author, the person who answers for it.
+- Name a program as the author of a commit: the author is the person who answers for it. One that helped may stand under it as a
+  co-author.
 - Commit keys, passwords, or paths with the name of a user.
 
 ## Where the game is built beside the launcher
