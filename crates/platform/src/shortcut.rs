@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-/// The shortcut to a program: the icon is that of the program, the folder it starts in its own.
-pub fn to(program: &Path, about: &str) -> Vec<u8> {
+/// The shortcut to a program, with the icon from the file `icon`; the folder it starts in is its own.
+pub fn to(program: &Path, icon: &Path, about: &str) -> Vec<u8> {
     const HAS_LINK_INFO: u32 = 1 << 1;
     const HAS_NAME: u32 = 1 << 2;
     const HAS_FOLDER: u32 = 1 << 4;
@@ -31,7 +31,8 @@ pub fn to(program: &Path, about: &str) -> Vec<u8> {
     out.extend([0; 12]);
     out.extend(items(&path));
     out.extend(place(&path));
-    for text in [about, &folder, &path] {
+    let icon = icon.display().to_string();
+    for text in [about, &folder, &icon] {
         let letters: Vec<u16> = text.encode_utf16().collect();
         out.extend((letters.len() as u16).to_le_bytes());
         out.extend(letters.iter().flat_map(|letter| letter.to_le_bytes()));
@@ -125,7 +126,8 @@ mod tests {
 
     #[test]
     fn a_shortcut_is_as_long_as_it_says() {
-        let link = to(Path::new(r"C:\Users\Анна\launcher.exe"), "Лаунчер");
+        let program = Path::new(r"C:\Users\Анна\launcher.exe");
+        let link = to(program, Path::new(r"C:\Users\Анна\icon.ico"), "Лаунчер");
         let number = |at: usize| u32::from_le_bytes(link[at..at + 4].try_into().unwrap()) as usize;
         assert_eq!(number(0), 0x4C);
         let items = usize::from(u16::from_le_bytes([link[0x4C], link[0x4D]]));

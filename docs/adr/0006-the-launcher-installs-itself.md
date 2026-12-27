@@ -18,6 +18,8 @@ the places and the shortcut differ.
   needs `unsafe`, which the project forbids.
 - A program that runs cannot delete itself. It moves itself to the temporary files, where Windows clears it away; installing again
   deletes it too.
+- The icon of the shortcuts is a file of its own, named after what is in it: Windows remembers pictures by their path, and showed the old
+  icon of a launcher that was installed over another one.
 - Until there is a place on the internet, the versions of the game lie in `releases` beside the file and are taken along.
 - The window that installs cannot be closed while it works: its work would be cut off in the middle.
 - A shortcut is known by where it leads, not by its name: that of another program is neither replaced nor removed.

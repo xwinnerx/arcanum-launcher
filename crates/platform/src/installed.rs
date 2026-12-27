@@ -37,6 +37,7 @@ pub struct Place {
 /// What is installed.
 pub struct Files<'a> {
     pub program: &'a [u8],
+    pub icon: &'a [u8],
     pub licences: &'a str,
     pub version: Version,
 }
@@ -152,6 +153,7 @@ impl Place {
                 // nothing is left of what did not come to its end
                 forget(&self.exe());
                 forget(&folder.join(LICENCES));
+                self.forget_icons(None);
                 let _ = registry::remove(&self.key);
                 // only when there is nothing else in it
                 let _ = fs::remove_dir(&folder);
@@ -163,7 +165,8 @@ impl Place {
                 forget(&file);
             }
         }
-        let link = shortcut::to(&self.exe(), NAME);
+        let icon = self.icon(files.icon);
+        let link = shortcut::to(&self.exe(), &icon, NAME);
         for file in new.into_iter().flatten() {
             let made = (fs::create_dir_all(file.parent().unwrap_or(&folder)))
                 .and_then(|()| write(&file, &link));
@@ -172,7 +175,31 @@ impl Place {
                 failed = Some(e);
             }
         }
+        self.forget_icons(Some(&icon));
         Ok(failed)
+    }
+
+    /// Windows remembers a picture by the path of its file and does not look whether it has changed: another picture has another name.
+    fn icon(&self, picture: &[u8]) -> PathBuf {
+        // FNV-1a
+        let sum = (picture.iter()).fold(0x811C_9DC5_u32, |sum, byte| {
+            (sum ^ u32::from(*byte)).wrapping_mul(0x0100_0193)
+        });
+        self.folder().join(format!("icon-{sum:08x}.ico"))
+    }
+
+    /// Deletes the icons of the launchers before, all but the one that is needed.
+    fn forget_icons(&self, but: Option<&Path>) {
+        for entry in fs::read_dir(self.folder()).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            let sum = (name.strip_prefix("icon-")).and_then(|rest| rest.strip_suffix(".ico"));
+            if sum.is_some_and(|sum| u32::from_str_radix(sum, 16).is_ok())
+                && but != Some(&entry.path())
+            {
+                forget(&entry.path());
+            }
+        }
     }
 
     /// The files, the program last, and then "Apps": from there on there is something to be removed.
@@ -182,6 +209,7 @@ impl Place {
         fs::create_dir_all(&folder)?;
         write(&coming, files.program)?;
         fs::write(folder.join(LICENCES), files.licences)?;
+        write(&self.icon(files.icon), files.icon)?;
         fs::rename(&coming, self.exe())?;
         self.tell_windows(files, shortcuts)
     }
@@ -194,13 +222,13 @@ impl Place {
         let texts = [
             ("DisplayName", NAME.to_owned()),
             ("DisplayVersion", files.version.to_string()),
-            ("DisplayIcon", exe.display().to_string()),
+            ("DisplayIcon", self.icon(files.icon).display().to_string()),
             ("InstallLocation", folder.display().to_string()),
             ("UninstallString", format!("\"{}\" {REMOVE}", exe.display())),
             (MENU, path(&shortcuts[0])),
             (DESKTOP, path(&shortcuts[1])),
         ];
-        let kilobytes = (files.program.len() + files.licences.len()) / 1024;
+        let kilobytes = (files.program.len() + files.icon.len() + files.licences.len()) / 1024;
         let numbers = [
             ("EstimatedSize", kilobytes as u32),
             ("NoModify", 1),
@@ -223,6 +251,7 @@ impl Place {
         }
         forget(&folder.join(LICENCES));
         forget(&folder.join(COMING));
+        self.forget_icons(None);
         // not with all that is in it: what else is there is not ours
         if let Err(e) = fs::remove_dir(&folder)
             && e.kind() != io::ErrorKind::NotFound
@@ -304,6 +333,8 @@ mod tests {
         fn install(&self, program: &str, version: &str, desktop: bool) -> Option<io::Error> {
             let files = Files {
                 program: program.as_bytes(),
+                // another program has another picture
+                icon: program.as_bytes(),
                 licences: "MIT",
                 version: version.parse().unwrap(),
             };
@@ -352,6 +383,10 @@ mod tests {
         let mut all = vec![
             format!(r"Desktop\{link}"),
             format!(r"Menu\{link}"),
+            format!(
+                r"Programs\arcanum-launcher\{}",
+                place.icon(b"one").file_name().unwrap().display()
+            ),
             r"Programs\arcanum-launcher\launcher.exe".to_owned(),
             r"Programs\arcanum-launcher\licences.txt".to_owned(),
         ];
@@ -370,6 +405,9 @@ mod tests {
         assert_eq!(fs::read_to_string(place.exe()).unwrap(), "two");
         assert_eq!(place.version(), Some("0.2.0".parse().unwrap()));
         assert!(!place.has_desktop_shortcut());
+        // its picture is under a name Windows has not seen, and the old one is gone
+        assert_ne!(place.icon(b"one"), place.icon(b"two"));
+        assert!(place.icon(b"two").is_file() && !place.icon(b"one").exists());
 
         place.remove().unwrap();
         assert!(stage.all().is_empty(), "{:?}", stage.all());
@@ -412,6 +450,7 @@ mod tests {
         fs::create_dir_all(stage.1.folder().join(LICENCES)).unwrap();
         let files = Files {
             program: b"one",
+            icon: b"",
             licences: "MIT",
             version: "0.1.0".parse().unwrap(),
         };
@@ -431,6 +470,7 @@ mod tests {
         fs::create_dir(&licences).unwrap();
         let files = Files {
             program: b"two",
+            icon: b"",
             licences: "MIT",
             version: "0.2.0".parse().unwrap(),
         };
@@ -504,6 +544,7 @@ mod tests {
         let shell = fs::read(std::env::var("ComSpec").unwrap()).unwrap();
         let files = Files {
             program: &shell,
+            icon: b"",
             licences: "",
             version: "0.1.0".parse().unwrap(),
         };
@@ -530,6 +571,7 @@ mod tests {
         let shell = fs::read(std::env::var("ComSpec").unwrap()).unwrap();
         let files = Files {
             program: &shell,
+            icon: b"",
             licences: "",
             version: "0.1.0".parse().unwrap(),
         };
@@ -562,6 +604,7 @@ mod tests {
         let lines: Vec<&str> = said.lines().map(str::trim).collect();
         let exe = stage.1.exe().display().to_string();
         let folder = stage.1.folder().display().to_string();
-        assert_eq!(lines, [exe.clone(), folder, format!("{exe},0")]);
+        let icon = format!("{},0", stage.1.icon(b"one").display());
+        assert_eq!(lines, [exe, folder, icon]);
     }
 }

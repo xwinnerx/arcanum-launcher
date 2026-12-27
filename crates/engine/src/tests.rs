@@ -37,7 +37,7 @@ impl Stage {
             home,
             vec![port],
             "0.1.0".parse().unwrap(),
-            "",
+            Beside::default(),
             move |event| {
                 say.send(event).unwrap();
             },
@@ -659,7 +659,13 @@ fn what_a_closed_launcher_left_is_cleared_away() {
     fs::create_dir_all(home.loading("arcanum").join("version")).unwrap();
     fs::write(home.loading("arcanum").join("archive.zip"), "half").unwrap();
     let ports = stage.engine.0.ports.clone();
-    Engine::new(home.clone(), ports, "0.1.0".parse().unwrap(), "", |_| ());
+    Engine::new(
+        home.clone(),
+        ports,
+        "0.1.0".parse().unwrap(),
+        Beside::default(),
+        |_| (),
+    );
     assert!(!home.loading("arcanum").exists());
 }
 
@@ -711,7 +717,14 @@ impl<'a> Own<'a> {
     fn install(&self) {
         let version = "0.1.0".parse().unwrap();
         let home = &self.0.engine.0.home;
-        let done = setup::install(&self.1, home, &self.0.exe(), "MIT", version, true);
+        let done = setup::install(
+            &self.1,
+            home,
+            &self.0.exe(),
+            Beside::default(),
+            version,
+            true,
+        );
         assert!(done.unwrap().is_none());
     }
 
@@ -813,7 +826,7 @@ fn without_its_game_the_launcher_is_not_installed() {
     fs::rename(releases.join("versions.toml"), beside.join("versions.toml")).unwrap();
     fs::remove_dir_all(&releases).unwrap();
     let version = "0.1.0".parse().unwrap();
-    let refused = setup::install(&own.1, home, &stage.exe(), "MIT", version, true);
+    let refused = setup::install(&own.1, home, &stage.exe(), Beside::default(), version, true);
     assert_eq!(system::why(&refused.unwrap_err()), Why::Gone);
     assert!(own.1.version().is_none() && !own.1.folder().exists());
     assert!(!releases.join("versions.toml").exists());

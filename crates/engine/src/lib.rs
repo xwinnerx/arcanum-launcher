@@ -23,6 +23,8 @@ use launcher_core::settings::Settings;
 use launcher_platform::installed::Place;
 use launcher_platform::{Home, original, run, system};
 
+use crate::setup::Beside;
+
 /// Cheap to clone: a thread takes one with it.
 #[derive(Clone)]
 pub struct Engine(Arc<Inside>);
@@ -33,8 +35,7 @@ struct Inside {
     launcher: Version,
     /// For each game, what stops the installing of its version.
     stops: Vec<Mutex<Arc<AtomicBool>>>,
-    /// The licences of the libraries, installed beside the launcher.
-    licences: &'static str,
+    beside: Beside,
     say: Box<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -44,7 +45,7 @@ impl Engine {
         home: Home,
         ports: Vec<Port>,
         launcher: Version,
-        licences: &'static str,
+        beside: Beside,
         say: impl Fn(Event) + Send + Sync + 'static,
     ) -> Engine {
         // what a launcher closed halfway has left
@@ -61,7 +62,7 @@ impl Engine {
             stops: ports.iter().map(|_| Mutex::default()).collect(),
             ports,
             launcher,
-            licences,
+            beside,
             say: Box::new(say),
         }))
     }
@@ -143,8 +144,8 @@ impl Engine {
             Task::InstallOwn(desktop) => {
                 let done = Place::of_player().and_then(|place| {
                     let (exe, version) = (std::env::current_exe()?, self.0.launcher);
-                    let (home, licences) = (&self.0.home, self.0.licences);
-                    setup::install(&place, home, &exe, licences, version, desktop)
+                    let (home, beside) = (&self.0.home, self.0.beside);
+                    setup::install(&place, home, &exe, beside, version, desktop)
                 });
                 log::info!("installed: {done:?}");
                 let done = done.map(|shortcut| shortcut.as_ref().map(system::why));

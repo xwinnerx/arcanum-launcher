@@ -1,7 +1,7 @@
 //! The sign of the launcher, from `launcher.ico`: the program has it for Explorer and the shortcuts, the window for the taskbar.
 //! `cargo xtask icon` draws it.
 
-const FILE: &[u8] = include_bytes!("../launcher.ico");
+pub const FILE: &[u8] = include_bytes!("../launcher.ico");
 
 /// The picture of that size as rows of RGBA; none when the file has no such.
 pub fn rgba(size: u8) -> Option<Vec<u8>> {

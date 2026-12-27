@@ -15,6 +15,14 @@ use crate::install::{clear, is_whole};
 use crate::patience::shortly;
 use crate::versions;
 
+/// What is installed beside the program.
+#[derive(Clone, Copy, Default)]
+pub struct Beside {
+    /// The licences of the libraries.
+    pub licences: &'static str,
+    pub icon: &'static [u8],
+}
+
 /// What the window begins with when the program is not the installed one.
 pub fn to_install(place: &Place) -> Setup {
     let have = place.version();
@@ -39,14 +47,15 @@ pub(crate) fn install(
     place: &Place,
     home: &Home,
     exe: &Path,
-    licences: &str,
+    beside: Beside,
     version: Version,
     desktop: bool,
 ) -> io::Result<Option<io::Error>> {
     let program = fs::read(exe)?;
     let files = Files {
         program: &program,
-        licences,
+        icon: beside.icon,
+        licences: beside.licences,
         version,
     };
     bring_games(home, exe)?;

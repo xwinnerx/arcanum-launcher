@@ -15,14 +15,18 @@ use launcher_core::model::{Event, Model, Msg, Own, Task};
 use launcher_core::settings::Settings;
 use launcher_core::setup::Setup;
 use launcher_core::words::Words;
+use launcher_engine::setup::Beside;
 use launcher_engine::{Engine, settings};
 use launcher_platform::{Home, system};
 use launcher_ui::{View, theme};
 
 use crate::{ports, raster};
 
-/// The licences of the libraries go with the program into the folder it is installed in.
-const LICENCES: &str = include_str!("../../../licences/launcher.txt");
+/// Goes with the program into the folder it is installed in.
+const BESIDE: Beside = Beside {
+    licences: include_str!("../../../licences/launcher.txt"),
+    icon: crate::icon::FILE,
+};
 
 struct Launcher {
     model: Model,
@@ -102,7 +106,7 @@ pub fn open(
                 tasks.clear();
             }
             let files = home.clone();
-            let engine = Engine::new(home, ports, version(), LICENCES, move |event| {
+            let engine = Engine::new(home, ports, version(), BESIDE, move |event| {
                 // the window is gone when no one listens
                 if say.send(event).is_ok() {
                     ctx.request_repaint();
