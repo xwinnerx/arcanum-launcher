@@ -7,6 +7,7 @@ mod cover;
 mod draw;
 mod over;
 mod pages;
+mod setup;
 pub mod theme;
 
 use egui::{ColorImage, Id, Key, Rect, Ui, UiBuilder};
@@ -63,6 +64,14 @@ impl View {
         self.forget_sent(model);
         let window = ui.ctx().viewport_rect();
         ui.painter().rect_filled(window, 0, theme::BG);
+        if let Some(it) = model.setup {
+            bar::bare(ui, window, &mut scene);
+            let below = window.with_min_y(window.top() + theme::TOP);
+            setup::show(ui, below, it, self.covers.first_mut(), &mut scene);
+            bar::window_buttons(ui, window, &scene);
+            bar::line_round(ui, window);
+            return scene.said;
+        }
         bar::show(ui, window, &mut scene);
 
         let below = window.with_min_y(window.top() + theme::TOP);

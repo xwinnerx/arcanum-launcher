@@ -14,6 +14,9 @@ cargo xtask canon             the rules of ARCHITECTURE.md that a search can che
 cargo xtask shots [folder]    frames of all the states without a window (shots/)
 cargo xtask live <file.png> [seconds]
                               opens the window, writes what is on the screen, closes it, after that many seconds
+                              (setup or uninstall after it: the windows that install and remove)
+cargo xtask icon              crates/app/launcher.ico: the icon of the program, drawn by the program
+cargo xtask setup             dist/setup/: the one file that installs the launcher, and beside it the versions of the game
 cargo xtask licences          licences/launcher.txt: those of the libraries the launcher is built with
 cargo xtask dist [game.exe]   dist/: the launcher with the game built beside it, ready to be started
 cargo xtask pack <version> [game.exe]
@@ -29,8 +32,9 @@ fn main() -> ExitCode {
         ["canon"] => canon::check(&root()),
         ["shots"] => shots("shots"),
         ["shots", folder] => shots(folder),
-        ["live", file] => live(&[file]),
-        ["live", file, seconds] => live(&[file, seconds]),
+        ["live", file, ref more @ ..] => live(&[&[file], more].concat()),
+        ["icon"] => launcher(&["--icon", "crates/app/launcher.ico"]),
+        ["setup"] => dist::setup(&root()),
         ["licences"] => {
             let file = root().join("licences/launcher.txt");
             licences::write(&root(), "launcher", &file)

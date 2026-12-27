@@ -1,9 +1,11 @@
 //! All that is Windows' own: where the launcher keeps its files, where the stores keep games, the language, the fonts, how a program is
 //! started and a folder shown. Nothing of the system is asked anywhere else.
 
+pub mod installed;
 pub mod original;
 mod registry;
 pub mod run;
+mod shortcut;
 pub mod system;
 
 use std::fs::{self, File, TryLockError};
@@ -25,6 +27,11 @@ impl Home {
         let local = std::env::var_os("LOCALAPPDATA")
             .ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?;
         Ok(Home(PathBuf::from(local).join("Launcher")))
+    }
+
+    /// Is it carried about with the program, and not that of an installed one?
+    pub fn is_beside(&self) -> bool {
+        std::env::current_exe().is_ok_and(|exe| exe.with_file_name("home") == self.0)
     }
 
     pub fn at(folder: impl Into<PathBuf>) -> Home {

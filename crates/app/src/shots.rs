@@ -10,6 +10,7 @@ use launcher_core::model::{Attached, Model, Note, Over, Own, Page, Why};
 use launcher_core::port::Lang;
 use launcher_core::report::Draft;
 use launcher_core::settings::Settings;
+use launcher_core::setup::{Setup, Stage, What};
 use launcher_ui::{View, theme};
 
 use crate::{Done, launcher, ports, raster};
@@ -215,6 +216,31 @@ const SHOTS: &[Shot] = &[
     .sized(SMALL),
 ];
 
+/// The windows that install and remove the launcher, one after another.
+fn setups() -> Vec<Setup> {
+    let own = launcher::version();
+    let [older, newer] = ["0.0.9", "9.0.0"].map(version);
+    let asking = [None, Some(older), Some(own), Some(newer)];
+    let asking = asking.map(|have| (What::Install(have), Stage::Asking));
+    let rest = [
+        (What::Install(None), Stage::Working),
+        (What::Install(None), Stage::Done(None)),
+        (What::Install(None), Stage::Done(Some(Why::Denied))),
+        (What::Install(None), Stage::Failed(Why::DiskFull)),
+        (What::Remove, Stage::Asking),
+        (What::Remove, Stage::Failed(Why::Busy)),
+        (What::Remove, Stage::Working),
+        (What::Remove, Stage::Done(None)),
+    ];
+    let all = asking.into_iter().chain(rest);
+    all.map(|(what, stage)| Setup {
+        what,
+        desktop: true,
+        stage,
+    })
+    .collect()
+}
+
 pub fn write(folder: &Path) -> Done {
     std::fs::create_dir_all(folder)?;
     let (games, covers) = ports::all()?;
@@ -238,12 +264,24 @@ pub fn write(folder: &Path) -> Done {
             .collect();
         raster::write(&sheet(&cards, 4), &folder.join(format!("{name}.png")))
     };
+    let installing = |name: &str, lang| {
+        let windows: Vec<ColorImage> = (setups().into_iter())
+            .map(|setup| {
+                let (mut model, mut view) = stage(|_, _| (), lang);
+                model.setup = Some(setup);
+                taken(&model, &mut view, Vec2::from(theme::SETUP), None)
+            })
+            .collect();
+        raster::write(&sheet(&windows, 4), &folder.join(format!("{name}.png")))
+    };
     // a few at a time: whoever else works on this computer goes on working
     const TOGETHER: usize = 6;
     std::thread::scope(|scope| {
         let mut parts = vec![
             scope.spawn(|| states("states", Lang::Ru)),
             scope.spawn(|| states("states_en", Lang::En)),
+            scope.spawn(|| installing("setup", Lang::Ru)),
+            scope.spawn(|| installing("setup_en", Lang::En)),
         ];
         let picture = &picture;
         for part in SHOTS.chunks(SHOTS.len().div_ceil(TOGETHER)) {

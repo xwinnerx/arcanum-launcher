@@ -22,7 +22,7 @@ Dependencies go only downwards.
 | Crate | What it does | May use |
 | --- | --- | --- |
 | `core` | the port, versions, the states of the card, transitions, all words in both languages, the feedback letter | — |
-| `platform` | folders, the registry, GOG and Steam, the language and fonts of Windows, starting programs | `core` |
+| `platform` | folders, the registry, GOG and Steam, the language and fonts of Windows, starting programs, the installed launcher | `core` |
 | `engine` | does the work on background threads: the search, installing, the start, feedback; settings are written at once, in their order | `core`, `platform` |
 | `ui` | draws the window and tells what the player did | `core` |
 | `app` | the program `launcher`: joins the parts, draws frames without a window | all |
@@ -60,6 +60,20 @@ A trouble (`Trouble`: the game crashed or did not start, a wrong folder, a versi
 takes no button away and is shown under the bar too. Of two the one about the game is told first, the other after it. After a crash or a start that failed the line leads to feedback, with the logs attached.
 
 A version made for a newer launcher is told of in the line and not offered. The menu of the card has the way back to the version before.
+
+## The launcher that installs itself
+
+`which` in `crates/app/src/main.rs` looks where the program lies:
+
+| Where | What it opens |
+| --- | --- |
+| beside a folder `home` | the launcher; it is carried about whole |
+| in `%LOCALAPPDATA%\Programs\arcanum-launcher` | the launcher; with `--uninstall` the window that removes it |
+| anywhere else | the window that installs it |
+
+`core::setup::Setup` is the state of that window, `platform::installed::Place` knows the folder, the shortcuts and the key in the registry
+([why so](docs/adr/0006-the-launcher-installs-itself.md)). The name of the launcher is written once, `launcher_core::NAME`; the folder
+and the key do not change with it. The folder `releases` beside the file that installs is copied to the launcher's folder.
 
 ## The launcher's folder
 
@@ -101,5 +115,6 @@ Of several versions the newest is started, unless the player went back to an old
 | an update never takes "Play" away | a test |
 | nothing of a version is unpacked before its SHA-256 is right, and it comes into its place whole | tests |
 | another version is not started before the saves are copied | a test |
+| removing the launcher leaves the saves, and does nothing while the game runs | tests |
 
 Once there are downloads the list of versions has to be signed: nothing is taken from it before its signature is verified.

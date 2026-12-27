@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use launcher_core::NAME;
 use launcher_core::build::{Build, Run, Version};
 
 use crate::{Done, cargo, licences};
@@ -36,6 +37,24 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
         let newer = newer.display();
         println!("but Play starts a newer one: {newer}\nremove that folder to start {version}");
     }
+    Ok(())
+}
+
+/// The file that installs the launcher: it is the launcher itself. It lies in a folder of its own, for beside `home` it would not
+/// install but use it. The versions of the game packed for `dist` go with it: there is no other place to take them from yet.
+pub fn setup(root: &Path) -> Done {
+    cargo(&["build", "--release", "--package", "launcher"])?;
+    let folder = root.join("dist/setup");
+    let releases = root.join("dist/home/releases/arcanum");
+    let to = folder.join("releases/arcanum");
+    fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let version = version_of(root)?;
+    let file = folder.join(format!("{NAME}-{version}-setup.exe").to_lowercase());
+    copy(&root.join("target/release/launcher.exe"), &file)?;
+    for entry in fs::read_dir(&releases).into_iter().flatten().flatten() {
+        copy(&entry.path(), &to.join(entry.file_name()))?;
+    }
+    println!("{}", file.display());
     Ok(())
 }
 

@@ -22,6 +22,7 @@ The code takes them from `crates/ui/src/theme.rs` and `port.toml`; here they are
 
 - One main button on a card and in a window.
 - "Update" and "Update launcher" are seen only when there is a newer version.
+- The window that installs is small, 480×540: the cover, a few words, one box to tick and at most two buttons.
 - Going back to the version before is in the menu of the card, not on it.
 - When something cannot be done yet, its button is off and the reason stands beside it.
 - An error says what happened, in plain words.

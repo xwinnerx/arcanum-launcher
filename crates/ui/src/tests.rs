@@ -295,3 +295,24 @@ fn tab_stops_only_where_something_is_pressed() {
         }
     }
 }
+
+#[test]
+fn the_window_that_installs_says_what_is_pressed() {
+    use launcher_core::setup::{Setup, Stage, Step, What};
+    let mut window = Window::new();
+    window.model.setup = Some(Setup {
+        what: What::Install(None),
+        desktop: true,
+        stage: Stage::Asking,
+    });
+    window.frame(vec![]);
+    // the one button lies along the bottom of the window, the box to tick over it
+    let said = window.press(640.0, 800.0 - 48.0);
+    assert!(matches!(said[..], [Msg::Setup(Step::Install)]), "{said:?}");
+    let said = window.press(37.0, 800.0 - 28.0 - 40.0 - 26.0);
+    assert!(matches!(said[..], [Msg::Desktop(false)]), "{said:?}");
+    // while it works there is nothing to press
+    window.model.setup.as_mut().unwrap().stage = Stage::Working;
+    window.frame(vec![]);
+    assert!(window.press(640.0, 800.0 - 48.0).is_empty());
+}

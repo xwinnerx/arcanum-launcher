@@ -73,6 +73,8 @@ pub const BUTTON: f32 = 40.0;
 
 pub const WINDOW: [f32; 2] = [1280.0, 800.0];
 pub const WINDOW_MIN: [f32; 2] = [960.0, 600.0];
+/// The window that installs the launcher.
+pub const SETUP: [f32; 2] = [480.0, 540.0];
 
 pub fn line() -> Stroke {
     Stroke::new(1.0, LINE)

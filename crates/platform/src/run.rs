@@ -30,6 +30,11 @@ pub fn game(start: &Start, folder: &Path, log: Option<File>) -> io::Result<Child
     command.spawn()
 }
 
+/// Starts a program that goes on by itself.
+pub fn program(exe: &Path) -> io::Result<()> {
+    Command::new(exe).spawn().map(drop)
+}
+
 /// Opens a folder, or a file in the program it belongs to.
 pub fn show(path: &Path) -> io::Result<()> {
     explorer(path, "")

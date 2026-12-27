@@ -104,7 +104,7 @@ pub(crate) fn install(
     done
 }
 
-fn clear(folder: &Path) -> io::Result<()> {
+pub(crate) fn clear(folder: &Path) -> io::Result<()> {
     match shortly(|| fs::remove_dir_all(folder)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         done => done,

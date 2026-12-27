@@ -16,7 +16,9 @@ Works:
 - **Feedback**: saved to a folder, with the logs and the last save if the player wants.
 - News, settings, credits, the menu of the card.
 
-Not there yet: downloading from the internet, sending feedback, the installer. The order of work is in the [plan](docs/plan.md).
+- **Installs itself**: one file, shortcuts, removal through "Apps", no administrator rights.
+
+Not there yet: downloading from the internet, sending feedback, a signature. The order of work is in the [plan](docs/plan.md).
 
 ## Run it
 

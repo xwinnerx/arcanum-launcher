@@ -33,6 +33,28 @@ words! {
     restore: "Вернуть размер", "Restore";
     close: "Закрыть", "Close";
 
+    // the window that installs the launcher, and takes it away
+    setup_about: "Ставит ремейк Arcanum, обновляет его и принимает отзывы. Права администратора не нужны.", "Installs the remake of Arcanum, keeps it up to date and takes feedback. No administrator rights needed.";
+    setup_over: "Сохранения, настройки и установленная игра останутся.", "Saves, settings and the installed game stay.";
+    setup_same: "Эта версия уже установлена.", "This version is installed already.";
+    setup_newer: "Установлена более новая версия, менять её не нужно.", "A newer version is installed; there is no need to change it.";
+    setup_desktop: "Ярлык на рабочем столе", "Shortcut on the desktop";
+    setup_again: "Установить заново", "Install again";
+    setup_open: "Открыть", "Open";
+    setup_working: "Устанавливаем…", "Installing…";
+    setup_done: "Готово. Лаунчер есть в меню «Пуск».", "Done. The launcher is in the Start menu.";
+    setup_done_bare: "Лаунчер установлен.", "The launcher is installed.";
+    setup_no_shortcut: "Ярлык не создан", "A shortcut was not made";
+    remove: "Удалить", "Remove";
+    remove_title: "Удалить лаунчер?", "Remove the launcher?";
+    remove_about: "Лаунчер и установленная через него игра будут удалены. Сохранения, настройки и отзывы останутся.", "The launcher and the game installed with it will be removed. Saves, settings and feedback stay.";
+    removing: "Удаляем…", "Removing…";
+    removed: "Лаунчер удалён", "The launcher is removed";
+    removed_about: "Сохранения, настройки и отзывы остались в своей папке.", "Saves, settings and feedback are still in their folder.";
+    not_removed: "Не удалилось", "Not removed";
+    game_is_open: "Игра ещё открыта. Закройте её и нажмите ещё раз.", "The game is still open. Close it and press again.";
+    close_first: "Лаунчер открыт. Закройте его и попробуйте ещё раз.", "The launcher is open. Close it and try again.";
+
     // the page of the game
     fresh: "Что нового", "What's new";
     whats_new: "что нового", "what's new";
@@ -178,6 +200,13 @@ impl Words {
         self.say(
             format!("Вернуть версию {version}"),
             format!("Go back to version {version}"),
+        )
+    }
+
+    pub fn setup_update(&self, have: Version, own: Version) -> String {
+        self.say(
+            format!("Обновление с {have} до {own}."),
+            format!("Update from {have} to {own}."),
         )
     }
 

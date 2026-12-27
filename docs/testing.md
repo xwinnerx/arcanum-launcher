@@ -5,9 +5,11 @@
 | `cargo xtask verify` | the rules of the architecture, formatting, clippy, all tests |
 | `cargo xtask canon` | only the rules of the architecture |
 | `cargo xtask shots` | frames of the pages and of all states of the card in `shots/`, without a window or the video card |
-| `cargo xtask live <file.png> [seconds]` | opens the real window of the release build for a second, or for so many, takes a picture of it and closes it. Tell the owner first: a window that goes away by itself looks like a failure |
+| `cargo xtask live <file.png> [seconds]` | opens the real window of the release build for a second, or for so many, takes a picture of it and closes it; with `setup` or `uninstall` at the end it is the window that installs or removes, and nothing is installed. Tell the owner first: a window that goes away by itself looks like a failure |
 | `cargo xtask licences` | `licences/launcher.txt`: the licences of the libraries; an error when one has no text |
 | `cargo xtask pack <version>` | the game as that version in `dist/home/releases`: the launcher in `dist/` offers it as an update when it is newer than what is installed there |
+| `cargo xtask setup` | `dist/setup/`: the file that installs the launcher, and beside it the packed versions of the game |
+| `cargo xtask icon` | draws `crates/app/launcher.ico` anew; a test says when it is out of date |
 | `cargo xtask dist` | the folder `dist/` with the game, ready to be started |
 
 ## What checks what
@@ -16,6 +18,8 @@
 - **The search for the original, the start, feedback**: tests of `platform` and `engine` in a temporary folder, with a command of Windows
   in place of the game.
 - **Installing**: tests of `engine` make archives of their own: a right one, a damaged one, one that leads out of its folder.
+- **Installing the launcher**: into a temporary folder and under a key of its own in the registry, both gone after the test. Windows
+  itself reads the shortcut and opens it, with Russian letters in the path.
 - **Presses**: tests of `ui` give it events of the mouse and letters, without a window.
 - **The look**: the frames in `shots/`. What stands in them is made up in `crates/app/src/shots.rs`; a new page is a new line there.
 - **The start of the real game**: a test draws a frame of its menu and opens no window. It needs `dist` and the original on the computer.

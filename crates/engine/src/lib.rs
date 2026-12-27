@@ -4,6 +4,7 @@ mod install;
 mod patience;
 mod reports;
 mod saves;
+pub mod setup;
 
 use std::fs::{self, File};
 use std::io::{self, BufRead as _, Read as _, Write as _};
@@ -15,10 +16,11 @@ use std::time::{Duration, SystemTime};
 
 use launcher_core::build::{Build, Places, Version};
 use launcher_core::card::{Listed, NotLoaded};
-use launcher_core::model::{Attached, Event, Place, Task, Why};
+use launcher_core::model::{Attached, Event, Place as Shown, Task, Why};
 use launcher_core::port::Port;
 use launcher_core::release::Releases;
 use launcher_core::settings::Settings;
+use launcher_platform::installed::Place;
 use launcher_platform::{Home, original, run, system};
 
 /// Cheap to clone: a thread takes one with it.
@@ -31,6 +33,8 @@ struct Inside {
     launcher: Version,
     /// For each game, what stops the installing of its version.
     stops: Vec<Mutex<Arc<AtomicBool>>>,
+    /// The licences of the libraries, installed beside the launcher.
+    licences: &'static str,
     say: Box<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -40,6 +44,7 @@ impl Engine {
         home: Home,
         ports: Vec<Port>,
         launcher: Version,
+        licences: &'static str,
         say: impl Fn(Event) + Send + Sync + 'static,
     ) -> Engine {
         // what a launcher closed halfway has left
@@ -56,6 +61,7 @@ impl Engine {
             stops: ports.iter().map(|_| Mutex::default()).collect(),
             ports,
             launcher,
+            licences,
             say: Box::new(say),
         }))
     }
@@ -134,8 +140,31 @@ impl Engine {
                     system::why(&e)
                 })));
             }
+            Task::InstallOwn(desktop) => {
+                let done = Place::of_player().and_then(|place| {
+                    let (exe, version) = (std::env::current_exe()?, self.0.launcher);
+                    let (home, licences) = (&self.0.home, self.0.licences);
+                    setup::install(&place, home, &exe, licences, version, desktop)
+                });
+                log::info!("installed: {done:?}");
+                let done = done.map(|shortcut| shortcut.as_ref().map(system::why));
+                self.say(Event::SetUp(done.map_err(|e| system::why(&e))));
+            }
+            Task::RemoveOwn => {
+                let ids = ports.iter().map(|port| port.id.as_str());
+                let done =
+                    Place::of_player().and_then(|place| setup::remove(&place, &self.0.home, ids));
+                log::info!("removed: {done:?}");
+                self.say(Event::SetUp(
+                    done.map(|()| None).map_err(|e| system::why(&e)),
+                ));
+            }
             Task::LoadOwn => log::error!("{task:?}: there is nowhere to load from yet"),
-            Task::Keep(_) | Task::AskFolder(_) | Task::Load(..) | Task::StopLoading(_) => {
+            Task::Keep(_)
+            | Task::AskFolder(_)
+            | Task::Load(..)
+            | Task::StopLoading(_)
+            | Task::Leave(_) => {
                 log::error!("{task:?} is not for this thread");
             }
         }
@@ -275,39 +304,39 @@ impl Engine {
         run::game(&start, app, log.ok()).inspect_err(|_| saves::not_started(home, id, wrote))
     }
 
-    fn show(&self, place: Place) {
+    fn show(&self, place: Shown) {
         let Inside { home, ports, .. } = &*self.0;
         let shown = match place {
-            Place::Original(at) => {
+            Shown::Original(at) => {
                 original::find(&ports[at].original, chosen_of(home, &ports[at].id))
                     .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
                     .and_then(|found| run::show(&found.folder))
             }
-            Place::Saves(at) => {
+            Shown::Saves(at) => {
                 let saves = home.saves(&ports[at].id);
                 fs::create_dir_all(&saves).and_then(|()| run::show(&saves))
             }
-            Place::Backups(at) => {
+            Shown::Backups(at) => {
                 let backups = home.backups(&ports[at].id);
                 if !saves::are_copied(&backups) {
                     return self.say(Event::NoCopies);
                 }
                 run::show(&backups)
             }
-            Place::Log(at) => {
+            Shown::Log(at) => {
                 let log = self.log(at);
                 if !log.is_file() {
                     return self.say(Event::NoLog);
                 }
                 run::show(&log)
             }
-            Place::Logs(at) => run::show(self.log(at).parent().unwrap_or(home.path())),
-            Place::LastSave(at) => match self.last_save(at) {
+            Shown::Logs(at) => run::show(self.log(at).parent().unwrap_or(home.path())),
+            Shown::LastSave(at) => match self.last_save(at) {
                 Some((file, _)) => run::point_at(&file),
                 None => Err(io::ErrorKind::NotFound.into()),
             },
-            Place::Home => run::show(home.path()),
-            Place::Folder(folder) => run::show(&folder),
+            Shown::Home => run::show(home.path()),
+            Shown::Folder(folder) => run::show(&folder),
         };
         if let Err(e) = shown {
             log::warn!("not shown: {e}");

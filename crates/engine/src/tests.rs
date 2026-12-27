@@ -33,9 +33,15 @@ impl Stage {
         port.original.dirs = vec![];
         let (say, events) = channel();
         let home = Home::at(folder.join("home"));
-        let engine = Engine::new(home, vec![port], "0.1.0".parse().unwrap(), move |event| {
-            say.send(event).unwrap();
-        });
+        let engine = Engine::new(
+            home,
+            vec![port],
+            "0.1.0".parse().unwrap(),
+            "",
+            move |event| {
+                say.send(event).unwrap();
+            },
+        );
         Stage {
             folder,
             engine,
@@ -653,14 +659,14 @@ fn what_a_closed_launcher_left_is_cleared_away() {
     fs::create_dir_all(home.loading("arcanum").join("version")).unwrap();
     fs::write(home.loading("arcanum").join("archive.zip"), "half").unwrap();
     let ports = stage.engine.0.ports.clone();
-    Engine::new(home.clone(), ports, "0.1.0".parse().unwrap(), |_| ());
+    Engine::new(home.clone(), ports, "0.1.0".parse().unwrap(), "", |_| ());
     assert!(!home.loading("arcanum").exists());
 }
 
 #[test]
 fn there_is_nothing_to_show_before_the_first_copy() {
     let stage = Stage::new("no-copies");
-    stage.engine.run(Task::Show(Place::Backups(0)));
+    stage.engine.run(Task::Show(Shown::Backups(0)));
     assert!(matches!(stage.next(), Event::NoCopies));
     assert!(!stage.engine.0.home.backups("arcanum").exists());
 }
@@ -686,4 +692,119 @@ fn the_packed_version_is_installed() {
     let (event, _) = stage.load(&version);
     assert!(matches!(event, Event::Loaded(0, _)), "{event:?}");
     assert_eq!(stage.folders(), [version]);
+}
+
+/// The launcher installed into the folder of the stage, under a key of its own in the registry.
+#[cfg(windows)]
+struct Own<'a>(&'a Stage, Place, String);
+
+#[cfg(windows)]
+impl<'a> Own<'a> {
+    fn new(stage: &'a Stage, name: &str) -> Own<'a> {
+        let key = format!(r"Software\launcher-own-{}-{name}", std::process::id());
+        let place = Place::at(&stage.folder.join("windows"), &key);
+        fs::create_dir_all(stage.folder.join("download")).unwrap();
+        fs::write(stage.exe(), "program").unwrap();
+        Own(stage, place, key)
+    }
+
+    fn install(&self) {
+        let version = "0.1.0".parse().unwrap();
+        let home = &self.0.engine.0.home;
+        let done = setup::install(&self.1, home, &self.0.exe(), "MIT", version, true);
+        assert!(done.unwrap().is_none());
+    }
+
+    fn remove(&self) -> io::Result<()> {
+        setup::remove(&self.1, &self.0.engine.0.home, ["arcanum"].into_iter())
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Own<'_> {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("reg.exe")
+            .args(["delete", &format!(r"HKCU\{}", self.2), "/f"])
+            .output();
+    }
+}
+
+#[cfg(windows)]
+impl Stage {
+    /// Where the player has downloaded the launcher to.
+    fn exe(&self) -> PathBuf {
+        self.folder.join("download/setup.exe")
+    }
+}
+
+#[test]
+#[cfg(windows)]
+fn the_launcher_is_installed_with_the_versions_beside_it() {
+    let stage = Stage::new("own-install");
+    let own = Own::new(&stage, "install");
+    let text = about("0.2.0");
+    publish(&stage, "0.2.0", &[("game.toml", &text), ("game.exe", "MZ")]);
+    let releases = stage.engine.0.home.releases("arcanum");
+    let beside = stage.folder.join("download/releases/arcanum");
+    fs::create_dir_all(beside.parent().unwrap()).unwrap();
+    fs::rename(&releases, &beside).unwrap();
+    let first = setup::to_install(&own.1);
+    assert_eq!(first.what, launcher_core::setup::What::Install(None));
+
+    own.install();
+    assert_eq!(fs::read_to_string(own.1.exe()).unwrap(), "program");
+    // and the game is installed from what came with it
+    assert!(matches!(stage.load("0.2.0").0, Event::Loaded(0, _)));
+    let again = setup::to_install(&own.1);
+    let version = Some("0.1.0".parse().unwrap());
+    assert_eq!(again.what, launcher_core::setup::What::Install(version));
+}
+
+#[test]
+#[cfg(windows)]
+fn removing_the_launcher_leaves_the_saves() {
+    let stage = Stage::new("own-remove");
+    let own = Own::new(&stage, "remove");
+    own.install();
+    let home = &stage.engine.0.home;
+    let build = stage.install("0.1.0", "");
+    stage.play(&build);
+    let save = home.saves("arcanum").join("1.json");
+    fs::write(&save, "save").unwrap();
+    fs::create_dir_all(home.reports().join("0001")).unwrap();
+    fs::write(home.settings(), "").unwrap();
+
+    own.remove().unwrap();
+    assert!(!own.1.folder().exists() && own.1.version().is_none());
+    assert!(!home.versions("arcanum").exists() && !home.loading("arcanum").exists());
+    assert_eq!(fs::read_to_string(save).unwrap(), "save");
+    assert!(home.reports().join("0001").is_dir() && home.settings().is_file());
+}
+
+#[test]
+#[cfg(windows)]
+fn while_the_game_runs_nothing_is_removed() {
+    let stage = Stage::new("own-busy");
+    let own = Own::new(&stage, "busy");
+    own.install();
+    let mut build = stage.install("0.1.0", "");
+    let app = stage.engine.0.home.versions("arcanum").join("0.1.0");
+    build.run.exe = "game.exe".to_owned();
+    fs::write(app.join("game.toml"), toml::to_string(&build).unwrap()).unwrap();
+    // a program of that folder runs in it
+    fs::copy(std::env::var("ComSpec").unwrap(), app.join("game.exe")).unwrap();
+    let mut game = std::process::Command::new(app.join("game.exe"))
+        .args(["/c", "pause"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let refused = own.remove().unwrap_err();
+    assert_eq!(system::why(&refused), Why::Busy);
+    assert!(own.1.exe().is_file() && own.1.version().is_some());
+    assert!(app.join("game.toml").is_file());
+    drop(game.stdin.take());
+    game.wait().unwrap();
+    own.remove().unwrap();
+    assert!(!own.1.folder().exists());
 }

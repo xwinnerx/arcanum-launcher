@@ -8,6 +8,7 @@ use crate::card::{Copy, Deed, Found, Game, Listed, Loading, Newer, NotLoaded, St
 use crate::port::Lang;
 use crate::report::Draft;
 use crate::settings::Settings;
+use crate::setup::{Setup, Stage, Step};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
@@ -78,6 +79,8 @@ pub struct Model {
     pub note: Option<Note>,
     pub attached: Attached,
     pub settings: Settings,
+    /// The launcher is being installed or taken away: the window shows only that.
+    pub setup: Option<Setup>,
 }
 
 /// Something to look at in Explorer.
@@ -106,6 +109,10 @@ pub enum Msg {
     Show(Place),
     Send(Draft),
     UpdateOwn,
+    /// A button of the window that installs.
+    Setup(Step),
+    /// A shortcut on the desktop is wanted, or not.
+    Desktop(bool),
     /// The line at the bottom has been read.
     Forget,
     Happened(Event),
@@ -141,6 +148,8 @@ pub enum Event {
     /// The saves were not copied yet.
     NoCopies,
     NotKept(Why),
+    /// The launcher is installed or taken away; and why a shortcut was not made.
+    SetUp(Result<Option<Why>, Why>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -154,6 +163,11 @@ pub enum Task {
     Load(usize, Version),
     StopLoading(usize),
     LoadOwn,
+    /// Install the launcher itself, with a shortcut on the desktop or without.
+    InstallOwn(bool),
+    RemoveOwn,
+    /// Close the window; and then open the launcher that is installed.
+    Leave(bool),
     Show(Place),
     LookAtFiles(usize),
     Save(usize, Draft, Lang),
@@ -178,6 +192,7 @@ impl Model {
             note: None,
             attached: Attached::default(),
             settings,
+            setup: None,
         };
         let tasks = (0..model.games.len())
             .flat_map(|at| {
@@ -226,10 +241,36 @@ impl Model {
             }
             Msg::Send(_) => {}
             Msg::UpdateOwn => return vec![Task::LoadOwn],
+            Msg::Setup(step) => return self.step(step),
+            Msg::Desktop(wanted) => {
+                if let Some(setup) = &mut self.setup {
+                    setup.desktop = wanted;
+                }
+            }
             Msg::Forget => self.note = None,
             Msg::Happened(event) => return self.happened(event),
         }
         vec![]
+    }
+
+    fn step(&mut self, step: Step) -> Vec<Task> {
+        let own = self.own.version;
+        let Some(setup) = self.setup.as_mut().filter(|it| it.offers(step, own)) else {
+            return vec![];
+        };
+        vec![match step {
+            Step::Install => {
+                setup.stage = Stage::Working;
+                Task::InstallOwn(setup.desktop)
+            }
+            Step::Remove => {
+                setup.stage = Stage::Working;
+                Task::RemoveOwn
+            }
+            Step::Open => Task::Leave(true),
+            Step::ShowRest => Task::Show(Place::Home),
+            Step::Close => Task::Leave(false),
+        }]
     }
 
     fn deed(&mut self, at: usize, deed: Deed) -> Vec<Task> {
@@ -304,6 +345,11 @@ impl Model {
             Event::NoLog => self.note = Some(Note::NoLog),
             Event::NoCopies => self.note = Some(Note::NoCopies),
             Event::NotKept(why) => self.note = Some(Note::NotKept(why)),
+            Event::SetUp(done) => {
+                if let Some(setup) = &mut self.setup {
+                    setup.stage = done.map_or_else(Stage::Failed, Stage::Done);
+                }
+            }
             Event::Searched(at, found) => self.with(at, |game| {
                 // the player may have shown the folder before a slow search came to its end
                 if game.copy == Copy::Looking {
@@ -477,6 +523,29 @@ mod tests {
         assert_eq!(model.lang, Lang::En);
         assert_eq!(tasks, [Task::Keep(model.settings.clone())]);
         assert_eq!(model.settings.lang, Some(Lang::En));
+    }
+
+    #[test]
+    fn the_launcher_is_installed_once_and_opened_after() {
+        let mut model = model(ready());
+        // the launcher itself has no such window
+        assert_eq!(model.update(Msg::Setup(Step::Install)), []);
+        model.setup = Some(Setup {
+            what: crate::setup::What::Install(None),
+            desktop: true,
+            stage: Stage::Asking,
+        });
+        model.update(Msg::Desktop(false));
+        assert_eq!(model.update(Msg::Setup(Step::Open)), []);
+        let tasks = model.update(Msg::Setup(Step::Install));
+        assert_eq!(tasks, [Task::InstallOwn(false)]);
+        // a second press does nothing
+        assert_eq!(model.update(Msg::Setup(Step::Install)), []);
+        model.update(Msg::Happened(Event::SetUp(Err(Why::DiskFull))));
+        let tasks = model.update(Msg::Setup(Step::Install));
+        assert_eq!(tasks, [Task::InstallOwn(false)]);
+        model.update(Msg::Happened(Event::SetUp(Ok(None))));
+        assert_eq!(model.update(Msg::Setup(Step::Open)), [Task::Leave(true)]);
     }
 
     #[test]

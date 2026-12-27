@@ -163,6 +163,22 @@ fn languages(ui: &Ui, rect: Rect, scene: &mut Scene<'_>) {
     (ui.painter()).rect_stroke(rect, theme::ROUND_BUTTON, theme::line(), StrokeKind::Inside);
 }
 
+/// The bar of the window that installs: it has one size, and nothing to choose but the language.
+pub fn bare(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
+    let bar = window.with_max_y(window.top() + theme::TOP);
+    if ui.interact(bar, id("bar"), Sense::DRAG).drag_started() {
+        ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
+    }
+    (ui.painter()).hline(bar.x_range(), bar.bottom() - 0.5, theme::line());
+    let middle = bar.center().y;
+    let brand = pos2(bar.left() + 28.0, middle);
+    let brand_words = scene.words.brand;
+    draw::text(ui.painter(), brand, Align2::LEFT_CENTER, brand_words, BRAND);
+    let right = bar.right() - 2.0 * WINDOW_BUTTON - 12.0;
+    let place = Rect::from_center_size(pos2(right - 37.0, middle), vec2(74.0, HIGH));
+    languages(ui, place, scene);
+}
+
 /// The three buttons of every window. They come after all the rest, for Tab to reach them last: Enter on one closes the launcher.
 pub fn window_buttons(ui: &Ui, window: Rect, scene: &Scene<'_>) {
     let bar = window.with_max_y(window.top() + theme::TOP);
@@ -178,8 +194,14 @@ pub fn window_buttons(ui: &Ui, window: Rect, scene: &Scene<'_>) {
         size,
         (Icon::Close, words.close),
     ];
-    let mut left = bar.right() - 3.0 * WINDOW_BUTTON;
+    // the window that installs has one size
+    let bare = scene.model.setup.is_some();
+    let count = if bare { 2.0 } else { 3.0 };
+    let mut left = bar.right() - count * WINDOW_BUTTON;
     for (at, (icon, name)) in buttons.into_iter().enumerate() {
+        if bare && at == 1 {
+            continue;
+        }
         let rect = Rect::from_min_max(
             pos2(left, bar.top()),
             pos2(left + WINDOW_BUTTON, bar.bottom() - 1.0),
@@ -206,6 +228,12 @@ pub fn window_buttons(ui: &Ui, window: Rect, scene: &Scene<'_>) {
     }
 }
 
+pub fn line_round(ui: &Ui, window: Rect) {
+    let stroke = Stroke::new(1.0, theme::LINE);
+    ui.painter()
+        .rect_stroke(window, 0, stroke, StrokeKind::Inside);
+}
+
 /// The edges by which the window is stretched, and the line round it.
 pub fn edges(ui: &Ui, window: Rect) {
     const EDGE: f32 = 5.0;
@@ -213,9 +241,7 @@ pub fn edges(ui: &Ui, window: Rect) {
     if ui.input(|i| i.viewport().maximized.unwrap_or(false)) {
         return;
     }
-    let stroke = Stroke::new(1.0, theme::LINE);
-    ui.painter()
-        .rect_stroke(window, 0, stroke, StrokeKind::Inside);
+    line_round(ui, window);
     let (l, t, r, b) = (window.left(), window.top(), window.right(), window.bottom());
     let side = |x0, y0, x1, y1| Rect::from_min_max(pos2(x0, y0), pos2(x1, y1));
     use ResizeDirection as D;
