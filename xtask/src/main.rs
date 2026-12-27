@@ -100,7 +100,7 @@ fn verify() -> Done {
         "warnings",
     ];
     cargo(&clippy)?;
-    cargo(&["test", "--workspace", "--quiet"])?;
+    cargo(&["test", "--workspace", "--quiet", "--no-fail-fast"])?;
     println!("verify: ok");
     Ok(())
 }

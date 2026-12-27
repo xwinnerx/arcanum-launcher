@@ -351,13 +351,16 @@ mod tests {
 
     impl Stage {
         fn new(name: &str) -> Stage {
-            // letters of a name that is not English are in the paths of many players
-            Stage::of(name, "Анна")
-        }
-
-        fn of(name: &str, player: &str) -> Stage {
             let name = format!("launcher-installed-{}-{name}", std::process::id());
-            let folder = std::env::temp_dir().join(&name).join(player);
+            // whole, and not as `RUNNER~1`: Windows may answer with either
+            let temp = fs::canonicalize(std::env::temp_dir()).unwrap();
+            let temp = temp
+                .to_str()
+                .unwrap()
+                .trim_start_matches(r"\\?\")
+                .to_owned();
+            // the letters of many players' names, and of no single language Windows is set to
+            let folder = PathBuf::from(temp).join(&name).join("Анна 日本");
             fs::create_dir_all(&folder).unwrap();
             let place = Place::at(&folder, &format!(r"Software\{name}"));
             Stage(folder, place)
@@ -395,6 +398,23 @@ mod tests {
             let _ = registry::remove(&self.1.key);
             let _ = fs::remove_dir_all(self.0.parent().unwrap());
         }
+    }
+
+    /// What Explorer itself does with a shortcut, `$l`. `WScript.Shell` would be shorter, but it knows only the letters of the one language
+    /// Windows is set to.
+    fn by_windows(link: &Path, deed: &str) -> String {
+        let open = "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; \
+                    $s=(New-Object -ComObject Shell.Application).NameSpace((Split-Path $env:LINK)); \
+                    $l=$s.ParseName((Split-Path $env:LINK -Leaf)).GetLink";
+        let done = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command"])
+            .arg(format!("{open}; {deed}"))
+            .env("LINK", link)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&done.stderr);
+        assert!(done.status.success() && said.is_empty(), "{said}");
+        String::from_utf8_lossy(&done.stdout).into_owned()
     }
 
     /// Only looked at: nothing is written there.
@@ -529,19 +549,11 @@ mod tests {
     /// The player gives the shortcut another icon, and Windows writes it anew in its own way.
     #[test]
     fn a_shortcut_with_another_icon_is_still_ours() {
-        // what is started here for the player knows only the letters of the language Windows is set to
-        let stage = Stage::of("icon", "Anna");
+        let stage = Stage::new("icon");
         stage.install("one", "0.1.0", true);
         let link = stage.0.join("Desktop").join(format!("{NAME}.lnk"));
         let before = fs::read(&link).unwrap();
-        let change = "$l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); $l.IconLocation='shell32.dll,3'; $l.Save()";
-        let done = std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", change])
-            .env("LINK", &link)
-            .output()
-            .unwrap();
-        let said = String::from_utf8_lossy(&done.stderr);
-        assert!(done.status.success() && said.is_empty(), "{said}");
+        by_windows(&link, "$l.SetIconLocation('shell32.dll', 3); $l.Save()");
         assert_ne!(fs::read(&link).unwrap(), before);
         assert!(stage.1.has_desktop_shortcut());
         stage.1.remove().unwrap();
@@ -646,14 +658,8 @@ mod tests {
         let stage = Stage::new("read");
         stage.install("one", "0.1.0", true);
         let link = stage.0.join("Desktop").join(format!("{NAME}.lnk"));
-        let ask = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); \
-                   $l.TargetPath; $l.WorkingDirectory; $l.IconLocation";
-        let said = std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", ask])
-            .env("LINK", &link)
-            .output()
-            .unwrap();
-        let said = String::from_utf8_lossy(&said.stdout).into_owned();
+        let ask = "$icon=''; $at=$l.GetIconLocation([ref]$icon); $l.Path; $l.WorkingDirectory; \"$icon,$at\"";
+        let said = by_windows(&link, ask);
         let lines: Vec<&str> = said.lines().map(str::trim).collect();
         let exe = stage.1.exe().display().to_string();
         let folder = stage.1.folder().display().to_string();
