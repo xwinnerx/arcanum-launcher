@@ -52,16 +52,12 @@ sending. It never turns a protection off by itself.
 
 ## Next, in this order
 
-1. **Open the repository of the launcher.** The owner has decided (2026-12-27) that it will be public; the game stays in its own, private
-   one. The commits, the documents and the pictures are ready for it. It is opened by the owner, or on
-   their word.
-2. **The first release.** All is written: a tag makes a draft of a release ([testing.md](testing.md#at-github)), the launcher takes the
-   list and the files from there. The key is made, and its secret half is in the secrets of the repository (the owner's words). The first
-   one is 0.1.4, which knows packs; 0.1.3 has a tag and is passed over. Left for the owner: to delete the draft of
-   0.1.3 if there is one, and to publish that of 0.1.4. Then an update from the real address, which takes an open repository and a release
-   after it. The versions of the game are put there
-   by hand (`pack`, `sign`), on the owner's word ([below](#before-anything-is-public)); later its own project does it by a tag; then the
-   words "not out yet" go from README.md and `.github/release-notes.md`.
+1. **An update from the real address.** The launcher is released by a tag ([testing.md](testing.md#at-github)): 0.1.4 was the first, 0.1.5
+   has the fixes of the review after it. The draft of 0.1.3 was passed over and is to be deleted. The repository has been open since
+   2026-12-27; the game stays in its own, private one. To be tried: 0.1.4 offers the newer one and updates itself to it.
+2. **The game at GitHub.** Its versions are put there by hand (`pack`, `sign`), on the owner's word
+   ([below](#before-anything-is-public)); later its own project does it by a tag. Then the words "not out yet" go from README.md and
+   `.github/release-notes.md`.
 3. **Send feedback**, once the owner has decided where to.
 4. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing
