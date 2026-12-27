@@ -1,6 +1,6 @@
-# Arcanum Launcher
+# Winner Remake
 
-A launcher for the remake of *Arcanum: Of Steamworks and Magick Obscura*. It is there for two things: to keep the remake up to date and
+The launcher for the remake of *Arcanum: Of Steamworks and Magick Obscura*. It is there for two things: to keep the remake up to date and
 to collect feedback about it. The remake takes its data from the player's own copy of the original game.
 
 ![The main window](docs/pictures/main.png)

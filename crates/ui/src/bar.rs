@@ -2,9 +2,10 @@
 
 use egui::viewport::ResizeDirection;
 use egui::{
-    Align2, Color32, CornerRadius, CursorIcon, Rect, Sense, Stroke, StrokeKind, Ui,
+    Align2, Color32, CornerRadius, CursorIcon, Pos2, Rect, Sense, Stroke, StrokeKind, Ui,
     ViewportCommand, pos2, vec2,
 };
+use launcher_core::NAME;
 use launcher_core::model::{Msg, Over, Page};
 use launcher_core::port::Lang;
 
@@ -32,9 +33,7 @@ pub fn show(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
 
     let words = scene.words;
     let middle = bar.center().y;
-    let brand = pos2(bar.left() + 24.0, middle);
-    let brand = draw::text(ui.painter(), brand, Align2::LEFT_CENTER, words.brand, BRAND);
-    let mut left = brand.right() + 43.0;
+    let mut left = brand(ui, pos2(bar.left() + 24.0, middle)).right() + 43.0;
     for (page, name) in [(Page::Games, words.game), (Page::News, words.news)] {
         left = tab(ui, bar, left, page, name, scene);
     }
@@ -163,6 +162,11 @@ fn languages(ui: &Ui, rect: Rect, scene: &mut Scene<'_>) {
     (ui.painter()).rect_stroke(rect, theme::ROUND_BUTTON, theme::line(), StrokeKind::Inside);
 }
 
+fn brand(ui: &Ui, at: Pos2) -> Rect {
+    let name = NAME.to_uppercase();
+    draw::text(ui.painter(), at, Align2::LEFT_CENTER, &name, BRAND)
+}
+
 /// The bar of the window that installs: it has one size, and nothing to choose but the language.
 pub fn bare(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
     let bar = window.with_max_y(window.top() + theme::TOP);
@@ -171,9 +175,7 @@ pub fn bare(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
     }
     (ui.painter()).hline(bar.x_range(), bar.bottom() - 0.5, theme::line());
     let middle = bar.center().y;
-    let brand = pos2(bar.left() + 28.0, middle);
-    let brand_words = scene.words.brand;
-    draw::text(ui.painter(), brand, Align2::LEFT_CENTER, brand_words, BRAND);
+    brand(ui, pos2(bar.left() + 28.0, middle));
     let right = bar.right() - 2.0 * WINDOW_BUTTON - 12.0;
     let place = Rect::from_center_size(pos2(right - 37.0, middle), vec2(74.0, HIGH));
     languages(ui, place, scene);

@@ -461,6 +461,24 @@ mod tests {
     }
 
     #[test]
+    fn with_another_name_the_old_shortcuts_go() {
+        let stage = Stage::new("name");
+        stage.install("one", "0.1.0", true);
+        for (folder, what) in [("Menu", MENU), ("Desktop", DESKTOP)] {
+            let folder = stage.0.join(folder);
+            let old = folder.join("Launcher.lnk");
+            fs::rename(folder.join(format!("{NAME}.lnk")), &old).unwrap();
+            registry::write(&stage.1.key, &[(what, old.display().to_string())], &[]).unwrap();
+        }
+        stage.install("two", "0.1.0", true);
+        for folder in ["Menu", "Desktop"] {
+            let folder = stage.0.join(folder);
+            assert!(!folder.join("Launcher.lnk").exists());
+            assert!(folder.join(format!("{NAME}.lnk")).is_file());
+        }
+    }
+
+    #[test]
     fn what_the_player_put_there_stays() {
         let stage = Stage::new("own");
         stage.install("one", "0.1.0", false);

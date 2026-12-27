@@ -12,5 +12,5 @@ pub mod setup;
 pub mod steam;
 pub mod words;
 
-/// The name of the launcher on its window, its shortcuts and in "Apps". It has no name of its own yet; another one is written here.
-pub const NAME: &str = "Launcher";
+/// The name of the launcher on its window, its shortcuts and in "Apps", the same in both languages.
+pub const NAME: &str = "Winner Remake";

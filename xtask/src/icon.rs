@@ -1,4 +1,4 @@
-//! The icon of the program: a gear, and in it a swirl of magic. The sign of the original in our own drawing: nothing is taken from its
+//! The icon of the program: a red gear, and in it a glowing swirl of magic. The sign of the original in our own drawing: nothing is taken from its
 //! files. It is drawn large, a dot at a time, and made smaller by exact averaging; for the small sizes the swirl is bolder.
 
 use std::f64::consts::{PI, TAU};
@@ -40,50 +40,24 @@ struct Finish {
     swirl: [Colour; 2],
     vein: Colour,
     edge: Colour,
-    /// Light behind the swirl; else it is dark there and the swirl glows.
-    light: bool,
 }
 
-const LIGHT: Finish = Finish {
+const FINISH: Finish = Finish {
     metal: [[118.0, 6.0, 14.0], [196.0, 22.0, 26.0]],
     stain: [84.0, 4.0, 12.0],
     worn: [255.0, 176.0, 120.0],
     ring: [[120.0, 72.0, 30.0], [226.0, 172.0, 92.0]],
     shine: 0.62,
-    swirl: [[10.0, 38.0, 120.0], [10.0, 160.0, 226.0]],
-    vein: [150.0, 236.0, 255.0],
-    edge: [6.0, 40.0, 96.0],
-    light: true,
-};
-
-const GLOW: Finish = Finish {
     swirl: [[16.0, 92.0, 220.0], [40.0, 214.0, 255.0]],
     vein: [226.0, 255.0, 255.0],
     edge: [10.0, 70.0, 180.0],
-    light: false,
-    ..LIGHT
-};
-
-const BRASS: Finish = Finish {
-    metal: [[112.0, 74.0, 34.0], [204.0, 154.0, 84.0]],
-    stain: [70.0, 44.0, 22.0],
-    worn: [255.0, 226.0, 168.0],
-    ring: [[90.0, 54.0, 24.0], [232.0, 184.0, 104.0]],
-    shine: 0.42,
-    ..GLOW
 };
 
 /// Writes `crates/app/launcher.ico`, and the large drawing for looking at.
-pub fn make(root: &Path, finish: &str) -> Done {
-    let finish = match finish {
-        "light" => LIGHT,
-        "glow" => GLOW,
-        "brass" => BRASS,
-        other => return Err(format!("{other}: light, glow or brass")),
-    };
+pub fn make(root: &Path) -> Done {
     let (plain, bold) = std::thread::scope(|scope| {
-        let bold = scope.spawn(|| Drawing::new(1.28).painted(&finish));
-        (Drawing::new(1.0).painted(&finish), bold.join())
+        let bold = scope.spawn(|| Drawing::new(1.28).painted(&FINISH));
+        (Drawing::new(1.0).painted(&FINISH), bold.join())
     });
     let bold = bold.map_err(|_| "the drawing broke off")?;
     let mut pictures = vec![];
@@ -198,15 +172,9 @@ impl Drawing {
         let cloud = noise(x * 3.0, y * 3.0, 41, 4) - 0.5;
         let far = self.swirl[at];
         let glow = (-far.max(0.0) / 0.045).exp();
-        let mut colour = if finish.light {
-            let sky = (0.75 - away * 0.45 + cloud * 0.7).clamp(0.0, 1.0);
-            let sky = blend([176.0, 204.0, 226.0], [236.0, 240.0, 246.0], sky);
-            blend(sky, [70.0, 160.0, 215.0], glow * 0.75)
-        } else {
-            let night = (1.0 - away + cloud * 0.9).clamp(0.0, 1.0);
-            let night = blend([8.0, 16.0, 38.0], [16.0, 40.0, 84.0], night);
-            add(night, [20.0, 110.0, 190.0], glow)
-        };
+        let night = (1.0 - away + cloud * 0.9).clamp(0.0, 1.0);
+        let night = blend([8.0, 16.0, 38.0], [16.0, 40.0, 84.0], night);
+        let mut colour = add(night, [20.0, 110.0, 190.0], glow);
         let water = (0.5 - far / DOT).clamp(0.0, 1.0);
         if water > 0.0 {
             let (lit, spark) = light(way(&self.swirl_height, at), 38.0);
@@ -223,8 +191,7 @@ impl Drawing {
         }
         // the shadow of the gear, deeper at the top left where the light comes from
         let shadow = step(0.0, 0.11, HOLE - (x - 0.028).hypot(y - 0.036));
-        let darkest = if finish.light { 0.38 } else { 0.3 };
-        colour.map(|v| v * between(darkest, 1.0, shadow))
+        colour.map(|v| v * between(0.3, 1.0, shadow))
     }
 
     fn metal(&self, at: usize, x: f64, y: f64, finish: &Finish) -> Colour {

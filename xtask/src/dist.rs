@@ -61,7 +61,10 @@ pub fn setup(root: &Path) -> Done {
     let to = folder.join("releases/arcanum");
     fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
     let version = version_of(root)?;
-    let file = folder.join(format!("{NAME}-{version}-setup.exe").to_lowercase());
+    let file = folder.join(format!(
+        "{}-{version}-setup.exe",
+        NAME.to_lowercase().replace(' ', "-")
+    ));
     copy(&program, &file)?;
     for entry in fs::read_dir(&releases).map_err(|e| format!("{}: {e}", releases.display()))? {
         let entry = entry.map_err(|e| e.to_string())?;

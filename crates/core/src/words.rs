@@ -22,7 +22,6 @@ macro_rules! words {
 
 words! {
     // the bar on top
-    brand: "ЛАУНЧЕР", "LAUNCHER";
     game: "Игра", "Game";
     news: "Новости", "News";
     feedback: "Отзыв", "Feedback";
