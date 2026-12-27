@@ -89,3 +89,9 @@ owners of the original. None of the files of the original are here.
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the code is built and the rules it keeps.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send a change and how to work on the project.
 - [docs/](docs/README.md): the contract with the game, the look, testing, decisions and their reasons.
+
+---
+
+<p align="center">
+  Made by xwinnerx with the help of Claude, an AI model by Anthropic.
+</p>
