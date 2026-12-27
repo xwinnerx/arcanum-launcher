@@ -17,6 +17,20 @@ use zip::ZipArchive;
 use zip::result::ZipError;
 
 use crate::patience::{LONG, patiently, shortly};
+use crate::web::{Web, forget};
+
+/// Where the file of a version is taken from.
+pub(crate) enum Source<'a> {
+    /// This folder has it.
+    Folder(PathBuf),
+    Web {
+        web: &'a Web,
+        /// What its name is put after.
+        address: &'a str,
+        /// The folder for what is not whole yet.
+        parts: PathBuf,
+    },
+}
 
 /// Why a version was not installed.
 #[derive(Debug)]
@@ -28,6 +42,10 @@ pub(crate) enum Failed {
     System(io::Error),
     /// Another program holds what was written.
     Held(io::Error),
+    /// The connection.
+    Lost(String),
+    /// The server does not have it any more.
+    Withdrawn,
 }
 
 impl Failed {
@@ -37,6 +55,8 @@ impl Failed {
             Failed::Stopped => None,
             Failed::Damaged(_) => Some(NotLoaded::Damaged),
             Failed::Held(_) => Some(NotLoaded::System(Why::Busy)),
+            Failed::Lost(_) => Some(NotLoaded::NoConnection),
+            Failed::Withdrawn => Some(NotLoaded::Withdrawn),
             Failed::System(e) => Some(NotLoaded::System(system::why(e))),
         }
     }
@@ -46,7 +66,8 @@ impl fmt::Display for Failed {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Failed::Stopped => f.write_str("stopped"),
-            Failed::Damaged(why) => f.write_str(why),
+            Failed::Damaged(why) | Failed::Lost(why) => f.write_str(why),
+            Failed::Withdrawn => f.write_str("it is not on the server any more"),
             Failed::Held(e) | Failed::System(e) => e.fmt(f),
         }
     }
@@ -75,16 +96,31 @@ fn is_of_the_file(e: &io::Error) -> bool {
 }
 
 /// How far it is, told when the per cent changes; and whether the player has stopped it.
-struct Way<'a> {
-    stop: &'a AtomicBool,
+pub(crate) struct Way<'a> {
+    pub(crate) stop: &'a AtomicBool,
     tell: &'a dyn Fn(u8),
     done: u64,
     all: u64,
     told: u8,
 }
 
-impl Way<'_> {
-    fn on(&mut self, bytes: u64) -> Result<(), Failed> {
+impl<'a> Way<'a> {
+    pub(crate) fn new(stop: &'a AtomicBool, tell: &'a dyn Fn(u8), all: u64) -> Way<'a> {
+        Way {
+            stop,
+            tell,
+            done: 0,
+            all,
+            told: 0,
+        }
+    }
+
+    /// So much has to be done again.
+    pub(crate) fn back(&mut self, bytes: u64) {
+        self.done = self.done.saturating_sub(bytes);
+    }
+
+    pub(crate) fn on(&mut self, bytes: u64) -> Result<(), Failed> {
         if self.stop.load(Ordering::Relaxed) {
             return Err(Failed::Stopped);
         }
@@ -98,11 +134,11 @@ impl Way<'_> {
     }
 }
 
-/// Installs the version of `release` into `versions`, the folder of all the versions of the game. The archive lies in `source`; `aside`
-/// is a folder of this work alone, and there is nothing left of it in the end.
+/// Installs the version of `release` into `versions`, the folder of all the versions of the game. The archive is taken from `source`;
+/// `aside` is a folder of this work alone, and there is nothing left of it in the end.
 pub(crate) fn install(
     release: &Release,
-    source: &Path,
+    source: &Source<'_>,
     versions: &Path,
     aside: &Path,
     stop: &AtomicBool,
@@ -126,6 +162,12 @@ pub(crate) fn install(
     if let Err(e) = clear(aside) {
         log::warn!("{}: {e}", aside.display());
     }
+    // whole as it is, it is not brought again when the disk was full or the player stopped it
+    if let Source::Web { parts, .. } = source
+        && matches!(done, Ok(()) | Err(Failed::Damaged(_)))
+    {
+        forget(&part(parts, release));
+    }
     done
 }
 
@@ -133,21 +175,19 @@ pub(crate) fn install(
 /// that installs the launcher is the launcher.
 pub(crate) fn program(
     release: &Release,
-    source: &Path,
+    source: &Source<'_>,
     aside: &Path,
     to: &Path,
     tell: &dyn Fn(u8),
 ) -> Result<(), Failed> {
     clear(aside)?;
     fs::create_dir_all(aside)?;
-    let mut way = Way {
-        stop: &AtomicBool::new(false),
-        tell,
-        done: 0,
-        all: release.size,
-        told: 0,
-    };
-    let done = copy(release, &source.join(&release.archive), to, &mut way).and_then(|()| {
+    let never = AtomicBool::new(false);
+    let mut way = Way::new(&never, tell, release.size);
+    let done = take(release, source, to, &mut way).and_then(|file| {
+        if file != to {
+            shortly(|| fs::rename(&file, to))?;
+        }
         // one of another version would be offered again and again
         match release.version.is_of(&shortly(|| fs::read(to))?) {
             true => Ok(()),
@@ -184,21 +224,14 @@ fn moved(from: &Path, to: &Path, stop: &AtomicBool) -> Result<(), Failed> {
 /// The folder in `aside` with the version, whole and compared.
 fn unpacked(
     release: &Release,
-    source: &Path,
+    source: &Source<'_>,
     aside: &Path,
     stop: &AtomicBool,
     tell: &dyn Fn(u8),
 ) -> Result<PathBuf, Failed> {
-    let mut way = Way {
-        stop,
-        tell,
-        done: 0,
-        // the other half is the unpacking
-        all: release.size.saturating_mul(2),
-        told: 0,
-    };
-    let archive = aside.join("archive.zip");
-    copy(release, &source.join(&release.archive), &archive, &mut way)?;
+    // the other half is the unpacking
+    let mut way = Way::new(stop, tell, release.size.saturating_mul(2));
+    let archive = take(release, source, &aside.join("archive.zip"), &mut way)?;
 
     let mut zip = ZipArchive::new(BufReader::new(File::open(&archive)?))?;
     // of two entries with one name only the last would be seen
@@ -240,6 +273,36 @@ fn unpacked(
     Ok(folder)
 }
 
+/// The file of a version, whole and compared, in the launcher's own folder: at `to`, or where it was brought from the internet.
+fn take(
+    release: &Release,
+    source: &Source<'_>,
+    to: &Path,
+    way: &mut Way<'_>,
+) -> Result<PathBuf, Failed> {
+    match source {
+        Source::Folder(folder) => {
+            copy(release, &folder.join(&release.archive), to, way)?;
+            Ok(to.to_owned())
+        }
+        Source::Web {
+            web,
+            address,
+            parts,
+        } => {
+            let part = part(parts, release);
+            let address = format!("{address}{}", release.archive);
+            web.bring(&address, release, &part, way)?;
+            Ok(part)
+        }
+    }
+}
+
+/// By its sum and not by its name: a part of one file is never gone on with as another.
+fn part(parts: &Path, release: &Release) -> PathBuf {
+    parts.join(release.sha256.to_ascii_lowercase())
+}
+
 /// The archive, copied to the launcher's own folder and compared on the way: what is unpacked is what was compared.
 fn copy(release: &Release, from: &Path, to: &Path, way: &mut Way<'_>) -> Result<(), Failed> {
     let mut from = File::open(from)?;
@@ -275,11 +338,9 @@ pub(crate) fn is_whole(archive: &Path, release: &Release) -> bool {
         && sum().is_ok_and(|sum| sum.eq_ignore_ascii_case(&release.sha256))
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
+pub(crate) use launcher_core::signed::hex;
 
-fn pour(
+pub(crate) fn pour(
     from: &mut impl Read,
     to: &mut impl Write,
     way: &mut Way<'_>,

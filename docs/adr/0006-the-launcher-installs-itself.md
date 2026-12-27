@@ -20,7 +20,7 @@ the places and the shortcut differ.
   window is closed; should that fail, installing again does.
 - The icon of the shortcuts is a file of its own, named after what is in it: Windows remembers pictures by their path, and showed the old
   icon of a launcher that was installed over another one.
-- Until there is a place on the internet, the versions of the game lie in `releases` beside the file and are taken along.
+- Versions of the game that lie in `releases` beside the file are taken along: so it can be given to someone without the internet.
 - The window that installs cannot be closed while it works: its work would be cut off in the middle.
 - A shortcut is known by where it leads, not by its name: that of another program is neither replaced nor removed.
 - Removing leaves nothing behind: the launcher, the game with its archives, the logs. Saves, settings and feedback go only when the

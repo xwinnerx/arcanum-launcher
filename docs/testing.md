@@ -11,7 +11,9 @@
 | `cargo xtask setup [version]` | `dist/setup/`: made anew: the file that installs the launcher, and beside it the packed versions of the game, without which it is not made. Both go together. With a version, the launcher goes along as that one too, for the installed one to update itself to. Not to be given out yet: the game names the folders of this computer |
 | `cargo xtask update [version]` | the launcher as that version (without one, as that of the sources) in `dist/home/releases/launcher`: the launcher in `dist/` offers to update itself when it is newer |
 | `cargo xtask release [tag]` | `target/release-files/`: the launcher and its list as they are given out. A tag that is not that of the version in `Cargo.toml` is an error |
-| `cargo xtask live-update <file.png>` | the whole update with real windows, in `target/live`: the launcher of the sources is told to update itself to a version 99.0.0, and that one takes the picture. Three windows open and close by themselves: tell the owner first |
+| `cargo xtask key` | the key versions are signed with, made once: the secret half goes to a file in the owner's own folder, the public one to `crates/core/release.pub`. Only the owner runs it |
+| `cargo xtask sign <whose> <folder>` | signs `versions.toml` in that folder as the list of `launcher` or of `arcanum` with the key in that file |
+| `cargo xtask live-update <file.png>` | the whole update with real windows, in `target/live`: the launcher of the sources brings a version 99.0.0 from an address on this computer, with a key for this trial alone, and that one takes the picture. Three windows open and close by themselves: tell the owner first |
 | `cargo xtask icon` | draws `crates/app/launcher.ico` anew, and `shots/icon.png` to look at |
 | `cargo xtask dist` | the folder `dist/` with the game, ready to be started |
 
@@ -20,7 +22,8 @@
 - `.github/workflows/check.yml`: every push to `master` and every pull request goes through `cargo xtask verify`, and the licences have to be
   written down.
 - `.github/workflows/release.yml`: a tag like `v0.1.3` builds that version with `cargo xtask release` and makes a draft of a release. Players see
-  it when the owner publishes it. The part that builds has no right to change anything at GitHub.
+  it when the owner publishes it. The part that builds has no right to change anything at GitHub and does not see the key; the list is
+  signed in the other part, with the secret `RELEASE_KEY` of the repository. That part builds nothing.
 
 The steps of others are named by their commit, not by a tag that can be moved.
 
@@ -34,6 +37,8 @@ The steps of others are named by their commit, not by a tag that can be moved.
   itself reads the shortcut and opens it, with Russian letters in the path.
 - **Updating the launcher**: tests of `engine` replace an installed launcher and one that still runs; the start of one program by the other
   is seen only by `cargo xtask live-update`.
+- **The internet**: tests of `engine` have a server of their own that breaks off, begins anew, lies and goes away. The real GitHub is asked by
+  a test that is left out like those below.
 - **Presses**: tests of `ui` give it events of the mouse and letters, without a window.
 - **The look**: the frames in `shots/`. What stands in them is made up in `crates/app/src/shots.rs`; a new page is a new line there.
 - **The start of the real game**: a test draws a frame of its menu and opens no window. It needs `dist` and the original on the computer.

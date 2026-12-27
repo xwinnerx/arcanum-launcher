@@ -12,6 +12,8 @@ use launcher_core::setup::Left;
 
 use super::*;
 
+mod online;
+
 struct Stage {
     folder: PathBuf,
     engine: Engine,
@@ -26,6 +28,10 @@ impl Drop for Stage {
 
 impl Stage {
     fn new(name: &str) -> Stage {
+        Stage::online(name, Online::default())
+    }
+
+    fn online(name: &str, online: Online) -> Stage {
         let folder =
             std::env::temp_dir().join(format!("launcher-engine-{}-{name}", std::process::id()));
         fs::create_dir_all(folder.join("original")).unwrap();
@@ -40,6 +46,7 @@ impl Stage {
             vec![port],
             "0.1.0".parse().unwrap(),
             Beside::default(),
+            online,
             move |event| {
                 say.send(event).unwrap();
             },
@@ -413,6 +420,7 @@ fn a_version_is_installed_from_its_archive() {
     let stage = Stage::new("install");
     stage.engine.run(Task::LookForNewer(0));
     assert!(matches!(stage.next(), Event::Listed(0, Listed::Nothing)));
+    assert!(matches!(stage.next(), Event::Asked(0, Ok(()))));
     let text = about("0.2.0");
     let files = [
         ("game.toml", text.as_str()),
@@ -422,6 +430,7 @@ fn a_version_is_installed_from_its_archive() {
     publish(&stage, "0.2.0", &files);
     stage.engine.run(Task::LookForNewer(0));
     assert!(matches!(stage.next(), Event::Listed(0, Listed::List(list)) if list.all.len() == 1));
+    assert!(matches!(stage.next(), Event::Asked(0, Ok(()))));
 
     // what is left there of an earlier try, which is no version, does not stand in the way
     let place = stage.engine.0.home.versions("arcanum").join("0.2.0");
@@ -666,6 +675,7 @@ fn what_a_closed_launcher_left_is_cleared_away() {
         ports,
         "0.1.0".parse().unwrap(),
         Beside::default(),
+        Online::default(),
         |_| (),
     );
     assert!(!home.loading("arcanum").exists());
@@ -885,6 +895,13 @@ fn removing_with_the_saves_leaves_nothing() {
     fs::write(home.saves("arcanum").join("1.json"), "save").unwrap();
     fs::create_dir_all(home.reports().join("0001")).unwrap();
     fs::write(home.settings(), "").unwrap();
+    // from the internet, and one list that was being written
+    fs::create_dir_all(home.parts()).unwrap();
+    fs::write(home.parts().join("0a"), "half").unwrap();
+    fs::create_dir_all(home.list(OWN).parent().unwrap()).unwrap();
+    for list in [home.list(OWN), home.list("arcanum").with_extension("new")] {
+        fs::write(list, "").unwrap();
+    }
     // as in the launcher itself: both are open while it removes
     let lock = home.take().unwrap().unwrap();
     let log = File::create(home.log()).unwrap();
@@ -1054,16 +1071,16 @@ impl Stage {
 fn a_new_launcher_is_found_and_brought_whole() {
     let stage = Stage::new("own-new");
     let home = &stage.engine.0.home;
-    stage.engine.run(Task::LookForOwn);
-    assert!(matches!(stage.next(), Event::OwnListed(Listed::Nothing)));
-    publish_own(&stage, "0.2.0", &program("0.2.0"));
     // what the last update left
     let rest = home.loading(OWN);
     fs::create_dir_all(&rest).unwrap();
     fs::write(rest.join("launcher.exe"), "old").unwrap();
     stage.engine.run(Task::LookForOwn);
-    assert!(matches!(stage.next(), Event::OwnListed(Listed::List(list)) if list.all.len() == 1));
+    assert!(matches!(stage.next(), Event::OwnListed(Listed::Nothing)));
     assert!(!rest.exists());
+    publish_own(&stage, "0.2.0", &program("0.2.0"));
+    stage.engine.run(Task::LookForOwn);
+    assert!(matches!(stage.next(), Event::OwnListed(Listed::List(list)) if list.all.len() == 1));
 
     assert!(matches!(stage.load_own("0.2.0"), Event::OwnLoaded));
     assert_eq!(

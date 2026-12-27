@@ -9,15 +9,15 @@ use std::sync::atomic::AtomicBool;
 
 use launcher_core::OWN;
 use launcher_core::build::Version;
-use launcher_core::card::{Listed, NotLoaded};
+use launcher_core::card::NotLoaded;
 use launcher_core::model::{Event, Why};
 use launcher_platform::installed::{self, Files, Place};
 use launcher_platform::{Home, run, system};
 
+use crate::Engine;
 use crate::install::{self, clear};
 use crate::patience::{LONG, patiently, shortly};
 use crate::setup::Beside;
-use crate::{Engine, listed};
 
 /// What the new launcher is started with, and after it the program it takes the place of.
 pub const UPDATE: &str = "--update";
@@ -26,30 +26,32 @@ pub const UPDATED: &str = "--updated";
 
 impl Engine {
     pub(crate) fn look_for_own(&self) {
-        let home = &self.0.home;
-        // the one that has just updated this launcher
-        let rest = home.loading(OWN);
-        if let Err(e) = clear(&rest) {
-            log::warn!("{}: {e}", rest.display());
+        // once: a new one may be on its way when it is asked again
+        self.0.tidy.call_once(|| {
+            // the one that has just updated this launcher
+            let rest = self.0.home.loading(OWN);
+            if let Err(e) = clear(&rest) {
+                log::warn!("{}: {e}", rest.display());
+            }
+        });
+        self.say(Event::OwnListed(self.known(OWN)));
+        match self.ask(OWN, self.0.online.own.as_deref()) {
+            Ok(true) => self.say(Event::OwnListed(self.known(OWN))),
+            Ok(false) => {}
+            Err(_) => log::info!("the launcher does not know if there is a newer one"),
         }
-        self.say(Event::OwnListed(listed(&home.releases(OWN))));
     }
 
     pub(crate) fn load_own(&self, version: Version) {
-        let (from, aside) = (self.0.home.releases(OWN), self.0.home.loading(OWN));
-        let listed = listed(&from);
-        let release = match &listed {
-            Listed::List(list) => list.of(version),
-            _ => None,
-        };
-        let Some(release) = release else {
+        let aside = self.0.home.loading(OWN);
+        let Some((release, source)) = self.find(OWN, self.0.online.own.as_deref(), version) else {
             log::warn!("launcher {version} is not in the list any more");
             return self.say(Event::OwnNotLoaded(NotLoaded::System(Why::Gone)));
         };
         log::info!("bringing launcher {version}");
         let tell = |percent| self.say(Event::OwnLoading(percent));
         self.say(
-            match install::program(release, &from, &aside, &self.new_own(), &tell) {
+            match install::program(&release, &source, &aside, &self.new_own(), &tell) {
                 Ok(()) => Event::OwnLoaded,
                 Err(failed) => {
                     log::error!("launcher {version}: {failed}");

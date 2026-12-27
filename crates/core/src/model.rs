@@ -4,7 +4,10 @@
 use std::path::PathBuf;
 
 use crate::build::{Build, Version};
-use crate::card::{Copy, Deed, Found, Game, Listed, Loading, Newer, NotLoaded, Store, Trouble};
+use crate::card::{
+    Asked, Card, Copy, Deed, Found, Game, Listed, Loading, Newer, NotAsked, NotLoaded, Store,
+    Trouble,
+};
 use crate::port::Lang;
 use crate::report::Draft;
 use crate::settings::Settings;
@@ -82,6 +85,11 @@ pub enum Note {
     /// The version before is played again; the copies of the saves are those of this game.
     Back(Version, usize),
     NoCopies,
+    /// The player asked for a newer version, and there is none.
+    NothingNew,
+    /// The player asked, and this one can be had.
+    Out(Version),
+    NotAsked(NotAsked),
     /// The launcher is not updated until that is over.
     OwnWaits(Busy),
     OwnNotLoaded(NotLoaded),
@@ -157,8 +165,10 @@ pub enum Event {
     Chosen(usize, Option<(PathBuf, Option<String>)>),
     /// The versions of a game there are on the disk.
     Installed(usize, Vec<Build>),
-    /// What versions there are to be had.
+    /// What versions there are to be had: those known on the disk at first, then those of the internet too.
     Listed(usize, Listed),
+    /// The internet has answered, or has not.
+    Asked(usize, Result<(), NotAsked>),
     NotStarted(usize, Why),
     /// The version that was to be started is not on the disk any more.
     BuildGone(usize),
@@ -384,6 +394,7 @@ impl Model {
             Deed::Back(version) => {
                 !game.running && game.loading.is_none() && game.before() == Some(version)
             }
+            Deed::Ask => game.can_ask(),
             _ => false,
         };
         if !from_menu && !game.card().offers(deed) {
@@ -394,6 +405,15 @@ impl Model {
             Deed::ChooseFolder => {
                 game.asking = true;
                 vec![Task::AskFolder(at)]
+            }
+            Deed::Ask => {
+                // after "Check again" the card itself says what came of it
+                game.by_hand = game.card() != Card::Unasked;
+                game.asked = Asked::Asking;
+                (game.trouble, game.not_loaded) = (None, None);
+                self.note = None;
+                let own = (self.own.update == Update::No).then_some(Task::LookForOwn);
+                [Task::LookForNewer(at)].into_iter().chain(own).collect()
             }
             Deed::Play => {
                 let (Some(build), Some(found)) = (game.build.clone(), game.found()) else {
@@ -469,6 +489,9 @@ impl Model {
             Event::OwnNotLoaded(why) => {
                 self.own.update = Update::No;
                 self.note = Some(Note::OwnNotLoaded(why));
+                if why.is_gone() {
+                    return vec![Task::LookForOwn];
+                }
             }
             Event::Brought(done) => {
                 let Some(setup) = &mut self.setup else {
@@ -513,6 +536,7 @@ impl Model {
                 self.with(at, |game| game.listed = listed);
                 self.choose(at);
             }
+            Event::Asked(at, answer) => self.asked(at, answer),
             Event::Loading(at, percent) => self.with(at, |game| {
                 if let Some(loading) = &mut game.loading {
                     loading.percent = percent;
@@ -552,18 +576,50 @@ impl Model {
                 }
                 self.over(at);
             }
-            Event::NotLoaded(at, why) => self.with(at, |game| {
-                game.loading = None;
-                game.not_loaded = Some(why);
-            }),
+            Event::NotLoaded(at, why) => {
+                self.with(at, |game| {
+                    game.loading = None;
+                    game.not_loaded = Some(why);
+                });
+                if why.is_gone() {
+                    return vec![Task::LookForNewer(at)];
+                }
+            }
         }
         vec![]
+    }
+
+    fn asked(&mut self, at: usize, answer: Result<(), NotAsked>) {
+        self.with(at, |game| {
+            game.asked = answer.map_or_else(Asked::No, |()| Asked::Yes);
+        });
+        self.choose(at);
+        self.answer(at);
+    }
+
+    /// Tells the player who asked for a newer version what came of it. While the game runs it is not known what is newer.
+    fn answer(&mut self, at: usize) {
+        let Some(game) = self.games.get_mut(at).filter(|game| !game.running) else {
+            return;
+        };
+        if game.asked == Asked::Asking || !std::mem::take(&mut game.by_hand) {
+            return;
+        }
+        self.note = match (game.asked, game.newer, game.card()) {
+            (Asked::No(why), ..) => Some(Note::NotAsked(why)),
+            (_, Newer::No, _) => Some(Note::NothingNew),
+            // the card says it
+            (_, _, Card::Newer(_) | Card::Loading(_) | Card::Updating(_)) => return,
+            (_, Newer::Out(version), _) => Some(Note::Out(version)),
+            _ => return,
+        };
     }
 
     /// The game does not run any more: a version that came meanwhile takes its turn.
     fn over(&mut self, at: usize) {
         self.with(at, |game| game.running = false);
         self.choose(at);
+        self.answer(at);
     }
 
     /// Of the versions on the disk, the one that is played: that which the player went back to, else the newest. And what there is newer
@@ -591,7 +647,9 @@ impl Model {
         game.newer = match (out, top) {
             (Some(out), _) if Some(out) > have => Newer::Out(out),
             (_, Some(top)) if Some(top) > have => Newer::ForNewerLauncher(top),
-            _ if game.listed == Listed::Unreadable => Newer::Unknown,
+            _ if game.listed == Listed::Unreadable || matches!(game.asked, Asked::No(_)) => {
+                Newer::Unknown
+            }
             _ => Newer::No,
         };
     }
@@ -640,7 +698,6 @@ impl Model {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::card::Card;
     use crate::card::tests::{build, ready, version};
     use crate::release::{Release, Releases};
 
@@ -1190,5 +1247,132 @@ mod tests {
         assert_eq!(model.update(Msg::Do(7, Deed::Play)), []);
         assert_eq!(model.update(Msg::Happened(Event::Ended(7, None))), []);
         assert_eq!(model.games[0].card(), Card::Ready);
+    }
+
+    #[test]
+    fn without_an_answer_the_game_is_played_and_can_be_asked_for() {
+        let mut model = model(ready());
+        let no = Err(NotAsked::NoConnection);
+        model.update(Msg::Happened(Event::Asked(0, no)));
+        assert_eq!(model.games[0].card(), Card::Unchecked);
+        // no one has asked aloud, so nothing is said aloud
+        assert_eq!(model.note, None);
+        // what is known of a newer version is not forgotten for that
+        model.update(Msg::Happened(Event::Listed(0, list(&["0.4.0"]))));
+        assert_eq!(model.games[0].card(), Card::Newer(version("0.4.0")));
+
+        let mut bare = ready();
+        (bare.build, bare.builds, bare.asked) = (None, vec![], Asked::Asking);
+        let mut model = self::model(bare);
+        assert_eq!(model.games[0].card(), Card::Asking);
+        model.update(Msg::Happened(Event::Asked(0, no)));
+        assert_eq!(model.games[0].card(), Card::Unasked);
+        let tasks = model.update(Msg::Do(0, Deed::Ask));
+        assert_eq!(tasks, [Task::LookForNewer(0), Task::LookForOwn]);
+        assert_eq!(model.games[0].card(), Card::Asking);
+        // a second press while it is asked
+        assert_eq!(model.update(Msg::Do(0, Deed::Ask)), []);
+        model.update(Msg::Happened(Event::Listed(0, list(&["0.4.0"]))));
+        model.update(Msg::Happened(Event::Asked(0, Ok(()))));
+        assert_eq!(model.games[0].card(), Card::Installable(version("0.4.0")));
+        assert_eq!(model.note, None);
+    }
+
+    #[test]
+    fn who_asks_is_answered() {
+        let mut model = model(ready());
+        let ask = |model: &mut Model, listed: Listed, answer| {
+            assert!(!model.update(Msg::Do(0, Deed::Ask)).is_empty());
+            // the game can be played meanwhile
+            assert!(model.games[0].card().offers(Deed::Play));
+            model.update(Msg::Happened(Event::Listed(0, listed)));
+            model.update(Msg::Happened(Event::Asked(0, answer)));
+            model.note.take()
+        };
+        let same = || list(&["0.3.0"]);
+        assert_eq!(ask(&mut model, same(), Ok(())), Some(Note::NothingNew));
+        let no = NotAsked::NoConnection;
+        assert_eq!(ask(&mut model, same(), Err(no)), Some(Note::NotAsked(no)));
+        // the card says it
+        assert_eq!(ask(&mut model, list(&["0.4.0"]), Ok(())), None);
+        assert_eq!(model.games[0].card(), Card::Newer(version("0.4.0")));
+    }
+
+    #[test]
+    fn it_is_not_asked_in_the_middle_of_something() {
+        let mut model = model(ready());
+        model.games[0].running = true;
+        assert_eq!(model.update(Msg::Do(0, Deed::Ask)), []);
+        model.games[0].running = false;
+        model.games[0].loading = Some(Loading {
+            version: version("0.4.0"),
+            percent: 3,
+        });
+        assert_eq!(model.update(Msg::Do(0, Deed::Ask)), []);
+        model.games[0].loading = None;
+        // the new launcher is on its way: there is nothing to ask about it
+        model.own.update = Update::Loading(7);
+        assert_eq!(model.update(Msg::Do(0, Deed::Ask)), [Task::LookForNewer(0)]);
+    }
+
+    #[test]
+    fn who_asks_is_answered_whatever_the_card_shows() {
+        let no = NotAsked::NoConnection;
+        let mut bare = ready();
+        (bare.build, bare.builds) = (None, vec![]);
+        bare.listed = list(&["0.4.0"]);
+        bare.newer = Newer::Out(version("0.4.0"));
+        let mut lost = ready();
+        lost.copy = Copy::Missing;
+        for game in [bare, lost] {
+            let mut model = model(game);
+            for (answer, note) in [
+                (Err(no), Note::NotAsked(no)),
+                (Ok(()), Note::Out(version("0.4.0"))),
+            ] {
+                assert!(!model.update(Msg::Do(0, Deed::Ask)).is_empty());
+                model.update(Msg::Happened(Event::Listed(0, list(&["0.4.0"]))));
+                model.update(Msg::Happened(Event::Asked(0, answer)));
+                assert_eq!(model.note.take(), Some(note));
+            }
+        }
+    }
+
+    #[test]
+    fn who_plays_meanwhile_is_answered_after_the_game() {
+        for (there, note) in [("0.4.0", None), ("0.3.0", Some(Note::NothingNew))] {
+            let mut model = model(ready());
+            model.update(Msg::Do(0, Deed::Ask));
+            model.update(Msg::Do(0, Deed::Play));
+            model.update(Msg::Happened(Event::Listed(0, list(&[there]))));
+            model.update(Msg::Happened(Event::Asked(0, Ok(()))));
+            assert_eq!(model.note, None);
+            model.update(Msg::Happened(Event::Ended(0, Some(0))));
+            assert_eq!(model.note, note);
+            assert_eq!(model.games[0].newer == Newer::No, note.is_some());
+        }
+        // the game ended before the answer came
+        let mut model = model(ready());
+        model.update(Msg::Do(0, Deed::Ask));
+        model.update(Msg::Do(0, Deed::Play));
+        model.update(Msg::Happened(Event::Ended(0, Some(0))));
+        assert_eq!(model.note, None);
+        model.update(Msg::Happened(Event::Asked(0, Ok(()))));
+        assert_eq!(model.note, Some(Note::NothingNew));
+    }
+
+    #[test]
+    fn a_version_that_is_gone_is_not_offered_for_ever() {
+        let mut model = model(ready());
+        for gone in [NotLoaded::Withdrawn, NotLoaded::System(Why::Gone)] {
+            let own = model.update(Msg::Happened(Event::OwnNotLoaded(gone)));
+            assert_eq!(own, [Task::LookForOwn]);
+            assert_eq!(model.note, Some(Note::OwnNotLoaded(gone)));
+            let game = model.update(Msg::Happened(Event::NotLoaded(0, gone)));
+            assert_eq!(game, [Task::LookForNewer(0)]);
+        }
+        let lost = NotLoaded::NoConnection;
+        assert_eq!(model.update(Msg::Happened(Event::OwnNotLoaded(lost))), []);
+        assert_eq!(model.update(Msg::Happened(Event::NotLoaded(0, lost))), []);
     }
 }

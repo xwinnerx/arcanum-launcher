@@ -87,8 +87,23 @@ pub fn release(what: &[&str], args: &[&str]) -> Done {
     release_as(None, what, args)
 }
 
+/// The variables a launcher is built with that is not that of the sources: as another version, and one that asks another address and
+/// believes another key.
+pub const AS: &str = "LAUNCHER_AS";
+pub const TRY: &str = "LAUNCHER_TRY";
+
 /// The same as another version than the sources are of.
 pub fn release_as(version: Option<Version>, what: &[&str], args: &[&str]) -> Done {
+    let version = version.map(|version| (AS, version.to_string()));
+    release_with(version.as_slice(), what, args)
+}
+
+/// A launcher for a trial on this computer. It is not to be given out.
+pub fn release_to_try(address: &str, key: &str) -> Done {
+    release_with(&[(TRY, format!("{address} {key}"))], &["build"], &[])
+}
+
+fn release_with(variables: &[(&str, String)], what: &[&str], args: &[&str]) -> Done {
     let user = std::env::var("USERPROFILE").map_err(|e| format!("USERPROFILE: {e}"))?;
     // added to the flags in .cargo/config.toml; the variable RUSTFLAGS would take their place
     let flags = format!("target.x86_64-pc-windows-msvc.rustflags=['--remap-path-prefix={user}=~']");
@@ -98,8 +113,7 @@ pub fn release_as(version: Option<Version>, what: &[&str], args: &[&str]) -> Don
         &["--release", "--package", "launcher"],
         args,
     ];
-    let version = version.map(|version| ("LAUNCHER_AS", version.to_string()));
-    cargo_with(version, &all.concat())
+    cargo_with(variables, &all.concat())
 }
 
 pub fn says_nothing_of_this_computer(program: &Path) -> Done {

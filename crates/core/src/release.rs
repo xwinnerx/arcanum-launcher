@@ -52,6 +52,16 @@ impl Releases {
         toml::to_string(self).map_err(|e| e.to_string())
     }
 
+    /// Both lists in one. A version that is in both is taken from the first.
+    pub fn and(mut self, more: Releases) -> Releases {
+        for release in more.all {
+            if self.of(release.version).is_none() {
+                self.all.push(release);
+            }
+        }
+        self
+    }
+
     pub fn of(&self, version: Version) -> Option<&Release> {
         self.all.iter().find(|release| release.version == version)
     }

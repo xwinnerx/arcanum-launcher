@@ -34,6 +34,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # it has the key and the right to publish: nothing is built here, and no library of others is run
   publish:
     needs: build
     runs-on: ubuntu-24.04
@@ -41,10 +42,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: files
+      # only this step sees the key
+      - name: The list is signed
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+        run: node .github/sign.mjs launcher files/versions.toml crates/core/release.pub
       - name: A draft of the release
         env:
           GH_TOKEN: ${{ github.token }}

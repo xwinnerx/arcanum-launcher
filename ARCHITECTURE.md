@@ -23,7 +23,7 @@ Dependencies go only downwards.
 | --- | --- | --- |
 | `core` | the port, versions, the states of the card, transitions, all words in both languages, the feedback letter | — |
 | `platform` | folders, the registry, GOG and Steam, the language and fonts of Windows, starting programs, the installed launcher | `core` |
-| `engine` | does the work on background threads: the search, installing, the start, feedback; settings are written at once, in their order | `core`, `platform` |
+| `engine` | does the work on background threads: the search, downloading, installing, the start, feedback; settings are written at once, in their order | `core`, `platform` |
 | `ui` | draws the window and tells what the player did | `core` |
 | `app` | the program `launcher`: joins the parts, draws frames without a window | all |
 | `xtask` | checks, frames, the folder ready to be started | `core` |
@@ -47,19 +47,21 @@ player ─► ui ──Msg──► core::Model::update ──Task──► engi
 | --- | --- | --- |
 | `Looking` | "Searching…", off | looking for the original |
 | `NoOriginal` | "Choose folder" | the original is not found |
-| `NotInstalled` | "Install", off | why: there is nowhere to install from, the list of versions could not be read, or it needs a newer launcher |
+| `Asking` | "Searching…", off | nothing is installed, and the internet is being asked what versions there are |
+| `Unasked` | "Check again" | the same, and there was no answer: no connection, no list signed by the owner, or it could not be written to the disk |
+| `NotInstalled` | "Install", off | why: no version is out, the list on the disk could not be read, or it needs a newer launcher |
 | `Installable` | "Install" | the version, and where the original is from |
 | `Loading` | "Cancel" | a bar and per cent |
 | `Updating` | "Cancel" and "Play" | the same, while the version there is can be played |
 | `Ready` | "Play" | the version |
 | `Newer` | "Play" and "Update to …" | which version is out |
-| `Unchecked` | "Play" | the list of versions could not be read |
+| `Unchecked` | "Play" | updates not checked: no answer from the internet, or the list could not be read |
 | `Running` | "Running", off | the version that runs; one installed meanwhile takes its turn when the game ends |
 
 A trouble (`Trouble`: the game crashed or did not start, a wrong folder, a version that was not installed) is a line, not a state: it
 takes no button away and is shown under the bar too. Of two the one about the game is told first, the other after it. After a crash or a start that failed the line leads to feedback, with the logs attached.
 
-A version made for a newer launcher is told of in the line and not offered. The menu of the card has the way back to the version before.
+A version made for a newer launcher is told of in the line and not offered. The menu of the card has the way back to the version before, and "Check for updates": who asks there is told the answer, whatever it is.
 
 ## The launcher that installs itself
 
@@ -87,8 +89,10 @@ home/
 ├─ launcher.log                  the launcher's log, new at every start; launcher-before.log is that of the start before
 ├─ launcher.lock                 held by the open launcher: a second one says so and closes
 ├─ games/arcanum/0.1.0/          a version of the game: the program and game.toml
-├─ releases/arcanum/             versions to be had: versions.toml and the archives
+├─ releases/arcanum/             versions that came with the launcher: versions.toml and the archives
+├─ lists/arcanum.toml            the list the internet gave last, with its signature; launcher.toml is that of the launcher
 ├─ loading/arcanum/              a version being installed; gone when it is done
+├─ loading/parts/                files on their way from the internet, each under its SHA-256
 ├─ data/arcanum/saves/           saves and settings of the game
 ├─ data/arcanum/backups/         copies of the saves, 0001-0.1.0: those of version 0.1.0
 ├─ data/arcanum/version.txt      the version that wrote the saves; "copied" after it when they are copied since
@@ -115,10 +119,11 @@ Of several versions the newest is started, unless the player went back to an old
 | the player is told of an error in the launcher's language, the words of Windows go to `launcher.log` | the types: `Why` |
 | the text of feedback is not written to the launcher's log | by eye |
 | an update never takes "Play" away | a test |
+| of a list from the internet nothing is used before its signature is right ([why so](docs/adr/0008-versions-come-from-github-signed.md)) | tests |
 | nothing of a version is unpacked before its SHA-256 is right, and it comes into its place whole | tests |
+| nothing of the player or the computer goes to the internet but the request for a file | by eye: only `engine/src/web.rs` asks |
 | another version is not started before the saves are copied | a test |
 | the launcher does not close itself for an update while a game runs or there is feedback that is not saved | tests |
 | a new launcher is started only when its SHA-256 and its version are right, and writes over no other program | tests |
 | removing the launcher leaves the saves unless the player ticks the box, and does nothing while the game runs | tests |
 
-Once there are downloads the list of versions has to be signed: nothing is taken from it before its signature is verified.

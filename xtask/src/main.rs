@@ -5,13 +5,15 @@ mod dist;
 mod icon;
 mod licences;
 mod pack;
+mod serve;
+mod sign;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant};
 
-use launcher_core::OWN;
+use launcher_core::{OWN, signed};
 
 const HELP: &str = "\
 cargo xtask verify            canon, formatting, clippy and all the tests
@@ -29,8 +31,12 @@ cargo xtask pack <version> [game.exe]
                               the game as that version, where the launcher in dist/ finds it as an update
 cargo xtask update [version]  the launcher as that version, or as that of the sources, where the one in dist/ finds it as an update
 cargo xtask release [tag]     target/release-files/: the launcher and its list as they are given out; the tag has to be that of the version
+cargo xtask key               makes the key versions are signed with: the secret half in your own folder, the public one for the launcher
+cargo xtask sign <whose> <folder>
+                              signs versions.toml in that folder as the list of the launcher (launcher) or of a game (arcanum)
 cargo xtask live-update <file.png>
-                              a launcher in target/live updates itself to a newer one, which writes what is on the screen;
+                              a launcher in target/live brings a newer one from an address on this computer and updates itself to it,
+                              and that one writes what is on the screen;
                               three windows open and close by themselves";
 
 pub type Done = Result<(), String>;
@@ -55,6 +61,8 @@ fn main() -> ExitCode {
         ["pack", version, game] => pack::make(&root(), version, Some(PathBuf::from(game))),
         ["update"] => pack::launcher(&root(), None),
         ["update", version] => pack::launcher(&root(), Some(version)),
+        ["key"] => sign::key(&root()),
+        ["sign", of, folder] => sign::sign(of, Path::new(folder)),
         ["release"] => pack::release(&root(), None),
         ["release", tag] => pack::release(&root(), Some(tag)),
         ["live-update", file] => live_update(&root(), file),
@@ -122,10 +130,17 @@ fn live_update(root: &Path, file: &str) -> Done {
     {
         return Err(say(&folder, e));
     }
-    let releases = folder.join("home/releases").join(OWN);
+    let (home, online) = (folder.join("home"), folder.join("online"));
+    fs::create_dir_all(&home).map_err(|e| say(&home, e))?;
     let newer = "99.0.0".parse()?;
-    pack::launcher_to(root, newer, &releases)?;
-    dist::release(&["build"], &[])?;
+    let place = online.join(OWN);
+    pack::launcher_to(root, newer, &place)?;
+    // a key for this trial alone
+    let (secret, list) = ([9; 32], place.join("versions.toml"));
+    let text = fs::read_to_string(&list).map_err(|e| say(&list, e))?;
+    fs::write(&list, sign::signed_by(&text, OWN, &secret)?).map_err(|e| say(&list, e))?;
+    let address = serve::folder(online)?;
+    dist::release_to_try(&address, &signed::hex(&signed::public(&secret)))?;
     let exe = folder.join("launcher.exe");
     dist::copy(&root.join("target/release/launcher.exe"), &exe)?;
     let file = std::path::absolute(file).map_err(|e| e.to_string())?;
@@ -152,13 +167,16 @@ fn live_update(root: &Path, file: &str) -> Done {
 }
 
 pub fn cargo(args: &[&str]) -> Done {
-    cargo_with(None, args)
+    cargo_with(&[], args)
 }
 
-pub fn cargo_with(variable: Option<(&str, String)>, args: &[&str]) -> Done {
+pub fn cargo_with(variables: &[(&str, String)], args: &[&str]) -> Done {
     let status = Command::new(env!("CARGO"))
         .args(args)
-        .envs(variable)
+        // a launcher that believes another key is built only when it is asked for
+        .env_remove(dist::TRY)
+        .env_remove(dist::AS)
+        .envs(variables.iter().map(|(name, value)| (name, value)))
         .current_dir(root())
         .status();
     match status {

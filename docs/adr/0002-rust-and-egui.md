@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-27.
 
-The window is `eframe`/`egui` (OpenGL). The rest: `rfd` (choosing a folder), `image` (png), `serde` and `toml`, `winreg`, `log`.
+The window is `eframe`/`egui` (OpenGL). The rest: `rfd` (choosing a folder), `image` (png), `serde` and `toml`, `winreg`, `log`;
+with the decisions they were added for: `sha2` and `zip` ([0005](0005-a-version-is-an-archive-in-a-list.md)), `ureq` and `ed25519-dalek`
+([0008](0008-versions-come-from-github-signed.md)).
 Work in the background goes on plain threads and a channel.
 
 **Why.** The same language as the game; one program of about 11 MB that needs no browser engine. ArtCraft's launcher, which was the model,

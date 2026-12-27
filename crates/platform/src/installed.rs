@@ -351,9 +351,13 @@ mod tests {
 
     impl Stage {
         fn new(name: &str) -> Stage {
-            let name = format!("launcher-installed-{}-{name}", std::process::id());
             // letters of a name that is not English are in the paths of many players
-            let folder = std::env::temp_dir().join(&name).join("Анна");
+            Stage::of(name, "Анна")
+        }
+
+        fn of(name: &str, player: &str) -> Stage {
+            let name = format!("launcher-installed-{}-{name}", std::process::id());
+            let folder = std::env::temp_dir().join(&name).join(player);
             fs::create_dir_all(&folder).unwrap();
             let place = Place::at(&folder, &format!(r"Software\{name}"));
             Stage(folder, place)
@@ -525,16 +529,19 @@ mod tests {
     /// The player gives the shortcut another icon, and Windows writes it anew in its own way.
     #[test]
     fn a_shortcut_with_another_icon_is_still_ours() {
-        let stage = Stage::new("icon");
+        // what is started here for the player knows only the letters of the language Windows is set to
+        let stage = Stage::of("icon", "Anna");
         stage.install("one", "0.1.0", true);
         let link = stage.0.join("Desktop").join(format!("{NAME}.lnk"));
         let before = fs::read(&link).unwrap();
         let change = "$l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); $l.IconLocation='shell32.dll,3'; $l.Save()";
-        std::process::Command::new("powershell.exe")
+        let done = std::process::Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", change])
             .env("LINK", &link)
             .output()
             .unwrap();
+        let said = String::from_utf8_lossy(&done.stderr);
+        assert!(done.status.success() && said.is_empty(), "{said}");
         assert_ne!(fs::read(&link).unwrap(), before);
         assert!(stage.1.has_desktop_shortcut());
         stage.1.remove().unwrap();

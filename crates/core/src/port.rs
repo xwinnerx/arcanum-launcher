@@ -56,6 +56,9 @@ pub struct Port {
     pub need: Text,
     pub colours: Colours,
     pub original: Original,
+    /// Where its versions are on the internet: the address the names of the list and of the files are put after.
+    #[serde(default)]
+    pub releases: Option<String>,
     /// Whose game it is, and whose work goes with the port.
     pub origin: Text,
     #[serde(default)]
@@ -131,7 +134,13 @@ pub(crate) fn news_of_any_launcher<'de, D: serde::Deserializer<'de>>(
 
 impl Port {
     pub fn read(text: &str) -> Result<Port, String> {
-        toml::from_str(text).map_err(|e| e.to_string())
+        let port: Port = toml::from_str(text).map_err(|e| e.to_string())?;
+        match &port.releases {
+            Some(it) if !(it.starts_with("https://") && it.ends_with('/')) => {
+                Err(format!("{it:?} is no address like https://…/"))
+            }
+            _ => Ok(port),
+        }
     }
 }
 

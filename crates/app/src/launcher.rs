@@ -8,14 +8,15 @@ use std::time::{Duration, Instant};
 
 use eframe::Frame;
 use egui::{Context, IconData, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, vec2};
-use launcher_core::NAME;
 use launcher_core::build::Version;
 use launcher_core::model::{Event, Model, Msg, Note, Own, Task, Update};
+use launcher_core::port::Port;
 use launcher_core::settings::Settings;
 use launcher_core::setup::{Next, Setup, What};
 use launcher_core::words::Words;
+use launcher_core::{NAME, OWN, OWN_RELEASES, signed};
 use launcher_engine::setup::Beside;
-use launcher_engine::{Engine, settings};
+use launcher_engine::{Engine, Online, settings};
 use launcher_platform::{Home, system};
 use launcher_ui::{View, theme};
 
@@ -30,6 +31,27 @@ const BESIDE: Beside = Beside {
     ),
     icon: crate::icon::FILE,
 };
+
+/// Where newer versions are asked for, and whose signature is believed. `cargo xtask live-update` builds a launcher for a trial with another
+/// address and key: in one that is given out there is no such variable.
+fn online(ports: &[Port]) -> Online {
+    let own = match option_env!("LAUNCHER_TRY").and_then(|it| it.split_once(' ')) {
+        Some((address, key)) => {
+            let of = |id: &str| Some(format!("{address}{id}/"));
+            return Online {
+                own: of(OWN),
+                games: ports.iter().map(|port| of(&port.id)).collect(),
+                keys: signed::keys_in(key),
+            };
+        }
+        None => OWN_RELEASES.to_owned(),
+    };
+    Online {
+        own: Some(own),
+        games: ports.iter().map(|port| port.releases.clone()).collect(),
+        keys: signed::keys(),
+    }
+}
 
 struct Launcher {
     model: Model,
@@ -122,7 +144,8 @@ pub fn open(home: Home, taken: File, opening: Opening) -> Result<Next, Box<dyn s
                 exe: exe.clone(),
                 update: Update::No,
             };
-            let ports = games.iter().map(|game| game.port.clone()).collect();
+            let ports: Vec<Port> = games.iter().map(|game| game.port.clone()).collect();
+            let online = online(&ports);
             let (mut model, mut tasks) =
                 Model::new(settings(&home), system::language(), games, own);
             let (say, events) = channel();
@@ -138,7 +161,7 @@ pub fn open(home: Home, taken: File, opening: Opening) -> Result<Next, Box<dyn s
                 model.note = Some(Note::Updated(version()));
             }
             let files = home.clone();
-            let engine = Engine::new(home, ports, version(), BESIDE, move |event| {
+            let engine = Engine::new(home, ports, version(), BESIDE, online, move |event| {
                 // the window is gone when no one listens
                 if say.send(event).is_ok() {
                     ctx.request_repaint();

@@ -9,6 +9,7 @@ pub mod release;
 pub mod report;
 pub mod settings;
 pub mod setup;
+pub mod signed;
 pub mod steam;
 pub mod words;
 
@@ -16,3 +17,6 @@ pub mod words;
 pub const NAME: &str = "Winner Remake";
 /// Its own versions lie among those of the games under this name; no port may have it.
 pub const OWN: &str = "launcher";
+/// Where they are on the internet: the files of the release that was published last.
+pub const OWN_RELEASES: &str =
+    "https://github.com/xwinnerx/arcanum-launcher/releases/latest/download/";

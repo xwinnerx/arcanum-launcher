@@ -15,6 +15,7 @@ use launcher_platform::installed::{Files, Place};
 use crate::install::{clear, is_whole};
 use crate::patience::shortly;
 use crate::versions;
+use crate::web::LIST;
 
 /// What is installed beside the program.
 #[derive(Clone, Copy, Default)]
@@ -75,9 +76,7 @@ pub(crate) fn install(
     shortly(|| place.install(&files, desktop))
 }
 
-const LIST: &str = "versions.toml";
-
-/// Takes along the versions of games, and of the launcher, that lie beside the program `exe`: until there is a place on the internet they come with it.
+/// Takes along the versions of games, and of the launcher, that lie beside the program `exe`: they may come with it.
 pub(crate) fn bring_games(home: &Home, exe: &Path) -> io::Result<()> {
     let beside = exe.with_file_name("releases");
     for game in fs::read_dir(&beside).into_iter().flatten().flatten() {
@@ -153,7 +152,13 @@ pub(crate) fn remove<'a>(
         }
         clear(&aside)?;
     }
+    clear(&home.parts())?;
     for id in ids.clone().chain([OWN]) {
+        // the other is one that was being written
+        for list in [home.list(id), home.list(id).with_extension("new")] {
+            gone(&list)?;
+        }
+        drop_empty(&parent(&home.list(id)));
         clear(&home.releases(id))?;
         clear(&home.loading(id))?;
         clear(&parent(&home.game_log(id)))?;

@@ -43,6 +43,25 @@ pub enum Newer {
     ForNewerLauncher(Version),
 }
 
+/// Has the internet told what versions there are?
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Asked {
+    #[default]
+    Asking,
+    /// It has, or there is no one to ask.
+    Yes,
+    No(NotAsked),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotAsked {
+    NoConnection,
+    /// What came is no list signed by the owner.
+    Refused,
+    /// It came, but could not be written to the disk.
+    NotKept(Why),
+}
+
 /// What the place versions come from has said.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Listed {
@@ -76,7 +95,18 @@ pub enum Trouble {
 pub enum NotLoaded {
     /// The archive is not what the list says of it.
     Damaged,
+    /// What came before the connection was lost is kept.
+    NoConnection,
+    /// The file is not on the server any more.
+    Withdrawn,
     System(Why),
+}
+
+impl NotLoaded {
+    /// The list told of what is not there any more: it is an old one.
+    pub(crate) fn is_gone(self) -> bool {
+        matches!(self, NotLoaded::Withdrawn | NotLoaded::System(Why::Gone))
+    }
 }
 
 /// All that is known of a game.
@@ -91,6 +121,9 @@ pub struct Game {
     /// The disk was looked at for a version: until then there is nothing to say of it.
     pub looked: bool,
     pub listed: Listed,
+    pub asked: Asked,
+    /// The player wants to be told what the internet says, whatever it is.
+    pub by_hand: bool,
     pub newer: Newer,
     pub loading: Option<Loading>,
     pub running: bool,
@@ -106,6 +139,10 @@ pub struct Game {
 pub enum Card {
     Looking,
     NoOriginal,
+    /// It is not installed, and what versions there are is still being asked.
+    Asking,
+    /// The same, and there was no answer.
+    Unasked,
     /// And there is nowhere to install it from.
     NotInstalled,
     Installable(Version),
@@ -122,6 +159,8 @@ pub enum Card {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {
     ChooseFolder,
+    /// Ask what versions there are; it is in the menu of the card too.
+    Ask,
     Install,
     Cancel,
     Play,
@@ -147,6 +186,8 @@ impl Game {
             build: None,
             looked: false,
             listed: Listed::Nothing,
+            asked: Asked::Asking,
+            by_hand: false,
             newer: Newer::No,
             loading: None,
             running: false,
@@ -180,9 +221,11 @@ impl Game {
             Copy::Found(_) => {}
         }
         let Some(build) = &self.build else {
-            return match self.newer {
-                Newer::Out(version) => Card::Installable(version),
-                _ => Card::NotInstalled,
+            return match (self.newer, self.asked) {
+                (Newer::Out(version), _) => Card::Installable(version),
+                (_, Asked::Asking) => Card::Asking,
+                (_, Asked::No(_)) => Card::Unasked,
+                (_, Asked::Yes) => Card::NotInstalled,
             };
         };
         match self.newer {
@@ -190,6 +233,11 @@ impl Game {
             Newer::Unknown => Card::Unchecked,
             _ => Card::Ready,
         }
+    }
+
+    /// Can the internet be asked now for what there is?
+    pub fn can_ask(&self) -> bool {
+        !self.running && self.loading.is_none() && self.asked != Asked::Asking
     }
 
     /// The version before the one that is played, while it is still on the disk.
@@ -229,7 +277,8 @@ impl Card {
     pub fn deeds(self) -> Deeds {
         let only = |main| Deeds { plain: None, main };
         match self {
-            Card::Looking | Card::Running | Card::NotInstalled => only(None),
+            Card::Looking | Card::Running | Card::Asking | Card::NotInstalled => only(None),
+            Card::Unasked => only(Some(Deed::Ask)),
             Card::NoOriginal => only(Some(Deed::ChooseFolder)),
             Card::Installable(_) => only(Some(Deed::Install)),
             Card::Loading(_) => Deeds {
@@ -288,6 +337,7 @@ pub(crate) mod tests {
             builds: vec![build("0.3.0")],
             build: Some(build("0.3.0")),
             looked: true,
+            asked: Asked::Yes,
             ..Game::new(port, vec![])
         }
     }

@@ -10,6 +10,7 @@ use launcher_core::OWN;
 use launcher_core::build::Version;
 use launcher_core::port::News;
 use launcher_core::release::{Release, Releases, is_inside};
+use launcher_core::signed;
 use sha2::{Digest as _, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -72,6 +73,13 @@ pub fn release(root: &Path, tag: Option<&str>) -> Done {
         return Err(format!(
             "the tag is {tag}, but Cargo.toml says {version}: it has to be v{version}"
         ));
+    }
+    if signed::keys().is_empty() {
+        let why = "there is no key yet, so this launcher would never learn of the next one: cargo xtask key";
+        match tag {
+            Some(_) => return Err(why.to_owned()),
+            None => println!("not to be given out: {why}"),
+        }
     }
     let place = root.join("target/release-files");
     if let Err(e) = fs::remove_dir_all(&place)

@@ -21,6 +21,10 @@ mod imp {
         get(root, key, name)
     }
 
+    pub fn number(root: super::Root, key: &str, name: &str) -> Option<u32> {
+        get(root, key, name)
+    }
+
     pub fn list(root: super::Root, key: &str, name: &str) -> Vec<String> {
         get(root, key, name).unwrap_or_default()
     }
@@ -50,6 +54,10 @@ mod imp {
         None
     }
 
+    pub fn number(_: super::Root, _: &str, _: &str) -> Option<u32> {
+        None
+    }
+
     pub fn list(_: super::Root, _: &str, _: &str) -> Vec<String> {
         Vec::new()
     }
@@ -70,4 +78,4 @@ pub enum Root {
 }
 
 /// `write` and `remove` are for the player's own part of the registry.
-pub use imp::{list, remove, text, write};
+pub use imp::{list, number, remove, text, write};

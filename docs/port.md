@@ -8,7 +8,7 @@ The folder `ports/<id>/` is built into the program and named in the list `PORTS`
 
 | File | What is in it |
 | --- | --- |
-| `port.toml` | name, description and credits in both languages, colours of the button, the files the original is known by, its numbers in GOG and Steam |
+| `port.toml` | where its versions are on the internet, name, description and credits in both languages, colours of the button, the files the original is known by, its numbers in GOG and Steam |
 | `news.toml` | what is new, the newest first; the main page shows as many as it has room for |
 | `cover.png` | the cover: the picture of the game's menu, 1920×1200, with nothing in it from the files of the original |
 
@@ -36,9 +36,11 @@ refuses a version that is not higher than all in the list.
 
 ## Versions to be had
 
-`home/releases/<id>/versions.toml`, with the archives beside it ([why](adr/0005-a-version-is-an-archive-in-a-list.md)):
+`versions.toml`, with the archives beside it ([why](adr/0005-a-version-is-an-archive-in-a-list.md)): in `home/releases/<id>` on the disk, and at
+the address `releases` of `port.toml`. There its first line is a signature ([why](adr/0008-versions-come-from-github-signed.md)):
 
 ```toml
+# signed: …128 digits…
 [[version]]
 version = "0.1.1"
 built = "2026-12-27"
@@ -55,7 +57,8 @@ lines = [{ ru = "…", en = "…" }]
 The archive holds what lies in the folder of the version: `game.toml`, the program, the licences. A field the launcher does not know is
 passed by in this list, so that an old launcher still sees there is something newer.
 
-`cargo xtask pack <version>` makes both from the game built beside this project.
+`cargo xtask pack <version>` makes both from the game built beside this project; `cargo xtask sign arcanum <folder>` signs the list for the
+internet.
 
 ## What the game must be able to do
 

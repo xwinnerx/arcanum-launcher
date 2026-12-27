@@ -15,13 +15,16 @@ There is nothing to download yet: the launcher is being made ready for its first
 Works:
 
 - **Play**: finds the original (GOG, Steam or a folder the player chooses), starts the game, keeps its log, tells when it crashed.
-- **Install and update**: from a folder on the disk; the saves are copied, and the version before can be played again.
+- **Install and update**: the launcher asks GitHub what is new when it opens, and downloads when the player presses the button. The saves
+  are copied, and the version before can be played again.
 - **Feedback**: saved to a folder, with the logs and the last save if the player wants.
 - **Installs itself**: one file, no administrator rights; shortcuts, and removal through "Apps".
-- **Updates itself**: by a button, from a folder on the disk.
+- **Updates itself**: by a button.
 - News, settings, credits, the menu of the card.
 
-Not there yet: downloading from the internet, sending feedback, a signature.
+A list of versions is believed only when it is signed with the owner's key. Nothing of the player or the computer is sent.
+
+Not there yet: a published version, sending feedback, a signature of the program for Windows.
 
 ## Build it
 

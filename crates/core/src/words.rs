@@ -31,6 +31,8 @@ words! {
     own_after_install: "Сначала дождитесь установки игры: для обновления лаунчер перезапустится", "Let the game finish installing first: the launcher restarts to update";
     own_after_report: "Сначала сохраните отзыв или сотрите его текст: лаунчер перезапустится", "Save the feedback or erase its text first: the launcher will restart";
     own_damaged: "Лаунчер не обновился: файл новой версии повреждён", "The launcher was not updated: the file of the new version is damaged";
+    own_no_connection: "Лаунчер не обновился: связь прервалась. Нажмите ещё раз, скачанное сохранилось", "The launcher was not updated: the connection was lost. Press again, what came is kept";
+    own_withdrawn: "Лаунчер не обновился: этой версии на сервере больше нет", "The launcher was not updated: this version is no longer on the server";
     own_not_loaded: "Лаунчер не обновился", "The launcher was not updated";
     minimise: "Свернуть", "Minimise";
     maximise: "Развернуть", "Maximise";
@@ -83,8 +85,16 @@ words! {
     looking: "Ищем оригинал на компьютере…", "Looking for the original…";
     wait: "Поиск…", "Searching…";
     no_original: "Оригинал не найден", "Original not found";
-    not_installed: "Самого ремейка рядом с лаунчером пока нет", "The remake itself is not here yet";
+    not_installed: "Самого ремейка пока нет", "The remake itself is not here yet";
     no_list: "Не удалось прочитать список версий", "The list of versions could not be read";
+    asking: "Проверяем, какие версии вышли…", "Checking which versions are out…";
+    ask: "Проверить обновления", "Check for updates";
+    ask_again: "Проверить снова", "Check again";
+    list_not_kept: "Список версий не записался", "The list of versions was not saved";
+    nothing_new: "Новых версий игры пока нет", "There is no newer version of the game yet";
+    no_connection: "Нет связи с сервером обновлений", "No connection to the update server";
+    connection_lost: "Связь прервалась. Нажмите ещё раз: скачанное сохранилось", "The connection was lost. Press again: what came is kept";
+    withdrawn: "Этой версии на сервере больше нет", "This version is no longer on the server";
     unchecked: "обновления не проверены", "updates not checked";
     crashed: "Игра закрылась с ошибкой", "The game closed with an error";
     damaged: "Архив новой версии повреждён, она не установлена", "The archive of the new version is damaged, nothing was installed";
@@ -179,6 +189,13 @@ impl Words {
         self.say(
             format!("Лаунчер обновлён до версии {version}"),
             format!("The launcher is updated to version {version}"),
+        )
+    }
+
+    pub fn is_out(&self, version: Version) -> String {
+        self.say(
+            format!("Вышла версия {version}"),
+            format!("Version {version} is out"),
         )
     }
 

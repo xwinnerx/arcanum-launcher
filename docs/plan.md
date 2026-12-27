@@ -11,7 +11,8 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 - Feedback is saved to a folder. Settings, news, credits.
 - A version of the game is installed and updated from a folder on the disk, and the player can go back to the one before.
 - The launcher installs itself on Windows from one file and is removed through "Apps"; the saves stay.
-- The launcher updates itself by a button, from a folder on the disk.
+- The launcher updates itself by a button.
+- Versions are taken from GitHub, in a list signed by the owner; a download goes on where it stopped.
 - The launcher is under the MIT licence (the owner's choice, 2026-12-27).
 - The project was looked through from four sides (2026-12-27) and what was found is fixed, or stands below.
 - The licences of the libraries of the launcher and of the game are collected into files beside them.
@@ -45,10 +46,10 @@ sending. It never turns a protection off by itself.
 1. **Open the repository of the launcher.** The owner has decided (2026-12-27) that it will be public; the game stays in its own, private
    one. The commits, the documents and the pictures are ready for it. It is opened by the owner, or on
    their word.
-2. **Take versions from GitHub Releases.** A tag of a version makes a draft of a release ([testing.md](testing.md#at-github)); it has not run
-   at GitHub yet. Still to be done: the launcher takes the list and the files from there, those of the game too; the list is signed with a
-   key that only the owner and the secrets of the repository have; a download that can be resumed; the list kept for a start without the
-   internet. The game is built from its private project, so its versions are put there by hand or from there.
+2. **The first release.** All is written: a tag makes a draft of a release ([testing.md](testing.md#at-github)), the launcher takes the list
+   and the files from there. Left: the owner makes the key (`cargo xtask key`) and puts it into the secrets of the repository; the
+   building runs at GitHub for the first time; a trial with the real address. The versions of the game are put there by hand
+   (`pack`, `sign`), once it may be given away ([below](#before-anything-is-public)).
 3. **Send feedback**, once the owner has decided where to.
 4. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing

@@ -3,6 +3,7 @@
 
 pub mod installed;
 pub mod original;
+pub mod proxy;
 mod registry;
 pub mod run;
 mod shortcut;
@@ -86,7 +87,7 @@ impl Home {
         self.0.join("games").join(game)
     }
 
-    /// Where the versions of a game come from while there is no other place: a list, and the archives beside it.
+    /// The versions of a game that came with the launcher, or were put there: a list, and the archives beside it.
     pub fn releases(&self, game: &str) -> PathBuf {
         self.0.join("releases").join(game)
     }
@@ -94,6 +95,16 @@ impl Home {
     /// A version on its way; empty but for that time.
     pub fn loading(&self, game: &str) -> PathBuf {
         self.0.join("loading").join(game)
+    }
+
+    /// The files that come from the internet, each under its SHA-256 until all of it is here.
+    pub fn parts(&self) -> PathBuf {
+        self.0.join("loading").join("parts")
+    }
+
+    /// The list of versions the internet gave last, signed as it was.
+    pub fn list(&self, game: &str) -> PathBuf {
+        self.0.join("lists").join(format!("{game}.toml"))
     }
 
     /// The copies of the saves.

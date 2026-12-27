@@ -5,7 +5,9 @@ use std::path::Path;
 
 use egui::{ColorImage, Event, RawInput, Rect, Vec2, ViewportInfo, pos2, vec2};
 use launcher_core::build::{Build, Run, Version};
-use launcher_core::card::{Copy, Found, Game, Loading, Newer, NotLoaded, Store, Trouble};
+use launcher_core::card::{
+    Asked, Copy, Found, Game, Loading, Newer, NotAsked, NotLoaded, Store, Trouble,
+};
 use launcher_core::model::{Attached, Busy, Model, Note, Over, Own, Page, Update, Why};
 use launcher_core::port::Lang;
 use launcher_core::report::Draft;
@@ -90,6 +92,14 @@ const STATES: &[(&str, Set)] = &[
     ("looking", |m, _| game(m).copy = Copy::Looking),
     ("no_original", |m, _| game(m).copy = Copy::Missing),
     ("not_here", |m, _| game(m).build = None),
+    ("asking", |m, _| {
+        game(m).build = None;
+        game(m).asked = Asked::Asking;
+    }),
+    ("no_connection", |m, _| {
+        game(m).build = None;
+        game(m).asked = Asked::No(NotAsked::NoConnection);
+    }),
     ("install", |m, _| {
         game(m).build = None;
         game(m).newer = Newer::Out(version("0.3.1"));
@@ -125,6 +135,10 @@ const STATES: &[(&str, Set)] = &[
     ("not_loaded", |m, _| {
         game(m).newer = Newer::Out(version("0.3.1"));
         game(m).trouble = Some(Trouble::NotLoaded(NotLoaded::Damaged));
+    }),
+    ("connection_lost", |m, _| {
+        game(m).newer = Newer::Out(version("0.3.1"));
+        game(m).trouble = Some(Trouble::NotLoaded(NotLoaded::NoConnection));
     }),
     ("disk_full", |m, _| {
         game(m).newer = Newer::Out(version("0.3.1"));
@@ -195,6 +209,32 @@ const SHOTS: &[Shot] = &[
         m.own.newer = Some(version("0.2.0"));
         m.note = Some(Note::OwnNotLoaded(NotLoaded::Damaged));
     }),
+    shot("own_no_connection_small", |m, _| {
+        m.own.newer = Some(version("0.2.0"));
+        m.note = Some(Note::OwnNotLoaded(NotLoaded::NoConnection));
+    })
+    .sized(SMALL),
+    shot("own_no_connection_small_en", |m, _| {
+        m.own.newer = Some(version("0.2.0"));
+        m.note = Some(Note::OwnNotLoaded(NotLoaded::NoConnection));
+    })
+    .sized(SMALL)
+    .en(),
+    shot("nothing_new", |m, _| m.note = Some(Note::NothingNew)),
+    shot("list_not_kept_small", |m, _| {
+        game(m).build = None;
+        let why = NotAsked::NotKept(Why::DiskFull);
+        game(m).asked = Asked::No(why);
+        m.note = Some(Note::NotAsked(why));
+    })
+    .sized(SMALL),
+    shot("out_small_en", |m, _| {
+        game(m).build = None;
+        game(m).newer = Newer::Out(version("0.3.1"));
+        m.note = Some(Note::Out(version("0.3.1")));
+    })
+    .sized(SMALL)
+    .en(),
     shot("own_updated", |m, _| {
         m.note = Some(Note::Updated(version("0.2.0")))
     }),
@@ -338,6 +378,7 @@ fn ready(mut games: Vec<Game>, lang: Lang) -> Model {
         store: Store::Gog,
     });
     game.looked = true;
+    game.asked = Asked::Yes;
     game.builds = vec![build("0.3.0")];
     game.build = Some(build("0.3.0"));
     let own = Own {

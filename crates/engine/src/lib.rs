@@ -6,25 +6,30 @@ mod patience;
 mod reports;
 mod saves;
 pub mod setup;
+mod web;
 
 use std::fs::{self, File};
 use std::io::{self, BufRead as _, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, Once, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use launcher_core::build::{Build, Places, Version};
-use launcher_core::card::{Listed, NotLoaded};
+use launcher_core::card::{Listed, NotAsked, NotLoaded};
 use launcher_core::model::{Attached, Event, Place as Shown, Task};
 use launcher_core::port::Port;
-use launcher_core::release::Releases;
+use launcher_core::release::{Release, Releases};
 use launcher_core::settings::Settings;
 use launcher_platform::installed::Place;
 use launcher_platform::{Home, original, run, system};
 
+use crate::install::Source;
+use crate::patience::shortly;
 use crate::setup::Beside;
+pub use crate::web::Online;
+use crate::web::{LIST, Web};
 
 /// Cheap to clone: a thread takes one with it.
 #[derive(Clone)]
@@ -37,6 +42,10 @@ struct Inside {
     /// For each game, what stops the installing of its version.
     stops: Vec<Mutex<Arc<AtomicBool>>>,
     beside: Beside,
+    online: Online,
+    web: Web,
+    /// What was left of the last update of the launcher is cleared away.
+    tidy: Once,
     say: Box<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -47,6 +56,7 @@ impl Engine {
         ports: Vec<Port>,
         launcher: Version,
         beside: Beside,
+        online: Online,
         say: impl Fn(Event) + Send + Sync + 'static,
     ) -> Engine {
         // what a launcher closed halfway has left
@@ -58,7 +68,11 @@ impl Engine {
                 log::warn!("{}: {e}", rest.display());
             }
         }
+        forget_old(&home.parts());
         Engine(Arc::new(Inside {
+            web: Web::new(online.keys.clone(), launcher),
+            online,
+            tidy: Once::new(),
             home,
             stops: ports.iter().map(|_| Mutex::default()).collect(),
             ports,
@@ -124,8 +138,13 @@ impl Engine {
                 self.say(Event::Installed(at, self.builds(at)));
             }
             Task::LookForNewer(at) => {
-                let from = self.0.home.releases(&ports[at].id);
-                self.say(Event::Listed(at, listed(&from)));
+                let id = &ports[at].id;
+                self.say(Event::Listed(at, self.known(id)));
+                let answer = self.ask(id, self.address(at));
+                if answer == Ok(true) {
+                    self.say(Event::Listed(at, self.known(id)));
+                }
+                self.say(Event::Asked(at, answer.map(drop)));
             }
             Task::LookForOwn => self.look_for_own(),
             Task::LoadOwn(version) => self.load_own(version),
@@ -196,6 +215,80 @@ impl Engine {
         }
     }
 
+    fn address(&self, at: usize) -> Option<&str> {
+        self.0.online.games.get(at)?.as_deref()
+    }
+
+    /// Asks the internet what versions there are, and keeps the answer: it is of use without a connection too. False when there is no
+    /// one to ask.
+    fn ask(&self, id: &str, address: Option<&str>) -> Result<bool, NotAsked> {
+        // whom could it believe?
+        let Some(address) = address.filter(|_| self.0.web.has_keys()) else {
+            return Ok(false);
+        };
+        let file = self.0.home.list(id);
+        let done = match self.0.web.list(id, address)? {
+            Some(text) => shortly(|| put(&file, &text)),
+            // what was there was taken back
+            None => match shortly(|| fs::remove_file(&file)) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                done => done,
+            },
+        };
+        // it is read from there: to go on would be to say that there is nothing new
+        done.map(|()| true).map_err(|e| {
+            log::error!("{}: {e}", file.display());
+            NotAsked::NotKept(system::why(&e))
+        })
+    }
+
+    /// The list the internet gave last. It is compared with its signature again: it lay on the disk.
+    fn kept(&self, id: &str) -> Option<Releases> {
+        let file = self.0.home.list(id);
+        let text = fs::read_to_string(&file).ok()?;
+        (self.0.web.kept(id, &text).and_then(Releases::read))
+            .inspect_err(|e| log::warn!("{}: {e}", file.display()))
+            .ok()
+    }
+
+    /// What versions there are: those in the folder on the disk, and those of the internet.
+    fn known(&self, id: &str) -> Listed {
+        match (listed(&self.0.home.releases(id)), self.kept(id)) {
+            (Listed::List(here), Some(there)) => Listed::List(here.and(there)),
+            (_, Some(there)) => Listed::List(there),
+            (here, None) => here,
+        }
+    }
+
+    /// A version, and where its file is taken from: the folder on the disk if it is there.
+    fn find<'a>(
+        &'a self,
+        id: &str,
+        address: Option<&'a str>,
+        version: Version,
+    ) -> Option<(Release, Source<'a>)> {
+        let folder = self.0.home.releases(id);
+        let here = match listed(&folder) {
+            Listed::List(list) => list.of(version).cloned(),
+            _ => None,
+        };
+        let there = || {
+            let source = Source::Web {
+                web: &self.0.web,
+                address: address?,
+                parts: self.0.home.parts(),
+            };
+            Some((self.kept(id)?.of(version)?.clone(), source))
+        };
+        match here {
+            Some(release) if folder.join(&release.archive).is_file() => {
+                Some((release, Source::Folder(folder)))
+            }
+            Some(release) => there().or(Some((release, Source::Folder(folder)))),
+            None => there(),
+        }
+    }
+
     /// The versions on the disk that can be started.
     fn builds(&self, at: usize) -> Vec<Build> {
         let all = versions(&self.0.home.versions(&self.0.ports[at].id));
@@ -212,20 +305,15 @@ impl Engine {
             return self.say(Event::Loaded(at, builds));
         }
         // the list is read anew: it may have changed since the launcher was opened
-        let listed = listed(&home.releases(id));
-        let release = match &listed {
-            Listed::List(list) => list.of(version),
-            _ => None,
-        };
-        let Some(release) = release else {
+        let Some((release, source)) = self.find(id, self.address(at), version) else {
             log::warn!("{id}: version {version} is not in the list any more");
             let gone = system::why(&io::ErrorKind::NotFound.into());
             return self.say(Event::NotLoaded(at, NotLoaded::System(gone)));
         };
         log::info!("{id}: installing {version}");
         let done = install::install(
-            release,
-            &home.releases(id),
+            &release,
+            &source,
             &home.versions(id),
             &home.loading(id),
             stop,
@@ -363,7 +451,7 @@ impl Engine {
 
 /// The list of versions in that folder.
 fn listed(folder: &Path) -> Listed {
-    let file = folder.join("versions.toml");
+    let file = folder.join(LIST);
     let read = match fs::read_to_string(&file) {
         Ok(text) => Releases::read(&text),
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Listed::Nothing,
@@ -466,12 +554,29 @@ pub fn settings(home: &Home) -> Settings {
 
 /// Written aside and put in place whole: a launcher stopped halfway leaves the old ones.
 fn keep(home: &Home, settings: &Settings) -> io::Result<()> {
-    let text = settings.write().map_err(io::Error::other)?;
-    fs::create_dir_all(home.path())?;
-    let file = home.settings();
+    put(
+        &home.settings(),
+        &settings.write().map_err(io::Error::other)?,
+    )
+}
+
+fn put(file: &Path, text: &str) -> io::Result<()> {
+    fs::create_dir_all(file.parent().unwrap_or(file))?;
     let aside = file.with_extension("new");
     fs::write(&aside, text)?;
     fs::rename(aside, file)
+}
+
+/// Files that were begun and not asked for again since.
+fn forget_old(parts: &Path) {
+    const LONG: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+    for part in fs::read_dir(parts).into_iter().flatten().flatten() {
+        let is_old = (part.metadata().and_then(|it| it.modified()))
+            .is_ok_and(|day| day.elapsed().is_ok_and(|long| long > LONG));
+        if is_old && let Err(e) = fs::remove_file(part.path()) {
+            log::warn!("{}: {e}", part.path().display());
+        }
+    }
 }
 
 /// The versions of a game that can be started, each with its folder. The folder is called by the version: one with another name is a

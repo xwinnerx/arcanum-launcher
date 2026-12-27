@@ -31,7 +31,9 @@ jobs:
       - name: The libraries are those of Cargo.lock
         run: cargo fetch --locked
       - run: cargo xtask verify
+      - name: The list of a release is signed as the launcher reads it
+        run: cargo test --package xtask -- --ignored
+      # two steps: of several commands only the last one's failure would be seen
+      - run: cargo xtask licences
       - name: The licences of the libraries are written down
-        run: |
-          cargo xtask licences
-          git diff --exit-code -- licences
+        run: git diff --exit-code -- licences

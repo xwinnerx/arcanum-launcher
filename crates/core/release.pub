@@ -1,0 +1,2 @@
+# The public keys of the owner, one on a line: a list of versions from the internet is believed only when one of them has signed it.
+# `cargo xtask key` makes a key and writes its public half here. While there is none, the launcher does not ask the internet for versions.

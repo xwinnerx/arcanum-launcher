@@ -3,6 +3,9 @@
 id = "arcanum"
 name = "Arcanum"
 
+# Where the versions are once they are published: a release of the launcher's repository with the tag "arcanum".
+releases = "https://github.com/xwinnerx/arcanum-launcher/releases/download/arcanum/"
+
 [about]
 ru = "Ремейк Arcanum: Of Steamworks and Magick Obscura. Нужна своя копия оригинала."
 en = "A remake of Arcanum: Of Steamworks and Magick Obscura. Needs your own copy of the original."

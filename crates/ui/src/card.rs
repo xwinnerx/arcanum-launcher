@@ -3,7 +3,9 @@
 use egui::emath::GuiRounding as _;
 use egui::epaint::RectShape;
 use egui::{Align2, Area, Color32, CornerRadius, Order, Rect, Sense, StrokeKind, Ui, pos2, vec2};
-use launcher_core::card::{Card, Copy, Deed, Game, Newer, NotLoaded, Store, Trouble};
+use launcher_core::card::{
+    Asked, Card, Copy, Deed, Game, Newer, NotAsked, NotLoaded, Store, Trouble,
+};
 use launcher_core::model::{Model, Msg, Over, Page, Place};
 use launcher_core::words::Words;
 
@@ -126,10 +128,14 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
             (vec![(words.no_original.to_owned(), warn)], None)
         }
         (None, Card::Loading(_) | Card::Updating(_)) => return,
-        (None, Card::NotInstalled) => {
-            let why = match game.newer {
-                Newer::ForNewerLauncher(version) => capital(&words.for_newer_launcher(version)),
-                Newer::Unknown => words.no_list.to_owned(),
+        (None, Card::Asking) => (vec![(words.asking.to_owned(), SMALL)], None),
+        (None, Card::NotInstalled | Card::Unasked) => {
+            let why = match (game.newer, game.asked) {
+                (Newer::ForNewerLauncher(version), _) => {
+                    capital(&words.for_newer_launcher(version))
+                }
+                (_, Asked::No(why)) => not_asked(why, words).to_owned(),
+                (Newer::Unknown, _) => words.no_list.to_owned(),
                 _ => words.not_installed.to_owned(),
             };
             (vec![(why, warn)], None)
@@ -206,6 +212,14 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
     }
 }
 
+pub(crate) fn not_asked(why: NotAsked, words: &Words) -> &'static str {
+    match why {
+        NotAsked::NoConnection => words.no_connection,
+        NotAsked::Refused => words.no_list,
+        NotAsked::NotKept(_) => words.list_not_kept,
+    }
+}
+
 /// Words that stand alone and not after others.
 fn capital(text: &str) -> String {
     let mut letters = text.chars();
@@ -219,6 +233,8 @@ fn told(trouble: &Trouble, words: &Words) -> String {
         Trouble::NotStarted(why) => words.not_started(*why),
         Trouble::WrongFolder(file) => words.wrong_folder(file),
         Trouble::NotLoaded(NotLoaded::Damaged) => words.damaged.to_owned(),
+        Trouble::NotLoaded(NotLoaded::NoConnection) => words.connection_lost.to_owned(),
+        Trouble::NotLoaded(NotLoaded::Withdrawn) => words.withdrawn.to_owned(),
         Trouble::NotLoaded(NotLoaded::System(why)) => {
             format!("{}: {}", words.not_loaded, words.why(*why))
         }
@@ -242,7 +258,7 @@ fn buttons(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: 
     let words = scene.words;
     let row = inner.with_min_y(inner.bottom() - theme::BUTTON);
     let off = match state {
-        Card::Looking => Some(words.wait),
+        Card::Looking | Card::Asking => Some(words.wait),
         Card::Running => Some(words.running),
         Card::NotInstalled => Some(words.install),
         _ => None,
@@ -267,6 +283,7 @@ fn buttons(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: 
         let Some(deed) = deed else { continue };
         let name = match deed {
             Deed::ChooseFolder => words.choose_folder.to_owned(),
+            Deed::Ask => words.ask_again.to_owned(),
             Deed::Install => words.install.to_owned(),
             Deed::Cancel => words.cancel.to_owned(),
             Deed::Play => words.play.to_owned(),
@@ -276,6 +293,7 @@ fn buttons(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: 
         // "Play" is one button wherever it stands
         let what = match deed {
             Deed::ChooseFolder => "folder",
+            Deed::Ask => "ask",
             Deed::Install => "install",
             Deed::Cancel => "cancel",
             Deed::Play => "play",
@@ -372,6 +390,9 @@ fn items(model: &Model, at: usize, words: &Words) -> Vec<(String, Msg)> {
     }
     items.push((words.saves_folder.to_owned(), Msg::Show(Place::Saves(at))));
     items.push((words.game_log.to_owned(), Msg::Show(Place::Log(at))));
+    if game.can_ask() {
+        items.push((words.ask.to_owned(), Msg::Do(at, Deed::Ask)));
+    }
     if !game.running {
         let another = words.another_folder.to_owned();
         items.push((another, Msg::Do(at, Deed::ChooseFolder)));
