@@ -3,6 +3,11 @@
 [[news]]
 title = { ru = "Arcanum · 27 декабря", en = "Arcanum · 27 December" }
 lines = [
+    { ru = "Музыка звучит там же, где в оригинале, и сменяется без обрыва", en = "Music plays where the original has it and changes without a break" },
+    { ru = "Ролики идут вровень со звуком", en = "Movies keep in step with their sound" },
+    { ru = "Клавиши выбираются в настройках игры", en = "The keys can be chosen in the options of the game" },
+    { ru = "Существа отбрасывают тень, факелы спутников светят", en = "Creatures throw a shadow, and the torches of followers give light" },
+    { ru = "Герой прыгает через окна и обходит огонь", en = "The hero jumps through windows and goes round fires" },
     { ru = "Тайный вход в Клан Колеса открывают нужные очки", en = "The right spectacles open the hidden way to the Wheel Clan" },
 ]
 
