@@ -32,8 +32,9 @@
 </p>
 
 > [!NOTE]
-> There is nothing to download yet: the launcher is being made ready for its first release. Not there yet: sending feedback, and a
-> signature of the program for Windows. The order of work is in the [plan](docs/plan.md).
+> There is nothing to download yet: the launcher is being made ready for its first release. The remake itself is not published yet
+> either, so there is no version of it for the launcher to install. Not there yet: sending feedback, and a signature of the program for
+> Windows. The order of work is in the [plan](docs/plan.md).
 
 ## What it does
 

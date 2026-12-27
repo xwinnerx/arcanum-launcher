@@ -19,8 +19,8 @@
 
 ## At GitHub
 
-- `.github/workflows/check.yml`: every push to `master` and every pull request goes through `cargo xtask verify`, and the licences have to be
-  written down.
+- `.github/workflows/check.yml`: every push to `master` and every pull request goes through `cargo xtask verify` and the test of
+  `.github/sign.mjs`, and the licences have to be written down.
 - `.github/workflows/release.yml`: a tag like `v0.1.3` builds that version with `cargo xtask release` and makes a draft of a release. Players see
   it when the owner publishes it. The part that builds has no right to change anything at GitHub and does not see the key; the list is
   signed in the other part, with the secret `RELEASE_KEY` of the repository. That part builds nothing.
@@ -42,7 +42,8 @@ The steps of others are named by their commit, not by a tag that can be moved.
 - **Presses**: tests of `ui` give it events of the mouse and letters, without a window.
 - **The look**: the frames in `shots/`. What stands in them is made up in `crates/app/src/shots.rs`; a new page is a new line there.
 - **The start of the real game**: a test draws a frame of its menu and opens no window. It needs `dist` and the original on the computer.
-- **A packed version**: a test installs the newest one from `dist/home/releases` into a temporary folder. Both are run by:
+- **A packed version**: a test installs the newest one from `dist/home/releases` into a temporary folder. These two and the one that asks
+  GitHub are run by:
 
 ```sh
 cargo test -p launcher-engine -- --ignored

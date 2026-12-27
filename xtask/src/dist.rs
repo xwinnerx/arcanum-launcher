@@ -41,7 +41,7 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
 }
 
 /// The file that installs the launcher: it is the launcher itself. It lies in a folder of its own, for beside `home` it would not
-/// install but use it. The versions of the game packed for `dist` go with it: there is no other place to take them from yet.
+/// install but use it. The versions of the game packed for `dist` go with it: none is on the internet yet.
 ///
 /// With a `newer` version the launcher of these sources goes along as that one too, for the installed one to update itself to.
 pub fn setup(root: &Path, newer: Option<&str>) -> Done {

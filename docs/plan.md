@@ -47,9 +47,9 @@ sending. It never turns a protection off by itself.
    one. The commits, the documents and the pictures are ready for it. It is opened by the owner, or on
    their word.
 2. **The first release.** All is written: a tag makes a draft of a release ([testing.md](testing.md#at-github)), the launcher takes the list
-   and the files from there. Left: the owner makes the key (`cargo xtask key`) and puts it into the secrets of the repository; the
-   building runs at GitHub for the first time; a trial with the real address. The versions of the game are put there by hand
-   (`pack`, `sign`), once it may be given away ([below](#before-anything-is-public)).
+   and the files from there. The key is made. Left: its secret half in the secrets of the repository, which only the owner can
+   see; a green check at GitHub; the first tag; a trial with the real address. The versions of the game are put there by hand (`pack`,
+   `sign`), once it may be given away ([below](#before-anything-is-public)).
 3. **Send feedback**, once the owner has decided where to.
 4. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing
