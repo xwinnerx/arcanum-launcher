@@ -78,7 +78,7 @@ fn day_of(exe: &Path) -> Result<String, String> {
     Ok(day(since.as_secs() / 86400))
 }
 
-/// The date of a day counted from 1970 (Howard Hinnant, «civil_from_days»).
+/// The date of a day counted from 1970 (Howard Hinnant, "civil_from_days").
 fn day(since_1970: u64) -> String {
     let z = since_1970 + 719_468;
     let (era, doe) = (z / 146_097, z % 146_097);

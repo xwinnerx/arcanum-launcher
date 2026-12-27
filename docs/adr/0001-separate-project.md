@@ -1,11 +1,11 @@
-# 0001. Лаунчер — отдельный проект рядом с игрой
+# 0001. The launcher is a project of its own beside the game
 
-**Дата:** 2026-12-27.
+**Date:** 2026-12-27.
 
-Лаунчер лежит в `workspace/launcher`, а не внутри `workspace/arcanum`, и ведёт свою историю git.
+The launcher lives in `workspace/launcher`, not inside `workspace/arcanum`, and has its own git history and repository.
 
-**Почему.** Он для нескольких ремейков, а `arcanum` — папка одной игры с её оригиналом и тяжёлыми рисунками. У лаунчера свои версии,
-проверки и выпуски, и работа над ним не мешает работе над игрой.
+**Why.** It has its own versions, checks and releases, and work on it does not get in the way of work on the game. The folder of the game
+also holds the original and heavy pictures, which the launcher does not need.
 
-**Следствия.** Игра и лаунчер связаны только [договором порта](../port.md). Общего кода нет. Документы игры сюда не копируются.
-Папку можно перенести; путь к игре по умолчанию записан в `xtask/src/dist.rs`.
+**What follows.** The game and the launcher are tied only by [the contract](../port.md). They share no code, and the game's documents are
+not copied here. The folder can be moved; the default path to the game is in `xtask/src/dist.rs`.

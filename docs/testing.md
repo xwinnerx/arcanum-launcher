@@ -1,29 +1,31 @@
-# Проверка
+# Testing
 
-| Команда | Что делает |
+| Command | What it does |
 | --- | --- |
-| `cargo xtask verify` | правила архитектуры, формат, clippy, все тесты |
-| `cargo xtask canon` | только правила архитектуры |
-| `cargo xtask shots` | кадры всех экранов и состояний в `shots/`, без окна и видеокарты |
-| `cargo xtask live <файл.png>` | открывает настоящее окно на секунду, снимает его и закрывает |
-| `cargo xtask dist` | готовая папка `dist/` с игрой |
+| `cargo xtask verify` | the rules of the architecture, formatting, clippy, all tests |
+| `cargo xtask canon` | only the rules of the architecture |
+| `cargo xtask shots` | frames of all pages and states in `shots/`, without a window or the video card |
+| `cargo xtask live <file.png>` | opens the real window for a second, takes a picture of it and closes it |
+| `cargo xtask dist` | the folder `dist/` with the game, ready to be started |
 
-## Что чем проверяется
+## What checks what
 
-- **Переходы и слова** — тесты `core`.
-- **Поиск оригинала, запуск, отзыв** — тесты `platform` и `engine` во временной папке; вместо игры — команда Windows.
-- **Нажатия** — тесты `ui`: события мыши и букв без окна.
-- **Вид** — кадры `shots/`: данные в них выдуманы в `crates/app/src/shots.rs`. Новый экран — новая строка там.
-- **Запуск настоящей игры** — тест рисует кадр её меню и окна не открывает; нужны готовый `dist` и оригинал на компьютере:
+- **Transitions and words**: tests of `core`.
+- **The search for the original, the start, feedback**: tests of `platform` and `engine` in a temporary folder, with a command of Windows
+  in place of the game.
+- **Presses**: tests of `ui` give it events of the mouse and letters, without a window.
+- **The look**: the frames in `shots/`. What stands in them is made up in `crates/app/src/shots.rs`; a new page is a new line there.
+- **The start of the real game**: a test draws a frame of its menu and opens no window. It needs `dist` and the original on the computer:
 
 ```sh
 cargo test -p launcher-engine -- --ignored
 ```
 
-## Грабли
+## Pitfalls
 
-- Нажатие длиннее 0,8 секунды egui щелчком не считает: в тестах между кадрами проходит 0,1.
-- `TexturesDelta` от egui нельзя просто выбросить: в отладке это падение, нужен `clear()`.
-- Переменная `NoDefaultCurrentDirectoryInExePath` запрещает `cmd` искать программу в текущей папке: в тестах пишется `.\game.cmd`.
-- Папку, созданную из песочницы в `%LOCALAPPDATA%`, остальные программы не видят. Поэтому `dist` держит всё рядом с собой, в `home`.
-- `dist` не перезапишет открытый лаунчер или игру: сначала закрыть.
+- egui does not take a press longer than 0.8 seconds for a click: in the tests 0.1 passes between frames.
+- egui's `TexturesDelta` cannot just be dropped: a debug build panics, `clear()` it first.
+- The variable `NoDefaultCurrentDirectoryInExePath` forbids `cmd` to look for a program in the current folder: the tests write `.\game.cmd`.
+- Other programs do not see a folder that a sandboxed program made in `%LOCALAPPDATA%`. That is why `dist` keeps everything beside
+  itself, in `home`.
+- `dist` cannot write over a launcher or a game that is open: close it first.

@@ -1,56 +1,58 @@
-# План
+# Plan
 
-Единственное место, где записано состояние работы.
+The only place where the state of the work is written.
 
-## Сделано
+The purpose, in the owner's words (2026-12-27): make it easier to collect feedback and to update the game.
 
-- Окно с карточками, все состояния, русский и английский.
-- Поиск оригинала в GOG и Steam, выбор папки, «Играть», журнал игры.
-- Отзыв сохраняется в папку. Настройки, новости, благодарности.
+## Done
 
-## Проверить вживую
+- The window with the card of the game in all its states, in English and Russian.
+- The search for the original in GOG and Steam, choosing a folder, Play, the game's log.
+- Feedback is saved to a folder. Settings, news, credits.
 
-Видно только на экране, проверяет пользователь:
+## To be checked live
 
-- «Играть»: игра открывается, после выхода карточка снова готова.
-- Окно двигается, тянется за края, разворачивается и не закрывает панель задач.
-- Выбор папки и открытие папок в Проводнике.
+Seen only on the screen; the owner checks it:
 
-## Известно и не сделано
+- Play: the game opens, and after it ends the card is ready again.
+- The window is moved, stretched by its edges and maximised without covering the taskbar.
+- Choosing a folder, and opening folders in Explorer.
 
-- Закрытый и снова открытый лаунчер не знает, что игра ещё идёт, и даст запустить вторую.
+## Known and not fixed
 
-## Дальше, по порядку
+- A launcher that was closed and opened again does not know that the game is still running, and lets a second one be started.
 
-Цель лаунчера (слова пользователя, 2026-12-27): упростить сбор отзывов и обновление игры. Пока он в основном для Arcanum, другие
-ремейки — возможно, потом.
+## Next, in this order
 
-1. **Установка и обновление игры.** Архив версии, подпись, проверка каждого файла, загрузка с продолжением, копия сохранений перед
-   обновлением, возврат к прошлой версии. Сначала из папки на диске, без интернета.
-2. **Выкладка версий и отправка отзывов** — после решения пользователя, где они будут. Приватный репозиторий с исходниками для этого
-   не годится: игроки его не видят.
-3. **Установщик для Windows** (слова пользователя, 2026-12-27: лаунчер скачивается готовым установочным пакетом для Windows и Unix).
-   Один файл, без прав администратора, ярлыки, удаление через «Приложения». Удаление лаунчера не трогает сохранения.
-4. **Обновление самого лаунчера** кнопкой «Обновить лаунчер»: скачать, проверить, заменить программу, перезапустить.
-   Кнопка в окне уже есть и видна, только когда известна новая версия.
-5. **Подпись программы и установщика**, чтобы Windows не предупреждала при запуске, и проверка на втором компьютере.
-6. **Пакет для Linux.** Сначала собрать и проверить там игру: ветки кода не для Windows в ней есть, но на Linux её не собирали.
-   В лаунчере — свои для Linux папки, поиск оригинала, шрифт, открытие папок (`platform`) и слова без «Windows».
-7. **Русский перевод игры** галочкой на карточке. Нужно, чтобы игра принимала слой данных поверх оригинала; это работа в её проекте.
+1. **Install and update the game.** The archive of a version, its signature, a check of every file, a download that can be resumed, a
+   copy of the saves before an update, the way back to the version before. First from a folder on the disk, without the internet.
+2. **Publish versions and send feedback**, once the owner has decided where. The private repository with the sources will not do:
+   players do not see it.
+3. **An installer for Windows.** One file, no administrator rights, shortcuts, removal through "Apps". Removing the launcher does not
+   touch the saves. The owner's words (2026-12-27): the launcher is downloaded as an installer, for Windows and Unix.
+4. **Update the launcher itself** by the button "Update launcher": download, check, replace the program, start again. The button is
+   there already and is seen only when a newer version is known.
+5. **Sign the program and the installer**, so that Windows does not warn about them, and check on a second computer.
+6. **A package for Linux.** First build and check the game there: it has code for systems other than Windows, but there is no record of
+   a Linux build. The launcher needs its own folders, search for the original, font and opening of folders for Linux (`platform`), and
+   words without "Windows".
+7. **The Russian translation of the game** by a tick on the card. The game has to accept a layer of data over the original; that is work
+   in its own project.
 
-Потом: моды и графика дополнениями, сайт, совместная игра.
+Later: mods and enlarged pictures as add-ons, a site, multiplayer.
 
-## Ждёт пользователя
+## Waits for the owner
 
-- Нужен ли пакет для macOS: для сборки и проверки нужен Mac.
-- Чем делать установщик для Windows (новая программа для сборки).
-- Где лежат новые версии и куда приходят отзывы.
-- Название лаунчера: сейчас «Лаунчер».
-- Имена переводчиков для «Благодарностей»: указать их — условие, на котором перевод разрешён.
+- Where new versions lie and where feedback goes.
+- What to make the Windows installer with (a new tool).
+- Whether a package for macOS is needed: it takes a Mac to build and check it.
+- The name of the launcher: now it is just "Launcher".
+- The names of the translators for the credits: the translation may be given away only if they are named.
 
-## До публичной раздачи
+## Before anything is public
 
-- Файл с лицензиями библиотек, с которыми собран лаунчер.
-- Авторы чужих работ, которые поедут вместе с игрой, — в `[[thanks]]` порта.
-- Долги самой игры (сборка без пакета Visual C++, таблицы имён, увеличенные рисунки у игрока) — в её проекте.
-- Обложка повторяет меню оригинала: оставлять ли её.
+- A file with the licences of the libraries the launcher is built with.
+- The authors of other people's work that is shipped with the game: `[[thanks]]` of the port.
+- What the game itself still owes (a build that needs no Visual C++ package, the tables of names, enlarged pictures on the player's
+  computer) is in its own project.
+- The cover repeats the menu of the original: whether to keep it.

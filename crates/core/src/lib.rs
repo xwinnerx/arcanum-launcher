@@ -1,5 +1,5 @@
-//! What the launcher knows and decides. No disk, no network, no window and no clock here: those are the other crates' (ARCHITECTURE.md,
-//! «Проект лаунчера»).
+//! What the launcher knows and decides. No disk, no network, no window and no clock here: those are the other crates'
+//! (ARCHITECTURE.md, "Crates").
 
 pub mod build;
 pub mod card;

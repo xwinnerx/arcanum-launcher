@@ -1,11 +1,11 @@
-# 0003. Обновление по желанию
+# 0003. Updates are the player's choice
 
-**Дата:** 2026-12-27, выбор пользователя.
+**Date:** 2026-12-27, chosen by the owner.
 
-Когда выходит новая версия, рядом с «Играть» появляется «Обновить до …». «Играть» работает и на старой версии. Так же задумано
-обновление самого лаунчера: кнопка «Обновить лаунчер» наверху.
+When a new version is out, "Update to …" appears beside "Play". "Play" works on the old version too. The launcher itself is meant to be
+updated the same way, by the button "Update launcher" on top.
 
-**Почему.** Игра одиночная: старая версия никому не мешает, и играть можно без интернета.
+**Why.** It is a single-player game: an old version harms no one, and the game can be played without the internet.
 
-**Следствия.** Прошлая версия остаётся на диске, перед обновлением копируются сохранения. Если появится игра по сети, решение придётся
-пересмотреть: версии у игроков должны совпадать.
+**What follows.** The version before stays on the disk, and the saves are copied before an update. Should there be multiplayer, this has
+to be decided again: the players' versions would have to match.

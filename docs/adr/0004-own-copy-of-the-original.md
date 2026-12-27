@@ -1,10 +1,11 @@
-# 0004. Оригинал у игрока свой
+# 0004. The player has their own copy of the original
 
-**Дата:** 2026-12-23, выбор пользователя.
+**Date:** 2026-12-23, chosen by the owner.
 
-Лаунчер ищет купленную игру и без неё не запускает ремейк. Файлы оригинала и сделанное из них не раздаются. Исключение — русский
-перевод: его авторы согласны при условии, что их укажут.
+The launcher looks for the game the player has bought and does not start the remake without it. The files of the original and what is
+made from them are not given away. The exception is the Russian translation: its authors agree, on the condition that they are named.
 
-**Почему.** Права на данные игры не у нас, и бесплатность ремейка их не даёт.
+**Why.** The rights to the data of the game are not ours, and being free of charge does not change that.
 
-**Следствия.** Увеличенные рисунки из оригинала придётся готовить на компьютере игрока. Папка оригинала только читается.
+**What follows.** Pictures enlarged from the original will have to be made on the player's computer. The folder of the original is only
+read.

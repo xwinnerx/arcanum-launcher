@@ -1,4 +1,4 @@
-//! The look of the launcher: its colours, sizes and letters (ARCHITECTURE.md, «Дизайн-система»). A colour is written nowhere else.
+//! The look of the launcher: its colours, sizes and letters (docs/design.md). A colour is written nowhere else.
 
 use std::sync::Arc;
 

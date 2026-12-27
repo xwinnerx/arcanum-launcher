@@ -1,30 +1,36 @@
-# Лаунчер ремейков
+# Arcanum Launcher
 
-Находит на компьютере оригинал игры и запускает её ремейк. Первая игра — Arcanum, место под следующие заложено.
-Экраны на русском и английском. Программа для Windows на Rust и [egui](https://github.com/emilk/egui).
+A launcher for the remake of *Arcanum: Of Steamworks and Magick Obscura*. It is there for two things: to keep the remake up to date and
+to collect feedback about it. The remake takes its data from the player's own copy of the original game.
 
-![Главное окно](docs/pictures/main.png)
+![The main window](docs/pictures/main.png)
 
-## Запустить
+The program is for Windows, in English and Russian, made with Rust and [egui](https://github.com/emilk/egui).
+
+## Status
+
+Works:
+
+- **Play**: finds the original (GOG, Steam or a folder the player chooses), starts the game, keeps its log, tells when it crashed.
+- **Feedback**: saved to a folder, with the logs and the last save if the player wants.
+- News, settings, credits, the menu of the card.
+
+Not there yet: downloading and updating the game, sending feedback, the installer. The order of work is in the [plan](docs/plan.md).
+
+## Run it
+
+The game must be built first (`cargo build --release` in `../arcanum/arc-dat`). Then:
 
 ```powershell
 cargo xtask dist
+.\dist\launcher.exe
 ```
 
-Команда собирает лаунчер, кладёт рядом игру из `../arcanum/arc-dat` (её сборка `cargo build --release` должна быть готова)
-и пишет, где он лежит. Дальше открывать `dist/launcher.exe`.
+`dist` puts the launcher and the game together. Saves, settings and feedback live in `dist/home`: **do not delete the `dist` folder**.
+Running `dist` again does not touch them.
 
-Сохранения, настройки и отзывы лежат в `dist/home`: **папку `dist` не удалять**. Повторный `dist` их не трогает.
+## Read on
 
-## Что работает
-
-- «Играть»: поиск оригинала (GOG, Steam, выбранная папка), запуск, журнал игры, сообщение об ошибке.
-- «Отзыв»: сохраняется в папку, по желанию с журналом и сохранением игры.
-- Новости, настройки, благодарности, меню карточки.
-
-Чего ещё нет — в [плане](docs/plan.md): загрузки и обновления, отправки отзыва.
-
-## Дальше
-
-- [ARCHITECTURE.md](ARCHITECTURE.md) — устройство и обязательные правила кода.
-- [docs/](docs/README.md) — договор порта, внешний вид, проверка, решения с причинами.
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the code is built and the rules it keeps.
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to work on the project.
+- [docs/](docs/README.md): the contract with the game, the look, testing, decisions and their reasons.

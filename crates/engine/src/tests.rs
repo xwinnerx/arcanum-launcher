@@ -210,7 +210,7 @@ fn settings_outlive_the_launcher() {
     assert_eq!(aside.unwrap(), "lang = 7");
 }
 
-/// The game `cargo xtask dist` has put beside the launcher, started the way «Play» starts it, but told to draw its menu to a file.
+/// The game `cargo xtask dist` has put beside the launcher, started the way "Play" starts it, but told to draw its menu to a file.
 #[test]
 #[ignore = "needs dist/ and the original on this computer"]
 fn the_built_game_draws_its_menu() {

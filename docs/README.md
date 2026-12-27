@@ -1,12 +1,12 @@
-# Документы лаунчера
+# Documents of the launcher
 
-| Вопрос | Документ |
+| Question | Document |
 | --- | --- |
-| Что это и как запустить | [README.md](../README.md) |
-| Как устроен код и что обязательно | [ARCHITECTURE.md](../ARCHITECTURE.md) |
-| Как работать над проектом | [CONTRIBUTING.md](../CONTRIBUTING.md) |
-| Что сделано и что дальше | [plan.md](plan.md) |
-| Как подключить игру, что она обязана уметь | [port.md](port.md) |
-| Как выглядит окно: цвета, размеры, правила | [design.md](design.md) |
-| Как проверять | [testing.md](testing.md) |
-| Почему решили именно так | [adr/](adr/README.md) |
+| What it is and how to run it | [README.md](../README.md) |
+| How the code is built and which rules it keeps | [ARCHITECTURE.md](../ARCHITECTURE.md) |
+| How to work on the project | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| What is done and what is next | [plan.md](plan.md) |
+| How the game is attached and what it must be able to do | [port.md](port.md) |
+| How the window looks: colours, sizes, rules | [design.md](design.md) |
+| How to check it | [testing.md](testing.md) |
+| Why it was decided this way | [adr/](adr/README.md) |

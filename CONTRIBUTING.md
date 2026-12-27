@@ -1,40 +1,40 @@
-# Правила работы над лаунчером
+# Working on the launcher
 
-Язык общения и документов — русский, код и сообщения коммитов — английские.
+Code, documents and commit messages are in English. The words the player sees are in English and Russian.
 
-## Начало сессии
+## Before you start
 
-1. [docs/plan.md](docs/plan.md) — что сделано, что дальше и чего ждём от пользователя.
-2. [ARCHITECTURE.md](ARCHITECTURE.md) — обязательные правила. Правило меняется только правкой этого документа.
-3. По задаче — [docs/README.md](docs/README.md).
+1. [docs/plan.md](docs/plan.md): what is done, what is next, what waits for the owner.
+2. [ARCHITECTURE.md](ARCHITECTURE.md): the rules. A rule is changed only by changing that document.
+3. [docs/README.md](docs/README.md): where everything else is written.
 
-## Проверка
+## Checks
 
-- После любой правки кода — `cargo xtask verify`: правила архитектуры, формат, clippy, тесты.
-- После правки экрана — `cargo xtask shots` и посмотреть кадры в `shots/`: оба языка, окно 960×600 и 1280×720.
-- Подробно — [docs/testing.md](docs/testing.md).
+- After any change of code: `cargo xtask verify` (the rules, formatting, clippy, tests).
+- After a change of a screen: `cargo xtask shots`, then look at the frames in `shots/`: both languages, windows of 960×600 and 1280×720.
+- More in [docs/testing.md](docs/testing.md).
 
-## Нельзя
+## Never
 
-- Писать в папку оригинала, раздавать его файлы или сделанное из них.
-- Нажимать «Играть» и открывать окно игры без пользователя: вживую проверяет он. Окно самого лаунчера — только `cargo xtask live`.
-- Удалять `dist/home`: там сохранения игрока.
-- Нагружать видеокарту: кадры рисует процессор.
-- Менять файлы соседнего проекта `../arcanum`: там идёт своя работа.
-- Ставить в коммитах соавторов и подписи программ: автор один, `xwinnerx`.
+- Write into the folder of the original, or give away its files or anything made from them.
+- Press Play or open the window of the game without the owner, who checks it live. The launcher's own window is opened by
+  `cargo xtask live` only.
+- Delete `dist/home`: the player's saves are there.
+- Load the video card: the frames are drawn by the processor.
+- Change files of the neighbouring project `../arcanum`: other work goes on there.
+- Add co-authors or signatures of programs to commits: there is one author, `xwinnerx`.
 
-## Спрашивать до
+## Ask the owner before
 
-- новой внешней библиотеки;
-- смены правила в `ARCHITECTURE.md` или решения из [docs/adr](docs/adr/README.md);
-- всего, что видно снаружи: репозиторий, выкладка версий, приём отзывов.
+- adding a library or a tool;
+- changing a rule in `ARCHITECTURE.md` or a decision in [docs/adr](docs/adr/README.md);
+- anything seen from outside: the repository, publishing versions, receiving feedback.
 
-Без вопросов: коммит на каждый зелёный шаг (`feat:`, `fix:`, `docs:`, `refactor:`), документы, работа по плану.
-Отправляет коммиты на GitHub пользователь сам, если не попросил иначе. Имя и почта автора записаны в настройках
-git этой папки.
+No need to ask: a commit for every green step (`feat:`, `fix:`, `docs:`, `refactor:`), documents, work by the plan.
+The owner pushes to GitHub, unless they ask for it. The author's name and mail are in the git settings of this folder.
 
-## Документы
+## Documents
 
-- Факт записан один раз, остальные места ссылаются. Устаревшее удаляется, хронология — в `git log`.
-- Состояние работы — только в `docs/plan.md`. Причина решения — в `docs/adr/`.
-- Про саму игру пишется в её проекте (`../arcanum/arc-dat/docs`), здесь — только [договор с ней](docs/port.md).
+- A fact is written once; other places link to it. What is out of date is deleted: `git log` keeps the history.
+- The state of the work is only in `docs/plan.md`, the reason for a decision only in `docs/adr/`.
+- The game is described in its own project (`../arcanum/arc-dat/docs`); here there is only [the contract with it](docs/port.md).

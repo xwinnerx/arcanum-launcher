@@ -172,7 +172,7 @@ fn shoot(ctx: &Context, live: Option<Live>) {
     });
 }
 
-/// The sign of the launcher in the taskbar: «play» on a plate of its accent.
+/// The sign of the launcher in the taskbar: "play" on a plate of its accent.
 fn icon() -> IconData {
     const SIZE: usize = 64;
     let (plate, ink) = (theme::ACCENT.fill, theme::ACCENT.ink);

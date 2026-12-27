@@ -175,7 +175,7 @@ fn the_menu_of_a_card_opens_and_closes() {
     assert!(window.press(at.x, at.y).is_empty());
     window.frame(vec![]);
     assert!(window.view.menu.is_some());
-    // the last line of it lies over «Play», and it is the menu that is pressed
+    // the last line of it lies over "Play", and it is the menu that is pressed
     let said = window.press(at.x - 60.0, at.y + 153.0);
     assert!(
         matches!(said[..], [Msg::Do(0, Deed::ChooseFolder)]),

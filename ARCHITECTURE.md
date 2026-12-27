@@ -1,91 +1,93 @@
-# Устройство лаунчера
+# How the launcher is built
 
-Обязательные правила кода и то, как части связаны. Причины решений — в [docs/adr](docs/adr/README.md), внешний вид — в
-[docs/design.md](docs/design.md), порядок работ — в [docs/plan.md](docs/plan.md).
+The rules of the code and how its parts fit together. The reasons are in [docs/adr](docs/adr/README.md), the look in
+[docs/design.md](docs/design.md), the order of work in [docs/plan.md](docs/plan.md).
 
-## Цели и границы
+## Goals and limits
 
-- Главное — упростить обновление игры и сбор отзывов. Первая и пока единственная игра — Arcanum.
-- Запускать, а потом ставить и обновлять несколько игр; у каждой своя обложка и цвет кнопок.
-- Обновление — по желанию: на старой версии всегда можно играть, сохранения оно не трогает.
-- Игра запускается без интернета.
-- Оригинал игроку нужен свой. В его папку ничего не пишется.
-- Лаунчер и его тексты — на русском и английском.
-- Игрок скачивает установочный пакет. Сначала Windows, потом Linux; всё системное собрано в одном крейте.
+- The purpose: make it easy to update the game and to collect feedback about it.
+- The game is the remake of Arcanum. The code knows it only by its [port](docs/port.md), so another game could be added, but none is planned.
+- Updates are the player's choice: the old version can always be played, and an update does not touch the saves.
+- The game starts without the internet.
+- The player needs their own copy of the original. Nothing is written into its folder.
+- The launcher speaks English and Russian.
+- The player downloads an installer: for Windows first, for Linux later. Everything that belongs to the system is in one crate.
 
-Вне первой версии: учётные записи, облачные сохранения, статистика, совместная игра, каталог чужих модов.
+Outside the first version: accounts, cloud saves, statistics, multiplayer, a catalogue of mods.
 
-## Крейты
+## Crates
 
-Зависимости идут только вниз.
+Dependencies go only downwards.
 
-| Крейт | Что делает | Может использовать |
+| Crate | What it does | May use |
 | --- | --- | --- |
-| `core` | порт, версия, состояния карточки, переходы, все слова ru и en, письмо отзыва | — |
-| `platform` | папки, реестр, GOG и Steam, язык и шрифты Windows, запуск программ | `core` |
-| `engine` | выполняет дела в фоновых потоках: поиск, запуск, отзыв, настройки | `core`, `platform` |
-| `ui` | рисует окно и сообщает, что сделал игрок | `core` |
-| `app` | программа `launcher`: связывает части, рисует кадры без окна | все |
-| `xtask` | проверки, кадры, сборка готовой папки | `core` |
+| `core` | the port, versions, the states of the card, transitions, all words in both languages, the feedback letter | — |
+| `platform` | folders, the registry, GOG and Steam, the language and fonts of Windows, starting programs | `core` |
+| `engine` | does the work on background threads: the search, the start, feedback, settings | `core`, `platform` |
+| `ui` | draws the window and tells what the player did | `core` |
+| `app` | the program `launcher`: joins the parts, draws frames without a window | all |
+| `xtask` | checks, frames, the folder ready to be started | `core` |
 
-## Данные идут в одну сторону
+## Data goes one way
 
 ```text
-игрок ─► ui ──Msg──► core::Model::update ──Task──► engine ──Event──► core ─► ui
+player ─► ui ──Msg──► core::Model::update ──Task──► engine ──Event──► core ─► ui
 ```
 
-- `ui` показывает `Model` и отдаёт `Msg`. Сам ничего не решает.
-- `Model::update` меняет состояние и возвращает список дел (`Task`).
-- `engine` делает их и сообщает, что вышло (`Event`). Окно поиска, запуска и записи отзыва не ждёт.
-- Окно выбора папки открывает `app`: ему нужен хозяин — окно лаунчера.
+- `ui` shows the `Model` and gives out `Msg`. It decides nothing.
+- `Model::update` changes the state and returns the work to do (`Task`).
+- `engine` does it and says what came of it (`Event`). The window does not wait for the search, the game or the writing of feedback.
+- The dialog that asks for a folder is opened by `app`: it needs the launcher's window as its owner.
 
-## Состояние карточки
+## States of the card
 
-`Game::card` превращает известное об игре в состояние, `Card::deeds` — в кнопки. Обе функции чистые.
+`Game::card` turns what is known of the game into a state, `Card::deeds` turns the state into buttons. Both are pure functions.
 
-| Состояние | Кнопки | Строка под описанием |
+| State | Buttons | The line under the description |
 | --- | --- | --- |
-| `Looking` | «Поиск…», не нажимается | ищем оригинал |
-| `NoOriginal` | «Указать папку» | оригинал не найден |
-| `NotInstalled` | «Установить» | откуда оригинал; пока ставить неоткуда, кнопка выключена |
-| `Loading` | «Отмена» | полоса и проценты |
-| `Ready` | «Играть» | версия |
-| `Newer` | «Играть» и «Обновить до …» | какая версия вышла |
-| `Unchecked` | «Играть» | обновления не проверены |
-| `Running` | «Запущена», не нажимается | версия |
+| `Looking` | "Searching…", off | looking for the original |
+| `NoOriginal` | "Choose folder" | the original is not found |
+| `NotInstalled` | "Install" | where the original is from; while there is nowhere to install from, the button is off |
+| `Loading` | "Cancel" | a bar and per cent |
+| `Ready` | "Play" | the version |
+| `Newer` | "Play" and "Update to …" | which version is out |
+| `Unchecked` | "Play" | updates were not checked |
+| `Running` | "Running", off | the version |
 
-Беда (`Trouble`: игра упала, не запустилась, не та папка, загрузка оборвалась) — это строка, а не состояние: кнопки она не отнимает.
+A trouble (`Trouble`: the game crashed or did not start, a wrong folder, a broken download) is a line, not a state: it takes no
+button away.
 
-## Папка лаунчера
+## The launcher's folder
 
-`home` рядом с программой, если она там есть, иначе `%LOCALAPPDATA%\Launcher`.
+`home` beside the program if it is there, otherwise `%LOCALAPPDATA%\Launcher`.
 
 ```text
 home/
-├─ settings.toml                 язык, выбранные папки оригинала; не прочёлся — копия в settings.bad
-├─ launcher.log                  журнал лаунчера, при каждом запуске новый
-├─ games/arcanum/0.1.0/          версия игры: программа и game.toml
-├─ data/arcanum/saves/           сохранения и настройки игры
-├─ data/arcanum/logs/            game.log и game-before.log — прошлый запуск
-└─ reports/0001/                 отзыв: letter.txt, журнал, сохранение
+├─ settings.toml                 the language, the chosen folder of the original; if unreadable, copied to settings.bad
+├─ launcher.log                  the launcher's log, new at every start
+├─ games/arcanum/0.1.0/          a version of the game: the program and game.toml
+├─ data/arcanum/saves/           saves and settings of the game
+├─ data/arcanum/logs/            game.log, and game-before.log of the run before
+└─ reports/0001/                 feedback: letter.txt, the logs, the save
 ```
 
-Если версий несколько, запускается старшая.
+Of several versions the newest is started.
 
-## Правила
+## Rules
 
-| Правило | Как проверяется |
+| Rule | Checked by |
 | --- | --- |
-| `core` без диска, сети, программ, потоков, часов и журнала | `cargo xtask canon` |
-| `ui` без диска, сети и программ | `cargo xtask canon` |
-| системное — только в `platform` | `cargo xtask canon` |
-| крейт использует только крейты ниже | `cargo xtask canon` |
-| цвета — только в `ui/src/theme.rs`, слова — только в `core/src/words.rs` и в файлах порта | `cargo xtask canon` |
-| слово есть в обоих языках | сборка и тест |
-| ничего не печатается: `log::*` | `cargo xtask canon` |
-| `unsafe` запрещён | сборка |
-| имя пользователя Windows убирается из приложенного журнала | тест |
-| текст отзыва в журнал лаунчера не пишется | глазами |
-| обновление не отнимает «Играть» | тест |
+| `core` has no disk, network, programs, threads, clock or log | `cargo xtask canon` |
+| `ui` has no disk, network or programs | `cargo xtask canon` |
+| what belongs to the system is only in `platform` | `cargo xtask canon` |
+| a crate uses only the crates below it | `cargo xtask canon` |
+| colours only in `ui/src/theme.rs` and the port, words only in `core/src/words.rs` and the port | `cargo xtask canon` |
+| every word is in both languages | the build and a test |
+| documents are in English | `cargo xtask canon` |
+| nothing prints: `log::*` only | `cargo xtask canon` |
+| no `unsafe` | the build |
+| the Windows user name is taken out of the attached logs | a test |
+| the text of feedback is not written to the launcher's log | by eye |
+| an update never takes "Play" away | a test |
 
-Когда появится загрузка: без проверенной подписи и контрольной суммы ничего не распаковывается и не запускается.
+Once there are downloads: nothing is unpacked or started before its signature and checksum are verified.

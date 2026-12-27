@@ -1,12 +1,12 @@
-# 0002. Rust и egui, потоки без async
+# 0002. Rust and egui, threads without async
 
-**Дата:** 2026-12-27.
+**Date:** 2026-12-27.
 
-Окно — `eframe`/`egui` (OpenGL), остальное — `rfd` (выбор папки), `image` (png), `serde` и `toml`, `winreg`, `log`.
-Фоновая работа — обычные потоки и канал.
+The window is `eframe`/`egui` (OpenGL). The rest: `rfd` (choosing a folder), `image` (png), `serde` and `toml`, `winreg`, `log`.
+Work in the background goes on plain threads and a channel.
 
-**Почему.** Тот же язык, что у игры; одна программа около 11 МБ, браузерный движок не нужен. На egui сделан и лаунчер ArtCraft,
-на который хотели быть похожи. Дел в фоне единицы, async ради них не нужен.
+**Why.** The same language as the game; one program of about 11 MB that needs no browser engine. ArtCraft's launcher, which was the model,
+is made with egui too. There are only a few things to do in the background, not enough to need async.
 
-**Следствия.** Рамка окна, меню и поля свои, рисуются в `ui`. Кадры для проверки рисует процессор. Новая библиотека — после вопроса
-пользователю.
+**What follows.** The frame of the window, the menus and the fields are our own, drawn in `ui`. Frames for checking are drawn by the
+processor. A new library is added only after asking the owner.

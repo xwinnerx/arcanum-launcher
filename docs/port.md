@@ -1,22 +1,22 @@
-# Договор порта
+# The contract with the game
 
-Как игра подключается к лаунчеру и что она обязана уметь. Больше лаунчер об игре ничего не знает.
+How the game is attached to the launcher and what it must be able to do. The launcher knows nothing else about it.
 
-## Файлы порта
+## Files of the port
 
-Папка `ports/<id>/`, она вшивается в программу. Новая игра — новая папка и строка в списке `PORTS` (`crates/app/src/ports.rs`).
+The folder `ports/<id>/` is built into the program and named in the list `PORTS` (`crates/app/src/ports.rs`).
 
-| Файл | Что в нём |
+| File | What is in it |
 | --- | --- |
-| `port.toml` | имя, описание и авторы на ru и en, цвета кнопки, по каким файлам узнать оригинал, номера в GOG и Steam |
-| `news.toml` | что нового, свежее сверху; первые две записи видны на главном экране |
-| `cover.png` | обложка; у Arcanum — кадр её меню 1920×1200 |
+| `port.toml` | name, description and credits in both languages, colours of the button, the files the original is known by, its numbers in GOG and Steam |
+| `news.toml` | what is new, the newest first; the first two entries stand on the main page |
+| `cover.png` | the cover: a frame of the game's menu, 1920×1200 |
 
-Лишнее поле, пропавший язык или неверный цвет — ошибка чтения, её ловит тест.
+An extra field, a missing language or a wrong colour is an error of reading, and a test catches it.
 
-## Версия игры
+## A version of the game
 
-`home/games/<id>/<версия>/game.toml` лежит рядом с программой и говорит, как её запустить:
+`home/games/<id>/<version>/game.toml` lies beside the program and says how to start it:
 
 ```toml
 version = "0.1.0"
@@ -28,19 +28,19 @@ args = ["game", "--game", "{original}", "--saves", "{saves}"]
 env = { ARC_HD_ART = "{app}/hd", ARC_HD_WORLD = "", ARC_HD_MOVIES = "" }
 ```
 
-`{app}` — папка этой версии, `{original}` — оригинал игрока, `{saves}` — папка сохранений.
+`{app}` is the folder of this version, `{original}` the player's copy of the original, `{saves}` the folder of the saves.
 
-## Что обязана уметь игра
+## What the game must be able to do
 
-| Требование | Arcanum |
+| Requirement | Arcanum |
 | --- | --- |
-| принимает путь к оригиналу и только читает его | `--game` |
-| пишет сохранения и настройки в указанную папку | `--saves` |
-| запускается из любой папки | проверяется кадром меню: [testing.md](testing.md#что-чем-проверяется) |
-| ошибки пишет в stderr, код 0 только при обычном выходе | да |
-| у сохранений есть номер формата | пишет 2, читает 1 и 2 |
-| пути к графике и роликам задаются, без них игра идёт | `ARC_HD_ART`, `ARC_HD_WORLD`, `ARC_HD_MOVIES`; пустое значение — без них |
-| запускается на чистой Windows | нет: нужна сборка с вшитой библиотекой C |
-| принимает слой данных поверх оригинала (перевод, моды) | нет |
+| takes the path of the original and only reads it | `--game` |
+| writes saves and settings to a given folder | `--saves` |
+| starts from any folder | checked by a frame of its menu: [testing.md](testing.md#what-checks-what) |
+| writes errors to stderr, exits with 0 only when it ended normally | yes |
+| the format of its saves has a number | writes 2, reads 1 and 2 |
+| the paths of pictures and movies can be given; it runs without them | `ARC_HD_ART`, `ARC_HD_WORLD`, `ARC_HD_MOVIES`; empty means none |
+| starts on a clean Windows | no: it has to be built with the C library inside |
+| accepts a layer of data over the original (translation, mods) | no |
 
-`cargo xtask dist` ставит в эти переменные папки `../arcanum/hd-assets`: такая сборка годится только для этого компьютера.
+`cargo xtask dist` puts the folders of `../arcanum/hd-assets` into these variables: such a build works on this computer only.

@@ -1,10 +1,10 @@
-# Решения и причины
+# Decisions and their reasons
 
-Одно решение — один файл: что решили, почему, что из этого следует. Пересмотренное решение меняется в своём файле.
+One decision, one file: what was decided, why, and what follows from it. A decision that is revised is changed in its own file.
 
-| № | Решение |
+| No. | Decision |
 | --- | --- |
-| [0001](0001-separate-project.md) | Лаунчер — отдельный проект рядом с игрой |
-| [0002](0002-rust-and-egui.md) | Rust и egui, потоки без async |
-| [0003](0003-updates-by-wish.md) | Обновление по желанию |
-| [0004](0004-own-copy-of-the-original.md) | Оригинал у игрока свой |
+| [0001](0001-separate-project.md) | The launcher is a project of its own beside the game |
+| [0002](0002-rust-and-egui.md) | Rust and egui, threads without async |
+| [0003](0003-updates-by-wish.md) | Updates are the player's choice |
+| [0004](0004-own-copy-of-the-original.md) | The player has their own copy of the original |

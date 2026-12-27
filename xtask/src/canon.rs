@@ -79,6 +79,16 @@ pub fn check(root: &Path) -> Done {
             search(name, &file, &text, &mut wrong);
         }
     }
+    for file in documents(root) {
+        let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        if let Some(line) = text.lines().position(russian) {
+            wrong.push(format!(
+                "{}:{}: documents are in English",
+                file.display(),
+                line + 1
+            ));
+        }
+    }
     if wrong.is_empty() {
         println!("canon: ok");
         return Ok(());
@@ -116,7 +126,7 @@ fn search(name: &str, file: &Path, text: &str, wrong: &mut Vec<String>) {
             wrong.push(format!("{at}: {}: {}", rule.why, line.trim()));
         }
         let words = name == "ui" || (name == "app" && !file.ends_with("shots.rs"));
-        if words && line.contains('"') && line.chars().any(|c| ('а'..='я').contains(&c)) {
+        if words && line.contains('"') && russian(line) {
             let at = format!("{}:{}", file.display(), number + 1);
             wrong.push(format!(
                 "{at}: words live in core/src/words.rs: {}",
@@ -126,13 +136,37 @@ fn search(name: &str, file: &Path, text: &str, wrong: &mut Vec<String>) {
     }
 }
 
+fn russian(line: &str) -> bool {
+    line.chars()
+        .any(|c| ('а'..='я').contains(&c) || ('А'..='Я').contains(&c))
+}
+
+/// The documents of the project: those beside its Cargo.toml and all of docs/.
+fn documents(root: &Path) -> Vec<PathBuf> {
+    let beside = fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path());
+    let mut files: Vec<PathBuf> = beside.filter(|path| path.is_file()).collect();
+    files.extend(all_files(&root.join("docs")));
+    files.retain(|file| file.extension().is_some_and(|x| x == "md"));
+    files
+}
+
 fn sources(folder: &Path) -> Vec<PathBuf> {
+    let mut files = all_files(folder);
+    files.retain(|file| file.extension().is_some_and(|x| x == "rs") && !file.ends_with("tests.rs"));
+    files
+}
+
+fn all_files(folder: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.is_dir() {
-            files.extend(sources(&path));
-        } else if path.extension().is_some_and(|x| x == "rs") && !path.ends_with("tests.rs") {
+            files.extend(all_files(&path));
+        } else {
             files.push(path);
         }
     }

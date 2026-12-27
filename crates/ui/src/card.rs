@@ -230,7 +230,7 @@ fn buttons(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: 
             Deed::Play => words.play.to_owned(),
             Deed::Update(version) => words.update_to(version),
         };
-        // «Play» is one button wherever it stands
+        // "Play" is one button wherever it stands
         let what = match deed {
             Deed::ChooseFolder => "folder",
             Deed::Install => "install",

@@ -1,28 +1,29 @@
-# Внешний вид
+# The look
 
-Каркас тёмный и нейтральный, игра приносит обложку и цвет кнопки. Расположение у всех игр одно: карточки, выбор пользователя.
+The frame is dark and neutral; the game brings the cover and the colour of the button. The layout is a shelf of cards, chosen by the
+owner.
 
-## Значения
+## Values
 
-Код берёт их из `crates/ui/src/theme.rs` и из `port.toml`; здесь — для чтения без кода.
+The code takes them from `crates/ui/src/theme.rs` and `port.toml`; here they are for reading without the code.
 
-| Что | Значение |
+| What | Value |
 | --- | --- |
-| фон, панель, панель под мышью, рамка | `#0F1014`, `#17191F`, `#1F222A`, `#2B2F39` |
-| текст, приглушённый | `#EAE7E1`, `#9A9CA4` |
-| ошибка, удача, внимание | `#E5604D`, `#5DBB7B`, `#E0A843` |
-| кнопка Arcanum: обычная, под мышью, нажата, буквы | `#D08A62`, `#FFDC82`, `#AD7350`, `#1C0C04` |
-| шрифт | Segoe UI, читается из Windows и с лаунчером не раздаётся |
-| скругление | кнопки 6, карточки 10 |
-| окно | 1280×800, не меньше 960×600; верхняя полоса 56 |
-| карточка | высота 424, ширина от 340; в ряд сколько влезает, ниже — прокрутка |
+| background, panel, panel under the mouse, line | `#0F1014`, `#17191F`, `#1F222A`, `#2B2F39` |
+| text, muted text | `#EAE7E1`, `#9A9CA4` |
+| error, success, attention | `#E5604D`, `#5DBB7B`, `#E0A843` |
+| the button of Arcanum: at rest, under the mouse, pressed, its letters | `#D08A62`, `#FFDC82`, `#AD7350`, `#1C0C04` |
+| font | Segoe UI, read from Windows and not shipped with the launcher |
+| rounding | buttons 6, cards 10 |
+| window | 1280×800, at least 960×600; the bar on top 56 |
+| card | 424 high, at least 340 wide; as many in a row as fit, the rest by scrolling |
 
-## Правила
+## Rules
 
-- На карточке и в окне — одна главная кнопка.
-- «Обновить» и «Обновить лаунчер» видны, только когда есть новая версия.
-- Если действие пока невозможно, кнопка выключена и рядом сказано почему.
-- Ошибка говорит, что случилось, простыми словами.
-- Всё доступно с клавиатуры: Tab, Enter, Esc.
-- Окно 1280×720 показывает главный экран без прокрутки.
-- Обложка — меню игры с надписями; новых картинок без просьбы не рисовать.
+- One main button on a card and in a window.
+- "Update" and "Update launcher" are seen only when there is a newer version.
+- When something cannot be done yet, its button is off and the reason stands beside it.
+- An error says what happened, in plain words.
+- Everything can be reached by the keyboard: Tab, Enter, Esc.
+- A window of 1280×720 shows the main page without scrolling.
+- The cover is the game's menu with its labels; no new pictures are drawn unasked.

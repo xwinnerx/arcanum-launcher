@@ -75,7 +75,7 @@ pub struct Game {
     pub trouble: Option<Trouble>,
 }
 
-/// The state of the card (ARCHITECTURE.md, «Состояние игры»).
+/// The state of the card (ARCHITECTURE.md, "States of the card").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Card {
     Looking,
