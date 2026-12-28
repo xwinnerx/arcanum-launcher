@@ -223,6 +223,26 @@ fn without_a_connection_the_feedback_is_kept() {
     assert!(stage.is_waiting("0001") && stage.report("0001/letter.txt").is_file());
 }
 
+/// The list was on the disk under its first name, and the power went before it had the other.
+#[test]
+fn feedback_that_a_power_cut_left_half_named_is_sent() {
+    let taker = Taker::new(Way::Says("full"));
+    let stage = stage("mail-cut", &taker.address);
+    for _ in 0..2 {
+        assert!(stage.send(draft()).is_err());
+    }
+    let list = |number: &str| stage.report(number).join("to-send.toml");
+    for number in ["0001", "0002"] {
+        fs::rename(list(number), list(number).with_extension("new")).unwrap();
+    }
+    fs::write(list("0002").with_extension("new"), "id = \"half").unwrap();
+    let (home, ports) = (stage.engine.0.home.clone(), stage.engine.0.ports.clone());
+    let online = Online::default();
+    let version = "0.1.0".parse().unwrap();
+    Engine::new(home, ports, version, Beside::default(), online, |_| ());
+    assert!(stage.is_waiting("0001") && !stage.is_waiting("0002"));
+}
+
 #[test]
 fn what_is_not_taken_is_kept() {
     let taker = Taker::new(Way::Says("full"));

@@ -90,18 +90,18 @@ impl Engine {
         folder: &Path,
     ) -> io::Result<Vec<(String, String)>> {
         let mut files = vec![];
-        fs::write(folder.join("letter.txt"), letter)?;
+        write(&folder.join("letter.txt"), &mut letter.as_bytes())?;
         for (log, field) in self.logs(at).into_iter().zip(["log", "log_before"]) {
             if draft.log && log.is_file() {
                 let text = anonymous(&end_of(&log)?, &system::profile());
                 let name = log.file_name().unwrap_or_default();
-                fs::write(folder.join(name), text)?;
+                write(&folder.join(name), &mut text.as_bytes())?;
                 files.push((field.to_owned(), name.to_string_lossy().into_owned()));
             }
         }
         if let Some((save, _)) = draft.save.then(|| self.last_save(at)).flatten() {
             let name = save.file_name().unwrap_or_default();
-            fs::copy(&save, folder.join(name))?;
+            write(&folder.join(name), &mut File::open(&save)?)?;
             files.push(("save".to_owned(), name.to_string_lossy().into_owned()));
         }
         Ok(files)
@@ -212,12 +212,34 @@ fn long(folder: &Path) -> u64 {
         .sum()
 }
 
+/// It is on the disk for sure when this ends, for a power cut too.
+fn write(file: &Path, what: &mut impl io::Read) -> io::Result<()> {
+    let mut new = File::create(file)?;
+    io::copy(what, &mut new)?;
+    new.sync_all()
+}
+
 /// Written last: with it the folder is ready to be sent.
 fn put(folder: &Path, parcel: Parcel) -> io::Result<()> {
-    crate::put(
-        &folder.join(TO_SEND),
-        &parcel.write().map_err(io::Error::other)?,
-    )
+    let text = parcel.write().map_err(io::Error::other)?;
+    crate::put(&folder.join(TO_SEND), &text)?;
+    crate::name_for_sure(folder);
+    Ok(())
+}
+
+/// A list that was written whole and has not come to its name, for the power went. Asked for before anything else is done.
+pub(crate) fn finish(reports: &Path) {
+    for folder in fs::read_dir(reports).into_iter().flatten().flatten() {
+        let list = folder.path().join(TO_SEND);
+        let new = list.with_extension("new");
+        let is_whole = fs::read_to_string(&new).is_ok_and(|text| Parcel::read(&text).is_ok());
+        if is_whole
+            && !list.exists()
+            && let Err(e) = fs::rename(&new, &list)
+        {
+            log::warn!("{}: {e}", new.display());
+        }
+    }
 }
 
 /// No other feedback has it, on this computer or on another, and it tells nothing of either.

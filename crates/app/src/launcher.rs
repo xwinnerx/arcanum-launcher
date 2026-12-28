@@ -294,8 +294,13 @@ impl Launcher {
                 Task::Keep(mine) if self.taken.is_none() => {
                     // another launcher may have written its own since: only the language is this window's
                     let now = settings(&self.home);
-                    let lang = mine.lang;
-                    self.engine.run(Task::Keep(Settings { lang, ..now }));
+                    if now.unread {
+                        // what the other one has written would be lost, and this window has no place to tell of it
+                        log::warn!("settings: they cannot be read, the language is not kept");
+                    } else {
+                        let lang = mine.lang;
+                        self.engine.run(Task::Keep(Settings { lang, ..now }));
+                    }
                 }
                 task => self.engine.run(task),
             }

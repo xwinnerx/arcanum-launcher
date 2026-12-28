@@ -58,7 +58,7 @@ It installs into your own folder and needs no administrator rights for that. Sav
 
 ### Linux
 
-1. Download the file, unpack it and open `winner-remake`, then press "Install". It works in X11 and Wayland.
+1. Download the file, unpack it and open `winner-remake`, then press "Install". It is made for X11 and Wayland.
 2. It is in the menu of programs then. The original is found where Steam (with Proton) and Heroic put it, or you choose its folder.
 3. The movies of the game are played by `ffmpeg` of your system: install it if they do not come (`sudo apt install ffmpeg`).
 4. To remove it: "Settings" of the launcher, or its entry in the menu under the right button.

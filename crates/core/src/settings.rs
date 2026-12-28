@@ -19,6 +19,9 @@ pub struct Settings {
     /// The version the player went back to; of a game that is not here the newest is played.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub versions: BTreeMap<String, Version>,
+    /// The file is there, but could be neither read nor copied: these are not what it holds, and it is not to be written over.
+    #[serde(skip)]
+    pub unread: bool,
 }
 
 impl Settings {

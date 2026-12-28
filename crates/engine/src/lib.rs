@@ -27,7 +27,7 @@ use launcher_platform::installed::Place;
 use launcher_platform::{Home, original, run, system};
 
 use crate::install::{BEFORE, Failed, Source, lies_in};
-use crate::patience::{LONG, shortly};
+use crate::patience::{BLINK, LONG, patiently, shortly};
 use crate::setup::Beside;
 pub use crate::web::Online;
 use crate::web::{LIST, Web};
@@ -49,6 +49,8 @@ struct Inside {
     lists: Mutex<()>,
     /// Held by who sends feedback: the same must not go twice at once.
     mail: Mutex<()>,
+    /// The settings that could not be read at the start lie in `settings.bad` now.
+    aside: AtomicBool,
     /// For each game: held by who starts it or waits for its end.
     turns: Vec<Turn>,
     /// What was left of the last update of the launcher is cleared away.
@@ -75,12 +77,14 @@ impl Engine {
         say: impl Fn(Event) + Send + Sync + 'static,
     ) -> Engine {
         sweep(&home, &ports);
+        reports::finish(&home.reports());
         forget_old(&home.parts());
         Engine(Arc::new(Inside {
             web: Web::new(online.keys.clone(), launcher),
             online,
             lists: Mutex::default(),
             mail: Mutex::default(),
+            aside: AtomicBool::default(),
             tidy: Once::new(),
             home,
             stops: ports.iter().map(|_| Mutex::default()).collect(),
@@ -97,7 +101,7 @@ impl Engine {
     pub fn run(&self, task: Task) {
         // in the order they come, not to write an old choice over a new one
         if let Task::Keep(settings) = &task {
-            if let Err(e) = keep(&self.0.home, settings) {
+            if let Err(e) = self.keep(settings, BLINK) {
                 log::warn!("settings: {e}");
                 self.say(Event::NotKept(system::why(&e)));
             }
@@ -117,6 +121,21 @@ impl Engine {
                 std::thread::spawn(move || engine.work(task));
             }
         }
+    }
+
+    /// Written aside and put in place whole: a launcher stopped halfway leaves the old ones. The window waits for it, so not for long.
+    fn keep(&self, settings: &Settings, long: Duration) -> io::Result<()> {
+        let file = self.0.home.settings();
+        let never = AtomicBool::new(false);
+        if settings.unread && !self.0.aside.load(Ordering::Relaxed) {
+            let copied = patiently(long, &never, || fs::copy(&file, file.with_extension("bad")));
+            match copied {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => self.0.aside.store(true, Ordering::Relaxed),
+            }
+        }
+        let text = settings.write().map_err(io::Error::other)?;
+        patiently(long, &never, || put(&file, &text))
     }
 
     fn stop(&self, at: usize) -> impl std::ops::DerefMut<Target = Arc<AtomicBool>> {
@@ -705,45 +724,54 @@ fn chosen_of(home: &Home, game: &str) -> Option<PathBuf> {
 }
 
 /// The settings on the disk; those of a first start when there are none. A file that cannot be read is put aside as `settings.bad`: the
-/// next choice of the player is written over it.
+/// next choice of the player is written over it. When it cannot be copied either, that is told by `unread`.
 pub fn settings(home: &Home) -> Settings {
     let file = home.settings();
-    let mut text = fs::read_to_string(&file);
-    // a program that looks through new files holds one for a moment
-    for _ in 0..5 {
-        match &text {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                std::thread::sleep(Duration::from_millis(100));
-                text = fs::read_to_string(&file);
-            }
-            _ => break,
-        }
-    }
-    let read = match text {
+    let never = AtomicBool::new(false);
+    let read = match patiently(BLINK, &never, || fs::read_to_string(&file)) {
         Ok(text) => Settings::read(&text),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Settings::default()),
         Err(e) => Err(e.to_string()),
     };
     read.unwrap_or_else(|e| {
         log::warn!("settings: {e}");
-        let _ = fs::copy(&file, file.with_extension("bad"));
-        Settings::default()
+        let bad = file.with_extension("bad");
+        match fs::copy(&file, &bad) {
+            // it was only held, and has been let go since
+            Ok(_) => (fs::read_to_string(&bad).ok())
+                .and_then(|text| Settings::read(&text).ok())
+                .unwrap_or_default(),
+            Err(e) => {
+                log::warn!("settings.bad: {e}");
+                Settings {
+                    unread: true,
+                    ..Settings::default()
+                }
+            }
+        }
     })
 }
 
-/// Written aside and put in place whole: a launcher stopped halfway leaves the old ones.
-fn keep(home: &Home, settings: &Settings) -> io::Result<()> {
-    put(
-        &home.settings(),
-        &settings.write().map_err(io::Error::other)?,
-    )
-}
-
+/// Written aside and put in place whole, when it is on the disk for sure: after a power cut there is the old one or the new one.
 fn put(file: &Path, text: &str) -> io::Result<()> {
     fs::create_dir_all(file.parent().unwrap_or(file))?;
     let aside = file.with_extension("new");
-    fs::write(&aside, text)?;
-    fs::rename(aside, file)
+    let mut new = File::create(&aside)?;
+    new.write_all(text.as_bytes())?;
+    new.sync_all()?;
+    // an open file may not be given another name in Windows
+    drop(new);
+    fs::rename(aside, file)?;
+    name_for_sure(file);
+    Ok(())
+}
+
+/// A new name is in the folder above it, which Linux and macOS write down when they like. Windows does not open a folder so, and needs none
+/// of it. What cannot be done here is no fault: the file itself is there.
+fn name_for_sure(file: &Path) {
+    if let Some(folder) = file.parent().and_then(|folder| File::open(folder).ok()) {
+        let _ = folder.sync_all();
+    }
 }
 
 /// Clears away what a launcher closed halfway has left. It may be thousands of files, and the window waits: they are moved away at once

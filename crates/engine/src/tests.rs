@@ -444,6 +444,69 @@ fn settings_outlive_the_launcher() {
     assert_eq!(aside.unwrap(), "lang = 7");
 }
 
+/// A file of settings that is there and cannot be read is not written over: what the player had chosen is in it. A folder in its place is a
+/// file no one can read, in every system.
+#[test]
+fn settings_that_could_not_be_read_are_not_lost() {
+    let stage = Stage::new("settings-held");
+    let file = stage.engine.0.home.settings();
+    fs::create_dir_all(&file).unwrap();
+    let read = settings(&stage.engine.0.home);
+    assert!(read.unread);
+    let mine = Settings {
+        lang: Some(Lang::En),
+        ..read
+    };
+    stage.engine.run(Task::Keep(mine.clone()));
+    assert!(matches!(stage.next(), Event::NotKept(_)));
+    assert!(file.is_dir());
+    // whoever held it has let it go
+    fs::remove_dir(&file).unwrap();
+    let old = "lang = \"ru\"\n[originals]\narcanum = \"/games/arcanum\"\n";
+    fs::write(&file, old).unwrap();
+    let bad = file.with_extension("bad");
+    stage.engine.run(Task::Keep(mine.clone()));
+    assert_eq!(fs::read_to_string(&bad).unwrap(), old);
+    assert_eq!(settings(&stage.engine.0.home).lang, Some(Lang::En));
+    // and the copy is not written over by the next choice
+    stage
+        .engine
+        .run(Task::Keep(Settings { lang: None, ..mine }));
+    assert_eq!(fs::read_to_string(&bad).unwrap(), old);
+    assert_eq!(settings(&stage.engine.0.home).lang, None);
+}
+
+/// The antivirus holds the file for a moment just when the player chooses.
+#[test]
+#[cfg(windows)]
+fn settings_that_are_held_for_a_moment_are_kept() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let stage = Stage::new("settings-moment");
+    let home = &stage.engine.0.home;
+    stage.engine.run(Task::Keep(Settings::default()));
+    let new = home.settings().with_extension("new");
+    let held = File::options()
+        .read(true)
+        .share_mode(0)
+        .open(home.settings())
+        .unwrap();
+    let gone = std::thread::spawn(move || {
+        // it is let go only when the new ones wait to take its place
+        while !new.exists() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(150));
+        drop(held);
+    });
+    let mine = Settings {
+        lang: Some(Lang::En),
+        ..Settings::default()
+    };
+    stage.engine.keep(&mine, crate::patience::LONG).unwrap();
+    gone.join().unwrap();
+    assert_eq!(settings(home), mine);
+}
+
 /// The game `cargo xtask dist` has put beside the launcher, started the way "Play" starts it, but told to draw its menu to a file.
 #[test]
 #[ignore = "needs dist/ and the original on this computer"]

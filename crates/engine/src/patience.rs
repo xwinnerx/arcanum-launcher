@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 use launcher_core::model::Why;
 use launcher_platform::system;
 
+/// For what the window itself waits for.
+pub(crate) const BLINK: Duration = Duration::from_millis(500);
+
 /// For what the player waits for with a button pressed.
 pub(crate) const SHORT: Duration = Duration::from_secs(3);
 
