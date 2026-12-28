@@ -24,7 +24,7 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 Seen only on the screen; the owner checks it. Tried by the owner on 2026-12-27, launcher 0.1.4 from `dist/setup` with version 0.2.0 of the
 game: it installs, the game starts, the pictures and movies are there, and after it ends the card is ready again. Left:
 
-- The world of version 0.2.0 with its pictures: the log of that start ends in the menu.
+- The world with its pictures, and version 0.4.0 in Russian, chosen in the options of its main menu: only frames without a window were looked at.
 - The window is moved, stretched by its edges and maximised without covering the taskbar.
 - An update: "Update to …", the bar, Play of the new version, and the way back in the menu of the card.
 - The line in "Apps" with its icon, and removing the launcher there.
@@ -61,8 +61,6 @@ player's own folder, which needs none; sending goes out over HTTPS, which needs 
 3. **A package for Linux.** The owner wants one file for Unix too. First build and check the game there: it has code for systems other
    than Windows, but there is no record of a Linux build. The launcher needs its own folders, search for the original, font and opening of
    folders for Linux (`platform`), and words without "Windows".
-4. **The Russian translation of the game** by a tick on the card. The game has to accept a layer of data over the original; that is work
-   in its own project.
 
 Later: mods as add-ons, a site, multiplayer.
 
@@ -74,7 +72,6 @@ Later: mods as add-ons, a site, multiplayer.
   the name alone; that of Microsoft is for persons in the USA and Canada only. None of them takes the warning of SmartScreen away at once.
 - The licence of the game.
 - Whether a package for macOS is needed: it takes a Mac to build and check it.
-- The names of the translators for the credits: the translation may be given away only if they are named.
 
 ## Before anything is public
 

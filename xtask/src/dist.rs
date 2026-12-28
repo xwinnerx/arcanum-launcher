@@ -8,12 +8,13 @@ use std::path::{Path, PathBuf};
 use launcher_core::build::{Build, Run, Version};
 use launcher_core::{NAME, OWN};
 
-use crate::{Done, cargo_with, licences, pack};
+use crate::{Done, cargo_with, language, licences, pack};
 
 /// The game built beside this project, and the enlarged pictures and movies it takes from there.
 pub const PROJECT: &str = "../arcanum/arc-dat";
 pub const GAME: &str = "target/release/arc-dat.exe";
 pub const PICTURES: &str = "../arcanum/hd-assets";
+const LANGUAGES: &str = "../arcanum/languages";
 
 pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
     release(&["build"], &[])?;
@@ -263,25 +264,30 @@ fn day(since_1970: u64) -> String {
     format!("{year}-{month:02}-{:02}", doy - (153 * mp + 2) / 5 + 1)
 }
 
-/// The variables that show the game where the pictures of this computer are. A folder that is not there is left out: the game then
-/// draws the original's.
+/// The variables that show the game where the pictures and the languages of this computer are. A folder that is not there is left out:
+/// the game then draws the original's and speaks its own language.
 fn pictures(root: &Path) -> BTreeMap<String, String> {
-    let folder = |name: &str| {
-        let path = std::path::absolute(root.join(PICTURES).join(name)).ok()?;
+    let folder_in = |place: &str, name: &str| {
+        let path = std::path::absolute(root.join(place).join(name)).ok()?;
         path.is_dir()
             .then(|| path.components().collect::<PathBuf>().display().to_string())
     };
+    let folder = |name: &str| folder_in(PICTURES, name);
     let movies: Vec<String> = (["movies/community", "movies/own"].into_iter())
         .filter_map(folder)
         .collect();
     let of = |name| folder(name).unwrap_or_default();
+    // unlike those of the pictures this one may not be empty: the game would not start
+    let languages = folder_in(LANGUAGES, "").map(|folder| (language::PLACE.0, folder));
     [
         ("ARC_HD_ART", of("art")),
         ("ARC_HD_WORLD", of("world")),
         ("ARC_HD_MOVIES", movies.join(";")),
     ]
+    .into_iter()
+    .chain(languages)
     .map(|(name, value)| (name.to_owned(), value))
-    .into()
+    .collect()
 }
 
 #[cfg(test)]

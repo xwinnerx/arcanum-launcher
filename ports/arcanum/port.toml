@@ -37,3 +37,11 @@ en = "Arcanum: Of Steamworks and Magick Obscura — Troika Games, published by S
 [[thanks]]
 who = "FFmpeg"
 what = { ru = "показывает ролики игры, лицензия LGPL 3", en = "plays the movies of the game, licence LGPL 3" }
+
+[[thanks]]
+who = "Philosopher, EB Garamond, Old Standard, Oswald"
+what = { ru = "русские буквы игры, лицензия OFL", en = "the Russian letters of the game, licence OFL" }
+
+[[thanks]]
+who = "Podkova, Monomakh, Marck Script, PT Mono"
+what = { ru = "русские буквы игры, лицензия OFL", en = "the Russian letters of the game, licence OFL" }

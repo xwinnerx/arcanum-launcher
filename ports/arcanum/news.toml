@@ -1,6 +1,16 @@
 # What is new in the game, the newest first. The main page shows the newest, as many as it has room for; the page of news has them all.
 
 [[news]]
+title = { ru = "Arcanum · 28 декабря", en = "Arcanum · 28 December" }
+lines = [
+    { ru = "Русский язык: в главном меню Options, Video, Language", en = "Russian: in the main menu, Options, Video, Language" },
+    { ru = "Перевод ещё вычитывается: странное пишите в отзыв", en = "The Russian is still being read through: tell us what is odd" },
+    { ru = "Слышны семь звуков, которые молчали", en = "Seven sounds that were silent are heard" },
+    { ru = "Ролик начинается, когда готовы его первые кадры", en = "A movie begins when its first pictures are ready" },
+    { ru = "Титры открываются в меню игры", en = "The credits open in the menu of the game" },
+]
+
+[[news]]
 title = { ru = "Arcanum · 27 декабря", en = "Arcanum · 27 December" }
 lines = [
     { ru = "Музыка звучит там же, где в оригинале, и сменяется без обрыва", en = "Music plays where the original has it and changes without a break" },

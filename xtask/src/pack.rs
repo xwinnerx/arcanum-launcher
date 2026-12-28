@@ -24,7 +24,7 @@ pub fn make(root: &Path, version: &str) -> Done {
     raised(version, &before)?;
 
     let game = game::build(root)?;
-    let parts = packs::find(root)?;
+    let parts = packs::find(root, &game)?;
     let after = parts.after(game.committed);
     if !after.is_empty() {
         println!(

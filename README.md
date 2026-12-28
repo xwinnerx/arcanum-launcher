@@ -49,7 +49,7 @@
 
 - **Play**: finds the original (GOG, Steam or a folder the player chooses), starts the game, keeps its log, tells when it crashed.
 - **Install and update**: the launcher asks GitHub what is new when it opens, and downloads when the player presses the button: the game,
-  its enlarged pictures and movies, all but the original. The first time that is about 3.4 GB; it takes 8 GB of room while it is
+  its enlarged pictures and movies, Russian, all but the original. The first time that is about 3.5 GB; it takes 8 GB of room while it is
   installed and 4.5 GB after; an update brings only what has changed. The saves are copied, and the version before can be played again.
 - **Feedback**: sent to the author by a button, with the logs and the last save if the player wants. No account is needed; without a
   connection it is kept and sent another time.

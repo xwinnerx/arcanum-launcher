@@ -3,7 +3,8 @@
 **Date:** 2026-12-27. The libraries `sha2` and `zip` were approved by the owner.
 
 A version of the game is a zip archive with the program. What is large and seldom changes, the enlarged pictures and the movies, lies in
-archives of its own, the packs, which a version names. Beside the archives lies `versions.toml`: the number of each version, the name of
+archives of its own, the packs, which a version names; so does Russian, which is small but may have to be taken back
+([0004](0004-own-copy-of-the-original.md)). Beside the archives lies `versions.toml`: the number of each version, the name of
 its archive, its length and SHA-256, its packs, the oldest launcher that can start it and what is new in it ([the
 format](../port.md#versions-to-be-had)). Both lie in `home/releases/<id>` on the disk, or on the internet
 ([0008](0008-versions-come-from-github-signed.md)).

@@ -62,12 +62,13 @@ lines = [{ ru = "…", en = "…" }]
 The archive holds what lies in the folder of the version and is small: `game.toml`, the program, the licences, and the lists of what the
 pictures were made of (`hd/art/made-of.txt`, `hd/art/menu.txt`, `hd/world/made-of.txt`), without which the game shows none of them. A
 pack is unpacked into the same folder and may not write over anything there. The folder `packs` in it is the launcher's own: what came out
-of each pack. `packs = 6` in `game.toml` says how many go with the version: when the list names fewer, it is not installed. A version with
+of each pack. `packs = 7` in `game.toml` says how many go with the version: when the list names fewer, it is not installed. A version with
 packs needs launcher 0.1.4: one that does not know them would install the game without its pictures. A field the launcher does not know is
 passed by in this list, so that an old launcher still sees there is something newer.
 
-`cargo xtask pack <version>` makes all of it: it builds the game from the last commit of its project and packs `../arcanum/hd-assets` and
-`ext/ffmpeg` ([testing.md](testing.md#the-program-that-plays-the-movies)); `cargo xtask sign arcanum <folder>` signs the list for the
+`cargo xtask pack <version>` makes all of it: it builds the game from the last commit of its project, makes Russian with the tool of that
+same commit (`tools/language.js`, which needs `node`), and packs both with `../arcanum/hd-assets` and `ext/ffmpeg`
+([testing.md](testing.md#the-program-that-plays-the-movies)); `cargo xtask sign arcanum <folder>` signs the list for the
 internet, when every file it names lies there whole and no version in it names the user of this computer.
 
 ## What the game must be able to do
@@ -82,7 +83,8 @@ internet, when every file it names lies there whole and no version in it names t
 | the paths of pictures and movies can be given; it runs without them | `ARC_HD_ART`, `ARC_HD_WORLD`, `ARC_HD_MOVIES`; empty means none |
 | starts on a clean Windows | as `pack` builds it, with the C library inside; not yet tried on another computer |
 | plays movies | with `ffmpeg` and `ffprobe`, which are brought in a pack and named in `ARC_FFMPEG` and `ARC_FFPROBE`; without them it passes the movies by |
-| accepts a layer of data over the original (translation, mods) | no |
+| speaks other languages, each a folder laid over the original | `ARC_LANGUAGES`: the folder they are in; the player chooses in the options of the game. Russian is brought in a pack, with the licences of the typefaces its letters are made after |
+| accepts mods over the original | no |
 
 `cargo xtask dist` puts the folders of this computer into these variables: such a build works here only and is not to be given out. What
 `pack` makes is: it stops when the program or a text beside it names the user of this computer.

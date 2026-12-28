@@ -1,4 +1,5 @@
-//! What is large in the game and seldom changes, in archives of its own: the enlarged pictures, the movies, the program that plays them.
+//! What is large in the game or may be taken back, in archives of its own: the enlarged pictures, the movies, the program that plays them,
+//! the Russian language.
 //! An archive is made anew only when something in it has changed, and the same files always give the same archive: the players do not
 //! bring it again with every version.
 
@@ -15,7 +16,8 @@ use sha2::{Digest as _, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::{Done, dist};
+use crate::game::Game;
+use crate::{Done, dist, language};
 
 /// `ffmpeg` as it is unpacked: a build under the LGPL, whose libraries are files of their own. It is not kept in the project.
 const PLAYER: &str = "ext/ffmpeg";
@@ -35,9 +37,11 @@ pub struct Parts {
     pub env: BTreeMap<String, String>,
 }
 
-/// All there is on this computer.
-pub fn find(root: &Path) -> Result<Parts, String> {
+/// All there is on this computer, and the language made for this very build of the game.
+pub fn find(root: &Path, game: &Game) -> Result<Parts, String> {
     let mut parts = Parts::default();
+    let russian = language::make(root, game)?;
+    parts.packs.insert("russian", russian);
     let pictures = root.join(dist::PICTURES);
     let mut windows = vec![];
     walk(&pictures.join("art"), "hd/art", &mut windows)?;
@@ -62,6 +66,7 @@ pub fn find(root: &Path) -> Result<Parts, String> {
         ("ARC_HD_ART", "{app}/hd/art"),
         ("ARC_HD_WORLD", "{app}/hd/world"),
         ("ARC_HD_MOVIES", ""),
+        language::PLACE,
     ];
 
     let player = root.join(PLAYER);
