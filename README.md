@@ -33,33 +33,39 @@
 </p>
 
 > [!NOTE]
-> The remake itself is not out yet: until it is, the launcher has nothing to install, and there is no need to buy the original for it.
-> Not there yet either: a signature of the program. For Linux and macOS the launcher comes with version 0.1.8. No one has tried it there on a
-> real computer yet. The order of work is in the [plan](docs/plan.md).
+> The launcher is out for Windows, Linux and macOS. The remake itself is not: until it is, the launcher has nothing to install, and there is
+> no need to buy the original for it. On Linux and macOS the launcher is new, and no one has tried it on a real computer yet:
+> [tell us how it went](https://github.com/xwinnerx/arcanum-launcher/issues). The program is not signed yet, so Windows and macOS warn about
+> it. The order of work is in the [plan](docs/plan.md).
 
 ## Install
+
+| Your system | Download from the [latest release](https://github.com/xwinnerx/arcanum-launcher/releases/latest) |
+| --- | --- |
+| Windows 10 and 11 | `winner-remake-<version>-setup.exe` |
+| Linux, 64-bit: Ubuntu 22.04, Debian 12 and newer | `winner-remake-<version>-linux.tar.gz` |
+| macOS 11 and newer, Apple and Intel | `winner-remake-<version>-macos.zip` |
 
 It installs into your own folder and needs no administrator rights for that. Saves, settings and feedback stay when it is removed unless you tick the box.
 
 ### Windows
 
-1. Download `winner-remake-<version>-setup.exe` from [Releases](https://github.com/xwinnerx/arcanum-launcher/releases).
-2. Open it and press "Install". The program is not signed yet, so Windows may warn that its publisher is
+1. Download the file and open it.
+2. Press "Install". The program is not signed yet, so Windows may warn that its publisher is
    unknown, and with Smart App Control on it may not start at all. The page of the release has the SHA-256 of the file: compare it before
    you go on (`Get-FileHash <file>` in PowerShell). Do not turn a protection off for it.
 3. To remove it, open "Apps" in the settings of Windows.
 
 ### Linux
 
-1. Download `winner-remake-<version>-linux.tar.gz`, unpack it and open `winner-remake`, then press "Install". It is for 64-bit computers with
-   Ubuntu 22.04, Debian 12 or newer systems, in X11 and Wayland.
+1. Download the file, unpack it and open `winner-remake`, then press "Install". It works in X11 and Wayland.
 2. It is in the menu of programs then. The original is found where Steam (with Proton) and Heroic put it, or you choose its folder.
 3. The movies of the game are played by `ffmpeg` of your system: install it if they do not come (`sudo apt install ffmpeg`).
 4. To remove it: "Settings" of the launcher, or its entry in the menu under the right button.
 
 ### macOS
 
-1. Download `winner-remake-<version>-macos.zip`, unpack it and open the program. It is not signed by a developer known to Apple, so macOS
+1. Download the file, unpack it and open the program. It is not signed by a developer known to Apple, so macOS
    does not open it. Press "Done", not "Move to Trash".
 2. Within an hour open System Settings → Privacy & Security, go down to "Security" and press "Open Anyway". macOS warns once more and
    asks for the password of your Mac: press the button that opens the program.
@@ -110,8 +116,8 @@ cargo xtask dist
 `dist` puts the launcher and the game together. Saves, settings and feedback live in `dist/home`: **do not delete the `dist` folder**.
 Running `dist` again does not touch them.
 
-`cargo xtask pack 0.2.0` packs the game as a newer version, for the launcher in `dist` to offer it; `cargo xtask update 0.2.0` does the
-same with the launcher itself. All commands are in [docs/testing.md](docs/testing.md).
+`cargo xtask pack <version>` packs the game as a newer version, for the launcher in `dist` to offer it; `cargo xtask update <version>` does
+the same with the launcher itself. All commands are in [docs/testing.md](docs/testing.md).
 
 ## Licences
 
