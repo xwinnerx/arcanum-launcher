@@ -31,7 +31,8 @@ launcher 0.1.7 with version 0.4.0: brought over 0.3.0, played twice in the world
 - The window is moved, stretched by its edges and maximised without covering the taskbar.
 - The way back to the version before, in the menu of the card.
 - The line in "Apps" with its icon, and removing the launcher there.
-- The shortcuts after "Update launcher". The update itself was tried by the owner on 2026-12-27, from 0.1.4 to 0.1.5 with the files at GitHub.
+- The shortcuts after "Update launcher". The update itself was tried by the owner with the files at
+  GitHub: on 2026-12-27 from 0.1.4 to 0.1.5, on 2026-12-28 from 0.1.7 to 0.1.8.
 - Choosing a folder, and opening folders in Explorer.
 - The launcher closed while the game runs, and opened again: the card says that it runs, and is ready when the game is closed.
 - Linux and macOS: the launcher and the game on a real computer. The owner has none.
