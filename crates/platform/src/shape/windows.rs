@@ -37,6 +37,13 @@ pub fn is_link(file: &Path) -> bool {
 /// Nothing is sealed here.
 pub fn seal(_: &Path) {}
 
+pub fn unseal(_: &Path) {}
+
+/// A folder that is there already is written over file by file.
+pub fn set_aside(_: &Path) -> Option<PathBuf> {
+    None
+}
+
 pub fn picture(ico: &[u8]) -> Cow<'_, [u8]> {
     ico.into()
 }

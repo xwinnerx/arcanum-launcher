@@ -71,7 +71,7 @@ fn main() -> ExitCode {
                 project: Path::new(project),
                 package,
                 features,
-                target: "x86_64-pc-windows-gnu",
+                targets: &["x86_64-pc-windows-gnu"],
             };
             licences::write(&program, Path::new(file))
         }

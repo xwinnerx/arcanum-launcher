@@ -41,7 +41,8 @@ pub struct Program<'a> {
     pub package: &'a str,
     /// What is switched on besides its own defaults, by commas.
     pub features: &'a str,
-    pub target: &'a str,
+    /// More than one where a program is made of halves.
+    pub targets: &'a [&'a str],
 }
 
 impl<'a> Program<'a> {
@@ -55,11 +56,10 @@ impl<'a> Program<'a> {
             project,
             package,
             features: "",
-            target: match system {
-                System::Windows => "x86_64-pc-windows-msvc",
-                System::Linux => "x86_64-unknown-linux-gnu",
-                // for the other kind of processors the libraries are the same
-                System::Mac => "aarch64-apple-darwin",
+            targets: match system {
+                System::Windows => &["x86_64-pc-windows-msvc"],
+                System::Linux => &["x86_64-unknown-linux-gnu"],
+                System::Mac => &dist::MACS,
             },
         }
     }
@@ -104,7 +104,13 @@ fn libraries(program: &Program) -> Result<Vec<Library>, String> {
             "--edges",
             "normal",
         ])
-        .args(["--features", program.features, "--target", program.target])
+        .args(["--features", program.features])
+        .args(
+            program
+                .targets
+                .iter()
+                .flat_map(|target| ["--target", target]),
+        )
         .args(["--prefix", "none", "--no-dedupe"])
         .args(["--format", "{p}|{l}|{r}"])
         .current_dir(program.project)

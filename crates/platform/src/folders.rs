@@ -42,23 +42,26 @@ pub fn data() -> io::Result<PathBuf> {
     }
 }
 
-/// The desktop, which every language calls otherwise. `user-dirs.dirs` says where it is.
+/// The desktop, which every language calls otherwise. `user-dirs.dirs` says where it is, or that there is none.
 #[cfg(not(any(windows, target_os = "macos")))]
-pub fn desktop() -> io::Result<PathBuf> {
+pub fn desktop() -> io::Result<Option<PathBuf>> {
     let player = player()?;
     let settings = match of_variable("XDG_CONFIG_HOME") {
         Ok(folder) if folder.is_absolute() => folder,
         _ => player.join(".config"),
     };
     let text = std::fs::read_to_string(settings.join("user-dirs.dirs")).unwrap_or_default();
-    Ok(desktop_in(&text, &player).unwrap_or_else(|| player.join("Desktop")))
+    Ok(desktop_in(&text, &player))
 }
 
 /// `XDG_DESKTOP_DIR="$HOME/Рабочий стол"`: a path in the player's folder, or a whole one.
 #[cfg(any(test, not(any(windows, target_os = "macos"))))]
 fn desktop_in(text: &str, player: &std::path::Path) -> Option<PathBuf> {
     let lines = text.lines().filter_map(|line| line.trim().split_once('='));
-    let value = (lines.rev().find(|(name, _)| *name == "XDG_DESKTOP_DIR"))?.1;
+    let said = lines.rev().find(|(name, _)| *name == "XDG_DESKTOP_DIR");
+    let Some((_, value)) = said else {
+        return Some(player.join("Desktop"));
+    };
     let value = value.trim().trim_matches('"');
     match value.strip_prefix("$HOME") {
         // the folder of the player itself means there is none
@@ -82,7 +85,8 @@ mod tests {
             there("/home/anna/Рабочий стол")
         );
         assert_eq!(of("XDG_DESKTOP_DIR=\"/data/desk\""), there("/data/desk"));
-        for none in ["", "XDG_DESKTOP_DIR=\"$HOME/\"", "XDG_DESKTOP_DIR=\"x\""] {
+        assert_eq!(of(""), there("/home/anna/Desktop"));
+        for none in ["XDG_DESKTOP_DIR=\"$HOME/\"", "XDG_DESKTOP_DIR=\"x\""] {
             assert_eq!(of(none), None, "{none}");
         }
     }

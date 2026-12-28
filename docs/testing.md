@@ -6,17 +6,19 @@
 | `cargo xtask canon` | only the rules of the architecture |
 | `cargo xtask shots` | frames of the pages and of all states of the card in `shots/`, without a window or the video card |
 | `cargo xtask live <file.png> [seconds]` | opens the real window of the release build for a second, or for so many, takes a picture of it and closes it; with `setup` or `uninstall` at the end it is the window that installs or removes, and nothing is installed. Tell the owner first: a window that goes away by itself looks like a failure |
-| `cargo xtask licences` | `licences/launcher.txt`: the licences of the libraries; an error when one has no text |
+| `cargo xtask licences` | `licences/launcher.txt`, `launcher-linux.txt` and `launcher-macos.txt`: the licences of the libraries; an error when one has no text |
 | `cargo xtask pack <version>` | the game as that version in `dist/home/releases`, as it can be given out: built from the last commit of its project, with the pictures, the movies and Russian in packs. Russian is made by the tool of that commit, which needs `node`, after the typefaces in `../arcanum/ext-tools/fonts`. The first time takes three minutes and 4 GB in `target/packs`, later only what has changed is packed. The launcher in `dist/` offers it as an update when it is newer than what is installed there |
 | `cargo xtask pack-for <linux or macos> <program>` | the newest packed version for that system too, into its own list: the program has to be built there from the same commit |
 | `cargo xtask setup [version]` | `dist/setup/`: made anew: the file that installs the launcher, and beside it the newest packed version of the game, without which it is not made. Both go together. With a version, the launcher goes along as that one too, for the installed one to update itself to. |
 | `cargo xtask update [version]` | the launcher as that version (without one, as that of the sources) in `dist/home/releases/launcher`: the launcher in `dist/` offers to update itself when it is newer |
 | `cargo xtask release [tag]` | `target/release-files/`: the launcher and its list as they are given out. A tag that is not that of the version in `Cargo.toml` is an error |
 | `cargo xtask key` | the key versions are signed with, made once: the secret half goes to a file in the owner's own folder, the public one to `crates/core/release.pub`. Only the owner runs it |
-| `cargo xtask sign <whose> <folder>` | signs `versions.toml` in that folder as the list of `launcher` or of `arcanum` with the key in that file; not when a file it names is not there whole, or names the user of this computer |
+| `cargo xtask sign <whose> <folder>` | signs `versions.toml` in that folder as the list of `launcher` or of `arcanum` with the key in that file; `"arcanum for Linux"` signs `versions-linux.toml` and `"arcanum for macOS"` `versions-macos.toml`; not when a file it names is not there whole, or names the user of this computer |
 | `cargo xtask live-update <file.png>` | the whole update with real windows, in `target/live`: the launcher of the sources brings a version 99.0.0 from an address on this computer, with a key for this trial alone, and that one takes the picture. Three windows open and close by themselves: tell the owner first |
 | `cargo xtask icon` | draws `crates/app/launcher.ico` anew, and `shots/icon.png` to look at |
 | `cargo xtask dist` | the folder `dist/` with the game, ready to be started |
+
+`dist`, `setup` and `pack` can be done in Windows only.
 
 ## At GitHub
 

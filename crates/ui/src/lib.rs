@@ -16,6 +16,8 @@ use launcher_core::report::Draft;
 use launcher_core::words::Words;
 
 use cover::Cover;
+use draw::{Button, Hand};
+use theme::Weight;
 
 /// What the window keeps for itself: nothing of it matters to the launcher.
 pub struct View {
@@ -142,6 +144,18 @@ impl View {
             self.sent = None;
         }
     }
+}
+
+/// A window with a few words and one button; true when it is pressed.
+pub fn message(ui: &Ui, window: Rect, text: &str, close: &str) -> bool {
+    let inner = window.shrink(24.0);
+    ui.painter().rect_filled(window, 0.0, theme::BG);
+    let hand = Hand::new(Weight::Regular, 14.0, theme::TEXT).lines(21.0);
+    draw::wrapped(ui.painter(), inner.min, inner.width(), 4, text, hand);
+    let row = inner.with_min_y(inner.bottom() - 36.0);
+    let row = row.with_min_x(row.right() - 120.0);
+    let pressed = draw::button(ui, id("close"), row, Button::Main(theme::ACCENT), close);
+    pressed || ui.input(|i| i.key_pressed(Key::Escape) || i.key_pressed(Key::Enter))
 }
 
 /// The name of a thing that is pressed: the same in every frame, wherever it stands.

@@ -34,12 +34,12 @@
 
 > [!NOTE]
 > The remake itself is not out yet: until it is, the launcher has nothing to install, and there is no need to buy the original for it.
-> Not there yet either: a signature of the program. On Linux and macOS, where it comes with version 0.1.8, it was tried only by machines so
-> far. The order of work is in the [plan](docs/plan.md).
+> Not there yet either: a signature of the program. For Linux and macOS the launcher comes with version 0.1.8. No one has tried it there on a
+> real computer yet. The order of work is in the [plan](docs/plan.md).
 
 ## Install
 
-It needs no administrator rights on any system. Saves, settings and feedback stay when it is removed unless you tick the box.
+It installs into your own folder and needs no administrator rights for that. Saves, settings and feedback stay when it is removed unless you tick the box.
 
 ### Windows
 
@@ -54,15 +54,20 @@ It needs no administrator rights on any system. Saves, settings and feedback sta
 1. Download `winner-remake-<version>-linux.tar.gz`, unpack it and open `winner-remake`, then press "Install". It is for 64-bit computers with
    Ubuntu 22.04, Debian 12 or newer systems, in X11 and Wayland.
 2. It is in the menu of programs then. The original is found where Steam (with Proton) and Heroic put it, or you choose its folder.
-3. To remove it: "Settings" of the launcher, or its entry in the menu under the right button.
+3. The movies of the game are played by `ffmpeg` of your system: install it if they do not come (`sudo apt install ffmpeg`).
+4. To remove it: "Settings" of the launcher, or its entry in the menu under the right button.
 
 ### macOS
 
 1. Download `winner-remake-<version>-macos.zip`, unpack it and open the program. It is not signed by a developer known to Apple, so macOS
-   stops it the first time: open System Settings → Privacy & Security, press "Open Anyway" at the bottom, and open it again.
-2. Press "Install": it goes to the folder Applications in your own folder.
-3. The original is a game for Windows and has no version for macOS: copy its folder from a computer with Windows, and choose it.
-4. To remove it: "Settings" of the launcher.
+   does not open it. Press "Done", not "Move to Trash".
+2. Within an hour open System Settings → Privacy & Security, go down to "Security" and press "Open Anyway". macOS warns once more and
+   asks for the password of your Mac: press the button that opens the program.
+3. Press "Install" in the window of the launcher: it goes to the folder Applications in your home folder. What you have downloaded can be
+   deleted then.
+4. The original is a game for Windows and has no version for macOS: copy its folder from a computer with Windows, and choose it.
+5. The movies of the game are played by `ffmpeg`: `brew install ffmpeg`, if they do not come.
+6. To remove it: "Settings" of the launcher.
 
 ## What it does
 
@@ -95,7 +100,7 @@ game or the original.
 ### With the game
 
 The remake is a project of its own and is not public yet, so Play works only where it is built beside this one
-(`../arcanum/arc-dat`, `cargo build --release`). There:
+(`../arcanum/arc-dat`, `cargo build --release`). There, in Windows:
 
 ```powershell
 cargo xtask dist
@@ -111,7 +116,8 @@ same with the launcher itself. All commands are in [docs/testing.md](docs/testin
 ## Licences
 
 The launcher is under the [MIT licence](LICENSE). Its libraries and their licences are in
-[licences/launcher.txt](licences/launcher.txt).
+[licences/launcher.txt](licences/launcher.txt), in Linux [launcher-linux.txt](licences/launcher-linux.txt), in macOS
+[launcher-macos.txt](licences/launcher-macos.txt).
 
 The licence is for the code. *Arcanum* and its sign belong to their owners: the cover in `ports/arcanum` and the icon are made after
 the original, and the licence gives no rights to it. This is a non-commercial work of a player, not connected with the makers or the

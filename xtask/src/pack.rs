@@ -22,6 +22,7 @@ const KNOWS_SYSTEMS: &str = "0.1.8";
 
 /// The game is built from the last commit of its project.
 pub fn make(root: &Path, version: &str) -> Done {
+    dist::only_in_windows()?;
     let version: Version = version.parse()?;
     let place = root.join("dist/home/releases/arcanum");
     let before = list_in(&place)?;

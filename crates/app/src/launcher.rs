@@ -341,7 +341,7 @@ fn shoot(ctx: &Context, live: Option<Live>) {
 }
 
 /// The sign of the launcher in the taskbar.
-fn icon() -> IconData {
+pub fn icon() -> IconData {
     const SIZE: u8 = 64;
     let picture = |rgba| IconData {
         rgba,

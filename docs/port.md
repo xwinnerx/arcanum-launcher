@@ -74,6 +74,7 @@ same commit (`tools/language.js`, which needs `node`), and packs both with `../a
 ([testing.md](testing.md#the-program-that-plays-the-movies)); `cargo xtask sign arcanum <folder>` signs the list for the
 internet, when every file it names lies there whole and no version in it names the user of this computer. `cargo xtask pack-for linux
 <program>` makes the newest packed version for another system, with a program built there from the same commit.
+Its list is signed by itself: `cargo xtask sign "arcanum for Linux" <folder>`. A list without a signature no launcher believes.
 
 ## What the game must be able to do
 

@@ -11,7 +11,7 @@ list is that of [0005](0005-a-version-is-an-archive-in-a-list.md); only the plac
 | the launcher | the release published last: `releases/latest/download/` |
 | Arcanum | the release with the tag `arcanum`, whose files are added to: `releases/download/arcanum/` (`releases` in `port.toml`) |
 
-The list of another system has another name and signature ([0010](0010-three-systems.md)).
+The list of another system has another name and signature, and its connection another protection ([0010](0010-three-systems.md)).
 
 The release of the game has to be marked as a pre-release. GitHub calls the one published last "latest", and otherwise that would be the
 game's: no launcher would learn of its own updates any more.

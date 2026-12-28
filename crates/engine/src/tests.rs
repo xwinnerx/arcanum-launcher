@@ -135,8 +135,18 @@ fn that_waits(to: &Path) -> Vec<&'static str> {
         fs::copy(std::env::var("ComSpec").unwrap(), to).unwrap();
         return vec!["/d", "/c", "set /p x="];
     }
-    fs::copy("/bin/cat", to).unwrap();
+    copied(Path::new("/bin/cat"), to);
     vec![]
+}
+
+/// A program of the system under another name. Newer macOS lets such a copy run only under a seal of its own.
+fn copied(program: &Path, to: &Path) {
+    fs::copy(program, to).unwrap();
+    if HERE == System::Mac {
+        let mut codesign = std::process::Command::new("/usr/bin/codesign");
+        let done = codesign.args(["--force", "--sign", "-"]).arg(to).output();
+        assert!(done.unwrap().status.success());
+    }
 }
 
 /// The same file for a system that does not tell large letters from small ones.
@@ -262,7 +272,7 @@ fn a_game_that_runs_is_seen_and_not_started_twice() {
         ),
         false => (PathBuf::from("/bin/sleep"), vec!["30"]),
     };
-    fs::copy(long, app.join("game.exe")).unwrap();
+    copied(&long, &app.join("game.exe"));
     build.run.exe = "game.exe".to_owned();
     build.run.args = args.into_iter().map(str::to_owned).collect();
     fs::write(app.join("game.toml"), toml::to_string(&build).unwrap()).unwrap();

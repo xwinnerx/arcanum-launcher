@@ -18,6 +18,7 @@ pub const PICTURES: &str = "../arcanum/hd-assets";
 const LANGUAGES: &str = "../arcanum/languages";
 
 pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
+    only_in_windows()?;
     release(&["build"], &[])?;
     let dist = root.join("dist");
     let home = dist.join("home");
@@ -51,6 +52,7 @@ pub fn make(root: &Path, game: Option<PathBuf>) -> Done {
 ///
 /// With a `newer` version the launcher of these sources goes along as that one too, for the installed one to update itself to.
 pub fn setup(root: &Path, newer: Option<&str>) -> Done {
+    only_in_windows()?;
     let newer: Option<Version> = newer.map(str::parse).transpose()?;
     let releases = root.join("dist/home/releases/arcanum");
     if !releases.join("versions.toml").is_file() {
@@ -83,6 +85,14 @@ pub fn setup(root: &Path, newer: Option<&str>) -> Done {
     println!("{}", file.display());
     println!("it goes with the folder releases beside it");
     Ok(())
+}
+
+/// The game that is packed and laid out here is that for Windows.
+pub fn only_in_windows() -> Done {
+    match HERE {
+        System::Windows => Ok(()),
+        _ => Err("this can be done in Windows only".to_owned()),
+    }
 }
 
 /// Builds or runs the launcher as it is given out. The folders of this computer, which the messages of the libraries name, are left out

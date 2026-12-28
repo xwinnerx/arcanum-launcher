@@ -11,5 +11,5 @@
 | How the window looks: colours, sizes, rules | [design.md](design.md) |
 | How to check it | [testing.md](testing.md) |
 | What others may do with it | [LICENSE](../LICENSE) |
-| Whose work the launcher is built with | [licences/launcher.txt](../licences/launcher.txt) |
+| Whose work the launcher is built with | [licences/launcher.txt](../licences/launcher.txt), [launcher-linux.txt](../licences/launcher-linux.txt), [launcher-macos.txt](../licences/launcher-macos.txt) |
 | Why it was decided this way | [adr/](adr/README.md) |

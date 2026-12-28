@@ -21,7 +21,7 @@ use launcher_core::build::{Build, Places, Version};
 use launcher_core::card::{Listed, NotAsked, NotLoaded};
 use launcher_core::model::{Attached, Event, Place as Shown, Task};
 use launcher_core::port::Port;
-use launcher_core::release::{Release, Releases, Stock};
+use launcher_core::release::{Release, Releases, Stock, is_inside};
 use launcher_core::settings::Settings;
 use launcher_platform::installed::Place;
 use launcher_platform::{Home, original, run, system};
@@ -465,8 +465,10 @@ impl Engine {
     /// have a program for a moment too, so it is asked more than once.
     fn running(&self, at: usize) -> Option<(Build, PathBuf)> {
         let all = versions(&self.0.home.versions(&self.0.ports[at].id));
+        // a program that lies elsewhere may be started by anyone
         let all = all
             .into_iter()
+            .filter(|(build, _)| is_inside(&build.run.exe))
             .map(|(build, app)| (app.join(&build.run.exe), build));
         all.into_iter().find_map(|(exe, build)| {
             let held = (0..5).all(|n| {

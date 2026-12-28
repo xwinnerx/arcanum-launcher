@@ -37,7 +37,7 @@ pub fn link(at: &Path, program: &Path, icon: &Path) -> io::Result<()> {
 }
 
 fn entry(program: &Path, icon: &Path) -> String {
-    let (program, icon) = (quoted(program), icon.display());
+    let (program, icon) = (started(program), icon.display());
     let [ru, en] = [Lang::Ru, Lang::En].map(Words::of);
     format!(
         "[Desktop Entry]\nType=Application\nName={NAME}\nComment={}\nComment[ru]={}\nExec={program}\nIcon={icon}\n\
@@ -45,6 +45,16 @@ fn entry(program: &Path, icon: &Path) -> String {
          [Desktop Action remove]\nName={}\nName[ru]={}\nExec={program} {REMOVE}\n",
         en.setup_comment, ru.setup_comment, en.remove_own, ru.remove_own
     )
+}
+
+/// What stands in `Exec`. The menus of GNOME and others look for the program before they read `%%` as one sign, and do not find it: there
+/// another program, which every system has, starts it.
+fn started(program: &Path) -> String {
+    let program = quoted(program);
+    match program.contains('%') {
+        true => format!("/usr/bin/env {program}"),
+        false => program,
+    }
 }
 
 /// A path as `Exec` takes it: in quotes with four signs marked, and then as any text there, whose own marks are doubled.
@@ -71,6 +81,13 @@ pub fn is_link(file: &Path) -> bool {
 /// Nothing is sealed here.
 pub fn seal(_: &Path) {}
 
+pub fn unseal(_: &Path) {}
+
+/// A folder that is there already is written over file by file.
+pub fn set_aside(_: &Path) -> Option<PathBuf> {
+    None
+}
+
 pub fn picture(all: &[u8]) -> Cow<'_, [u8]> {
     ico::largest(all).unwrap_or_default().into()
 }
@@ -94,6 +111,8 @@ mod tests {
         ] {
             assert_eq!(quoted(Path::new(path)), written);
         }
+        assert_eq!(started(Path::new("/a b")), r#""/a b""#);
+        assert_eq!(started(Path::new("/100%")), r#"/usr/bin/env "/100%%""#);
     }
 
     #[test]

@@ -12,6 +12,7 @@
 mod icon;
 mod launcher;
 mod logger;
+mod message;
 mod ports;
 mod raster;
 mod shots;
@@ -23,7 +24,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use launcher_core::NAME;
 use launcher_core::setup::Next;
 use launcher_core::words::Words;
 use launcher_engine::own::{UPDATE, UPDATED};
@@ -60,11 +60,8 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             log::error!("{e}");
-            rfd::MessageDialog::new()
-                .set_level(rfd::MessageLevel::Error)
-                .set_title(NAME)
-                .set_description(e.to_string())
-                .show();
+            let words = Words::on(HERE, system::language());
+            message::show(&e.to_string(), words.close);
             ExitCode::FAILURE
         }
     }

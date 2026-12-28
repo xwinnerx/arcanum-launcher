@@ -35,6 +35,25 @@ pub fn seal(folder: &Path) {
     }
 }
 
+/// Takes away what sealing has put there.
+pub fn unseal(folder: &Path) {
+    let seal = folder.join("Contents/_CodeSignature");
+    if let Err(e) = fs::remove_dir_all(&seal)
+        && e.kind() != io::ErrorKind::NotFound
+    {
+        log::warn!("{}: {e}", seal.display());
+    }
+}
+
+/// A bundle the player has unpacked there themselves carries the mark of a download, and macOS starts such a one from another place. It is
+/// put aside, for the bundle to be made anew without it.
+pub fn set_aside(folder: &Path) -> Option<PathBuf> {
+    let aside = folder.with_extension("app.before");
+    let _ = fs::remove_dir_all(&aside);
+    let is_ours = folder.join(PROGRAM).is_file();
+    (is_ours && fs::rename(folder, &aside).is_ok()).then_some(aside)
+}
+
 /// A link to the bundle of the program.
 pub fn link(at: &Path, program: &Path, _: &Path) -> io::Result<()> {
     let bundle = program.ancestors().nth(3).unwrap_or(program);

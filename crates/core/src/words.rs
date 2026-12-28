@@ -198,7 +198,7 @@ words! {
         // of Windows, of Linux, of macOS
         setup_done: "Готово. Лаунчер есть в меню «Пуск».", "Done. The launcher is in the Start menu.";
             "Готово. Лаунчер есть в меню программ.", "Done. The launcher is in the menu of programs.";
-            "Готово. Лаунчер лежит в папке «Программы».", "Done. The launcher is in the Applications folder.";
+            "Готово. Лаунчер лежит в папке Applications в вашей личной папке, Spotlight его найдёт.", "Done. The launcher is in the folder Applications in your home folder; Spotlight finds it.";
         setup_allow_shortcut: "Ярлык не создан: Windows не даёт. Разрешите лаунчер в контролируемом доступе к папкам.", "A shortcut was not made: Windows denies it. Allow the launcher in Controlled folder access.";
             "Ярлык не создан: в эту папку нельзя писать.", "A shortcut was not made: that folder cannot be written to.";
             "Ярлык не создан: macOS не даёт. Разрешите лаунчеру доступ к рабочему столу.", "A shortcut was not made: macOS denies it. Allow the launcher to access the desktop.";
@@ -212,7 +212,7 @@ words! {
             "Проверьте, что на диске есть место и он не открыт только для чтения.", "Check that there is room on the disk and that it is not read-only.";
             "Там же → Файлы и папки → разрешите лаунчеру нужную папку.", "In the same place → Files & Folders → allow the launcher that folder.";
         protection_net_how: "Проверьте VPN и прокси, потом Брандмауэр и защита сети → Разрешить работу с приложением через брандмауэр.", "Check the VPN and the proxy, then Firewall & network protection → Allow an app through firewall.";
-            "Проверьте VPN, прокси и брандмауэр.", "Check the VPN, the proxy and the firewall.";
+            "Проверьте VPN и брандмауэр. Прокси лаунчер берёт только из переменной HTTPS_PROXY.", "Check the VPN and the firewall. A proxy is taken only from the variable HTTPS_PROXY.";
             "Проверьте VPN и прокси, потом Системные настройки → Сеть → Брандмауэр.", "Check the VPN and the proxy, then System Settings → Network → Firewall.";
         protection_never: "Саму защиту отключать не нужно. Smart App Control исключений не делает: с ним неподписанная программа может не запуститься.", "Do not turn the protection itself off. Smart App Control makes no exceptions: with it a program without a signature may not start.";
             "Саму защиту системы отключать не нужно.", "Do not turn the protection of the system itself off.";

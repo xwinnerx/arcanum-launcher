@@ -141,6 +141,8 @@ pub fn is_running(program: &Path) -> bool {
         return false;
     };
     let mut ps = Command::new("/bin/ps");
+    // else letters that are not Latin come out as signs
+    ps.env("LC_ALL", "en_US.UTF-8");
     let Ok(all) = ps.args(["-x", "-o", "comm="]).output() else {
         return false;
     };
@@ -228,6 +230,12 @@ mod tests {
         let program = folder.join("game");
         std::fs::copy("/bin/sleep", &program).unwrap();
         may_run(&program).unwrap();
+        // newer ones let a copy of a program of the system run only under a seal of its own
+        if cfg!(target_os = "macos") {
+            let mut codesign = Command::new("/usr/bin/codesign");
+            codesign.args(["--force", "--sign", "-"]).arg(&program);
+            assert!(codesign.output().unwrap().status.success());
+        }
         assert!(!is_running(&program) && !is_running(&folder.join("none")));
         assert!(is_free(&program).is_ok() && is_free(&folder.join("none")).is_err());
         let mut game = Command::new(&program).arg("30").spawn().unwrap();

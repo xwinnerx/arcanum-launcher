@@ -14,7 +14,8 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
   not brought again with every version. The game for it is built without the names of this computer and needs no Visual C++.
 - The launcher installs itself from one file and is removed through "Apps" or its settings; the saves stay. For Windows, and since 0.1.8 for
   Linux and macOS ([adr/0010](adr/0010-three-systems.md)). In Debian 12 the whole way was gone without a real screen on 2026-12-28: installed,
-  the original found where Steam puts it, the game installed and played, the launcher updated and removed.
+  the original found where Steam puts it, the game installed and played, the launcher updated and removed. For macOS it is only compiled so
+  far; GitHub runs it there for the first time when this is sent.
 - The launcher updates itself by a button.
 - Versions are taken from GitHub, in a list signed by the owner; a download goes on where it stopped.
 - The launcher is under the MIT licence (the owner's choice, 2026-12-27).
@@ -52,6 +53,10 @@ player's own folder, which needs none; sending goes out over HTTPS, which needs 
 - When the file that installs the launcher lies on another disk than the player's folder, the packs beside it are copied for a minute or two
   and the window only says "Installing…". On the same disk it takes no time.
 - When a picture of an installed version was deleted by hand, the size on the card is told without the pack it was in.
+
+- In macOS Cmd+Q closes the window that installs or removes even while it works; what it has begun is done again the next time.
+- GitHub takes `ubuntu-22.04` away on 17 April 2027, with pauses before. The Linux program has to be built in a container of that system
+  by then, or it needs a newer one.
 
 ## Next, in this order
 

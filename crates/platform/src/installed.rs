@@ -25,7 +25,8 @@ pub struct Place {
     programs: PathBuf,
     /// None where the system finds programs by itself.
     menu: Option<PathBuf>,
-    desktop: PathBuf,
+    /// None where the player has no such folder.
+    desktop: Option<PathBuf>,
     /// Folders for what is thrown away; one may be on another disk than the programs.
     rubbish: Vec<PathBuf>,
     /// Where it is written down what is installed.
@@ -56,7 +57,7 @@ impl Place {
         Ok(Place {
             programs: local.join("Programs"),
             menu: Some(folder("Programs")?),
-            desktop: folder("Desktop")?,
+            desktop: Some(folder("Desktop")?),
             rubbish: vec![std::env::temp_dir(), local.join("Temp")],
             record: format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{ID}"),
         })
@@ -70,7 +71,7 @@ impl Place {
             record: record_in(&programs),
             programs,
             menu: None,
-            desktop: player.join("Desktop"),
+            desktop: Some(player.join("Desktop")),
             rubbish: vec![],
         })
     }
@@ -97,7 +98,7 @@ impl Place {
             },
             programs,
             menu: (!cfg!(target_os = "macos")).then(|| folder.join("Menu")),
-            desktop: folder.join("Desktop"),
+            desktop: Some(folder.join("Desktop")),
             rubbish: vec![folder.join("Temp")],
         }
     }
@@ -136,7 +137,7 @@ impl Place {
         let folder = if what == MENU {
             self.menu.as_ref()?
         } else {
-            &self.desktop
+            self.desktop.as_ref()?
         };
         let moved = folder.join(file.file_name()?);
         [file, moved].into_iter().find(|file| shape::is_link(file))
@@ -156,7 +157,7 @@ impl Place {
         let mut failed = None;
         let new = [
             self.menu.as_ref().map(|menu| menu.join(&name)),
-            desktop.then(|| self.desktop.join(&name)),
+            (self.desktop.as_ref().filter(|_| desktop)).map(|desktop| desktop.join(&name)),
         ]
         .map(|file| {
             // another program's shortcut is neither written over nor taken for ours
@@ -168,6 +169,7 @@ impl Place {
             file
         });
 
+        let download = (!told).then(|| shape::set_aside(&folder)).flatten();
         let done = (self.put(files)).and_then(|()| match self.tell(files, &new) {
             // the new program is in its place and opens; only the line in "Apps" is that of the version before
             Err(e) if !first => {
@@ -176,6 +178,16 @@ impl Place {
             }
             done => done,
         });
+        if let Some(aside) = &download {
+            // nothing of it is needed: what is installed is made anew
+            match &done {
+                Ok(()) => drop(fs::remove_dir_all(aside)),
+                Err(_) => {
+                    let _ = fs::remove_dir_all(&folder);
+                    let _ = fs::rename(aside, &folder);
+                }
+            }
+        }
         if let Err(e) = done {
             forget(&self.exe().with_file_name(COMING));
             if first {
@@ -202,6 +214,7 @@ impl Place {
             }
         }
         self.forget_icons(Some(&icon));
+        shape::seal(&folder);
         Ok(failed)
     }
 
@@ -250,14 +263,14 @@ impl Place {
         for (name, text) in shape::papers(files.version, &icon) {
             fs::write(folder.join(name), text)?;
         }
-        fs::rename(&coming, self.exe())?;
-        shape::seal(&folder);
-        Ok(())
+        fs::rename(&coming, self.exe())
     }
 
     /// Only the files, with nothing written down and nothing that leads to them.
     pub fn lay_out(&self, files: &Files<'_>) -> io::Result<()> {
-        self.put(files)
+        self.put(files)?;
+        shape::seal(&self.folder());
+        Ok(())
     }
 
     /// Deletes what lies beside the program.
@@ -268,6 +281,7 @@ impl Place {
             forget(&folder.join(name));
         }
         self.forget_icons(None);
+        shape::unseal(&folder);
     }
 
     /// The folders, each only when there is nothing else in it: what else is there is not ours.
@@ -506,7 +520,7 @@ mod tests {
         let place = Place::of_player().unwrap();
         for folder in [
             place.menu.as_ref().unwrap(),
-            &place.desktop,
+            place.desktop.as_ref().unwrap(),
             &place.rubbish[1],
         ] {
             assert!(folder.is_dir(), "{}", folder.display());
@@ -576,7 +590,7 @@ mod tests {
         stage.install("one", "0.1.0", true);
         let moved = stage.0.join("OneDrive");
         fs::rename(stage.0.join("Desktop"), &moved).unwrap();
-        stage.1.desktop = moved.clone();
+        stage.1.desktop = Some(moved.clone());
         assert!(stage.1.has_desktop_shortcut());
         stage.1.remove().unwrap();
         assert_eq!(fs::read_dir(moved).unwrap().count(), 0);
@@ -825,6 +839,48 @@ mod tests {
         assert_eq!((place.version(), place.rest()), (None, None));
         // once more, and nothing is wrong with that
         place.remove().unwrap();
+    }
+
+    /// macOS looks at the seal of the whole bundle: it has to hold after installing and after an update.
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn the_seal_holds() {
+        let stage = Stage::new("sealed");
+        let program = fs::read(std::env::current_exe().unwrap()).unwrap();
+        let install = |version: &str| {
+            let files = Files {
+                program: &program,
+                icon: include_bytes!("../../app/launcher.ico"),
+                licences: "MIT",
+                version: version.parse().unwrap(),
+            };
+            assert!(stage.1.install(&files, true).unwrap().is_none());
+            let mut codesign = std::process::Command::new("/usr/bin/codesign");
+            codesign.args(["--verify", "--strict", "--verbose=2"]);
+            let done = codesign.arg(stage.1.folder()).output().unwrap();
+            assert!(done.status.success(), "{version}: {done:?}");
+        };
+        // the player has unpacked the download right there
+        fs::create_dir_all(stage.1.exe().parent().unwrap()).unwrap();
+        fs::write(stage.1.exe(), "the download").unwrap();
+        fs::write(stage.1.folder().join("mark"), "").unwrap();
+        install("0.1.0");
+        assert!(!stage.1.folder().join("mark").exists());
+        install("0.2.0");
+        stage.1.remove().unwrap();
+        assert!(!stage.1.folder().exists());
+        let rest = fs::read_dir(stage.0.join("Programs")).unwrap();
+        assert_eq!(rest.count(), 0);
+    }
+
+    #[test]
+    fn where_there_is_no_desktop_none_is_made() {
+        let mut stage = Stage::new("no-desktop");
+        fs::remove_dir(stage.0.join("Desktop")).unwrap();
+        stage.1.desktop = None;
+        assert!(stage.install("one", "0.1.0", true).is_none());
+        assert!(!stage.0.join("Desktop").exists() && !stage.1.has_desktop_shortcut());
+        stage.1.remove().unwrap();
     }
 
     #[test]

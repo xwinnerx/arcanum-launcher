@@ -1,5 +1,6 @@
 //! The proxy set in Windows, as browsers read it. A program of the player's may switch it on and off at any time, so it is asked for anew
-//! each time. On other systems only the variables of the environment are heeded, which is done where the internet is asked.
+//! each time. That of macOS is asked for in the same way. In Linux only the variables of the environment are heeded, which is done where the
+//! internet is asked.
 
 #[cfg(windows)]
 use crate::registry::{self, Root};
@@ -23,9 +24,37 @@ pub fn set() -> Option<Proxy> {
     read(&registry::text(Root::User, key, "ProxyServer")?, &except)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn set() -> Option<Proxy> {
+    let mut scutil = std::process::Command::new("/usr/sbin/scutil");
+    let done = scutil.arg("--proxy").output().ok()?;
+    of_mac(&String::from_utf8_lossy(&done.stdout))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn set() -> Option<Proxy> {
     None
+}
+
+/// `HTTPSEnable : 1` and the like, a line to each; the exceptions are a list with a number before each.
+#[cfg(any(target_os = "macos", test))]
+fn of_mac(text: &str) -> Option<Proxy> {
+    let lines = || {
+        text.lines()
+            .filter_map(|line| line.trim().split_once(" : "))
+    };
+    let value = |name: &str| lines().find(|(it, _)| *it == name).map(|(_, it)| it);
+    if value("HTTPSEnable") != Some("1") {
+        return None;
+    }
+    let except = lines().filter(|(name, _)| name.parse::<u32>().is_ok());
+    Some(Proxy {
+        host: value("HTTPSProxy")?.to_owned(),
+        port: value("HTTPSPort")
+            .and_then(|port| port.parse().ok())
+            .unwrap_or(80),
+        except: except.map(|(_, address)| address.to_owned()).collect(),
+    })
 }
 
 /// `host:port` for everything, or `http=host:port;https=host:port`, where what is not named has none.
@@ -99,6 +128,20 @@ mod tests {
         ] {
             assert_eq!(read(server, ""), None, "{server}");
         }
+    }
+
+    #[test]
+    fn that_of_macos_is_read() {
+        let text = "<dictionary> {\n  ExceptionsList : <array> {\n    0 : *.local\n    1 : 169.254/16\n  }\n  \
+                    HTTPEnable : 0\n  HTTPSEnable : 1\n  HTTPSPort : 8080\n  HTTPSProxy : 10.0.0.1\n}\n";
+        let proxy = of_mac(text).unwrap();
+        assert_eq!((proxy.host.as_str(), proxy.port), ("10.0.0.1", 8080));
+        assert_eq!(proxy.except, ["*.local", "169.254/16"]);
+        assert_eq!(
+            of_mac(&text.replace("HTTPSEnable : 1", "HTTPSEnable : 0")),
+            None
+        );
+        assert_eq!(of_mac("<dictionary> {\n}\n"), None);
     }
 
     #[test]
