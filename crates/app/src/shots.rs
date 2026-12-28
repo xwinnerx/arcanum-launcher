@@ -426,7 +426,7 @@ pub fn write(folder: &Path) -> Done {
             .collect();
         raster::write(&sheet(&windows, 4), &folder.join(format!("{name}.png")))
     };
-    // a few at a time: whoever else works on this computer goes on working
+    // the single frames in so many threads, beside the four of the sheets: whoever else works on this computer goes on working
     const TOGETHER: usize = 6;
     std::thread::scope(|scope| {
         let mut parts = vec![
@@ -489,7 +489,7 @@ fn taken(model: &Model, view: &mut View, size: Vec2, mouse: Option<egui::Pos2>) 
     let ctx = egui::Context::default();
     launcher::dress(&ctx);
     let mut textures = raster::Textures::default();
-    // the first pass finds out the sizes, the second knows what the mouse is over
+    // the first passes find out the sizes and what the mouse is over; the picture is of the fourth
     for time in 0.. {
         let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),

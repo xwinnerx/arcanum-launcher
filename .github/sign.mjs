@@ -13,7 +13,7 @@ const secret = (process.env.RELEASE_KEY ?? "").trim();
 if (!/^[0-9a-f]{64}$/i.test(secret)) {
   throw new Error("the secret RELEASE_KEY is not 64 digits");
 }
-// how the 32 bytes of such a key are wrapped (RFC 8410)
+// how the 32 bytes of an Ed25519 key are wrapped (RFC 8410)
 const der = Buffer.from("302e020100300506032b657004220420" + secret, "hex");
 const key = createPrivateKey({ key: der, format: "der", type: "pkcs8" });
 

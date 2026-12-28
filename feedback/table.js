@@ -6,9 +6,9 @@ const MOST_A_DAY = 200;
 const BYTES_A_DAY = 500 * 1024 * 1024;
 /** So much of the disk is left to the owner: a full one takes no mail either. */
 const LEFT_FREE = 2 * 1024 * 1024 * 1024;
-/** Google lets a free account write to 100 people a day. */
+/** At most so many letters a day go to the owner: half of the 100 people a day that Google lets a free account write to. */
 const LETTERS_A_DAY = 50;
-/** A cell holds 50 000 letters. */
+/** A text is cut at this length: it stays below the 50 000 letters that a cell holds. */
 const LONGEST = 40000;
 
 const COLUMNS = ["№", "Дата", "Статус", "Тип", "Текст", "Контакт", "Версия игры", "Лаунчер", "Система", "Сбой", "Файлы", "Заметка"];
@@ -59,7 +59,7 @@ function doGet() {
   return ContentService.createTextOutput("Winner Remake: feedback is taken here.");
 }
 
-/** The launcher understands `taken <number>` and `full`; whatever else it hears, it keeps the feedback and tries again another day. */
+/** The launcher understands `taken <number>` and `full`. What was not taken it keeps, and sends when it is opened again. */
 function doPost(e) {
   let said;
   try {

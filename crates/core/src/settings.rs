@@ -11,7 +11,7 @@ use crate::port::Lang;
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Settings {
-    /// None while the player has not chosen: the language of Windows then.
+    /// None while the player has not chosen: the language of the system then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lang: Option<Lang>,
     /// The folder of the original the player pointed at, by the id of the game.

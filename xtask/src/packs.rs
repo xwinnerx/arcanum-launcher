@@ -247,7 +247,7 @@ pub fn sum(file: &Path) -> io::Result<(u64, String)> {
     }
 }
 
-/// The order and the times in it do not depend on this computer, and nothing in it names its user.
+/// The files stand in it in the order they are given, all with the same time, and nothing in it names the user of this computer.
 pub fn zip(files: &Files, archive: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // not written over: it may be a file of another folder too
     let _ = fs::remove_file(archive);
@@ -263,7 +263,8 @@ pub fn zip(files: &Files, archive: &Path) -> Result<(), Box<dyn std::error::Erro
             false => CompressionMethod::Deflated,
         };
         let mut options = SimpleFileOptions::DEFAULT.compression_method(how);
-        // a program of Linux and macOS; the launcher lets be started what may be started here
+        // a name without a dot is taken for a program of Linux or macOS: the launcher lets it be started when the archive says that it may
+        // be
         if !name.rsplit('/').next().unwrap_or(name).contains('.') {
             options = options.unix_permissions(0o755).system(zip::System::Unix);
         }

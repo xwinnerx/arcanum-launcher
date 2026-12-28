@@ -1,4 +1,4 @@
-//! A version from its archive to the disk. It is copied, compared with what the list says of it, unpacked aside and moved into its place
+//! A version from its archive to the disk. It is brought, compared with what the list says of it, unpacked aside and moved into its place
 //! whole: a launcher stopped halfway, or a damaged archive, leaves the versions there are as they were.
 
 use std::fmt;
@@ -335,8 +335,8 @@ pub(crate) fn cleared(folder: &Path, long: Duration) -> io::Result<()> {
 pub(crate) const BEFORE: &str = ".before";
 
 /// Puts a version into its place. What is there is no whole version, for a whole one is not installed again, but it may have the only copy
-/// of a pack: until the new one is there it lies beside, where `packs::find` sees it, and it comes back when the new one does not come.
-/// Then it goes to `aside`, where nothing stays. What a launcher closed meanwhile leaves of it, the next one puts right: see `sweep`.
+/// of a pack: until the new one is there it lies beside, where `packs::find` sees it. Then it goes to `aside`, where nothing stays; when
+/// the new one does not come, it comes back. What a launcher closed meanwhile leaves of it, the next one puts right: see `sweep`.
 pub(crate) fn put(
     folder: &Path,
     versions: &Path,
@@ -455,8 +455,8 @@ fn unpacked(
     Ok(folder)
 }
 
-/// How much comes out of an archive, about: the list does not tell it. Of Arcanum a small one is a program, and gives 2.6 times as much; a
-/// large one is pictures, and gives a quarter more.
+/// How much comes out of an archive, about: the list does not tell it. Of Arcanum a small one is a program, and is taken to give 2.7 times
+/// as much; a large one is pictures, and is taken to give 1.27 times.
 fn unpacked_size(size: u64) -> u64 {
     const LARGE: u64 = 100 * 1024 * 1024;
     match size < LARGE {
@@ -465,7 +465,7 @@ fn unpacked_size(size: u64) -> u64 {
     }
 }
 
-/// What files take on a disk: each its last piece whole.
+/// What files take on a disk, about: the last piece of a file is seldom full, so a whole piece more is counted for each.
 fn on_disk(bytes: u64, files: usize) -> u64 {
     const PIECE: u64 = 4096;
     bytes.saturating_add(files as u64 * PIECE)
@@ -657,7 +657,7 @@ pub(crate) fn check(
     if !file.is_file() {
         return Err(Failed::Damaged(format!("{exe:?} is no program")));
     }
-    // an archive that was made in Windows may not say that it is one
+    // an archive that was made in Windows may not say that this file is a program
     run::may_run(&folder.join(exe))?;
     // without its pictures it would start, and look as if they had never been
     match release.packs.len() < build.packs {

@@ -162,7 +162,8 @@ pub(crate) fn new(place: &Path, name: &str) -> Result<File, Failed> {
     })
 }
 
-/// Names that differ only in their capitals are one file on Windows.
+/// Two archives of a version may have a file of one name; and in Windows and macOS names that differ only in their capitals are one file,
+/// as a rule.
 fn twice(name: &str) -> Failed {
     Failed::Damaged(format!("{name:?} is there twice"))
 }

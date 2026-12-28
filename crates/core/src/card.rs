@@ -33,10 +33,10 @@ pub enum Copy {
 /// What is known of newer versions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Newer {
-    /// Nothing asked, nothing to say.
+    /// None is known of: there is none, there is no one to ask, or the answer has not come yet.
     #[default]
     No,
-    /// Asked and not answered: the list of versions cannot be read.
+    /// None is known of, but there may be one: the list on the disk cannot be read, or the internet gave none that could be kept.
     Unknown,
     Out(Version),
     /// There is one, but not for this launcher.
@@ -79,10 +79,11 @@ pub struct Loading {
     pub percent: u8,
 }
 
-/// What went wrong last; it is gone with the next deed that succeeds.
+/// What went wrong last; it is forgotten when the player plays, installs, updates, goes back or asks again, however that ends, or shows the
+/// right folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Trouble {
-    /// The game ended by itself with this code; none when the system stopped it.
+    /// The game ended with this code, which is not 0; none when its end could not be learned.
     Crashed(Option<i32>),
     NotStarted(Why),
     /// The folder the player chose has no such file.
@@ -207,7 +208,7 @@ impl Game {
         }
     }
 
-    /// Has it to do with what Windows or the antivirus lets the launcher do?
+    /// Has it to do with what the system or the antivirus lets the launcher do?
     pub fn is_blocked(&self) -> bool {
         let why = match self.wrong() {
             Some(Trouble::NotLoaded(NotLoaded::NoConnection)) => return true,

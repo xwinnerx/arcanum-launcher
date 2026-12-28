@@ -249,7 +249,7 @@ impl Engine {
             return Ok(false);
         };
         let text = self.0.web.list(id, address)?;
-        // it is read from there: to go on would be to say that there is nothing new
+        // the list is read from the file it is kept in: to go on without it would be to say that there is nothing new
         self.keep_list(id, text.as_deref())
             .map(|()| true)
             .map_err(|e| {
@@ -356,7 +356,8 @@ impl Engine {
         None
     }
 
-    /// Tells what of the versions there are is on the disk already: before what changes the size on the card.
+    /// Tells what of the versions there are is on the disk already. The size on the card is counted with it, so it is told before the event
+    /// that changes the card.
     fn tell_stock(&self, at: usize) {
         let (home, id) = (&self.0.home, &self.0.ports[at].id);
         let mut stock = Stock::new();
@@ -394,7 +395,7 @@ impl Engine {
         if is_here(&builds) {
             return self.say(Event::Loaded(at, builds));
         }
-        // the list is read anew: it may have changed since the launcher was opened
+        // `with_version` reads the list anew: it may have changed since the launcher was opened
         log::info!("{id}: installing {version}");
         let (to, aside) = (home.versions(id), home.loading(id));
         let tell = |percent| self.say(Event::Loading(at, percent));

@@ -61,8 +61,8 @@ fn part(made: [usize; 2], wanted: [usize; 2]) -> Rect {
     Rect::from_center_size(pos2(0.5, 0.5), seen)
 }
 
-/// The picture filling `size`, its middle kept and what does not fit cut off on both sides alike. Every dot is the mean of the dots
-/// of the picture it covers.
+/// The picture filling `size`, its middle kept and what does not fit cut off on both sides alike. Every dot is a mean of the dots of the
+/// picture round its place, in which the nearer count for more.
 fn fitted(whole: &ColorImage, size: [usize; 2]) -> ColorImage {
     let [w, h] = whole.resolution().map(|n| n as f32);
     let [to_w, to_h] = size.map(|n| n as f32);
@@ -72,7 +72,7 @@ fn fitted(whole: &ColorImage, size: [usize; 2]) -> ColorImage {
     let columns = shares(size[0], from.x, scale, whole.width());
     let rows = shares(size[1], from.y, scale, whole.height());
 
-    // first along the rows that are needed, then down the columns
+    // first along every row, then down the columns
     let across: Vec<[f32; 3]> = (0..whole.height())
         .flat_map(|y| {
             let row = &whole.pixels()[y * whole.width()..][..whole.width()];

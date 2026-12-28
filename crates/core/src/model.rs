@@ -28,7 +28,7 @@ pub enum Page {
 pub enum Over {
     Report,
     Settings,
-    /// What to allow when Windows or the antivirus is in the way.
+    /// What to allow when the system or the antivirus is in the way.
     Protection,
 }
 
@@ -43,7 +43,8 @@ pub struct Own {
     pub exe: PathBuf,
     pub update: Update,
     pub system: System,
-    /// The launcher takes itself away from its own settings: Windows has a list of programs for that.
+    /// The settings have a button that takes the launcher away: only when it is an installed one, and not in Windows, which has a list of
+    /// programs for that.
     pub removes_itself: bool,
 }
 
@@ -66,8 +67,8 @@ pub enum Busy {
     Report,
 }
 
-/// Why the system did not do what it was asked. Its own words go to the log of the launcher: they are in the language of Windows, not
-/// in that of the launcher.
+/// Why the system did not do what it was asked. Its own words go to the log of the launcher: they are in the language the system gives
+/// them in, which need not be that of the launcher.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
     Gone,
@@ -121,7 +122,7 @@ pub enum Note {
     Updated(Version),
 }
 
-/// What can go with feedback: how long the log is, and the name and length of the last save.
+/// What can go with feedback: how long the logs of the last two runs are together, and the name and length of the last save.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Attached {
     pub log: Option<u64>,
@@ -148,7 +149,7 @@ pub struct Model {
     pub setup: Option<Setup>,
 }
 
-/// Something to look at in Explorer.
+/// Something the system is asked to show: a folder, a file or a window of its own.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Place {
     Original(usize),
@@ -162,7 +163,7 @@ pub enum Place {
     LastSave(usize),
     Home,
     Folder(PathBuf),
-    /// The window of Windows for its protection.
+    /// The window of the system for its protection. It is not offered in Linux: every Linux has its own.
     Security,
 }
 
@@ -195,9 +196,9 @@ pub enum Event {
     Chosen(usize, Option<(PathBuf, Option<String>)>),
     /// The versions of a game there are on the disk.
     Installed(usize, Vec<Build>),
-    /// What versions there are to be had: those known on the disk at first, then those of the internet too.
     /// What of the versions in the list is on the disk already. It is told before what may change the size on the card.
     Stock(usize, Stock),
+    /// What versions there are to be had: those known on the disk at first, then those of the internet too.
     Listed(usize, Listed),
     /// The internet has answered, or has not.
     Asked(usize, Result<(), NotAsked>),

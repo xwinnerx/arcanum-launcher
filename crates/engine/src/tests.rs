@@ -499,7 +499,7 @@ fn of_a_long_log_no_half_of_a_path_is_left() {
     let stage = Stage::new("long");
     let log = stage.engine.log(0);
     fs::create_dir_all(log.parent().unwrap()).unwrap();
-    // the cut falls into the name
+    // the cut falls into the path, right before the name
     let mut text = r"C:\Users\Anna\x".to_owned();
     text.push('\n');
     text.push_str(&"y".repeat(1024 * 1024 - 8));
@@ -708,7 +708,7 @@ fn what_is_not_as_the_list_says_is_not_installed() {
     refused("a way out");
     let home = &stage.engine.0.home;
     assert!(!home.loading("arcanum").with_file_name("out.txt").exists());
-    // there they are two files
+    // in Linux they are two files
     if HERE != System::Linux {
         let twice = [("game.toml", right.as_str()), exe, ("GAME.exe", "x")];
         publish(&stage, "0.2.0", &twice);
@@ -1621,7 +1621,7 @@ fn a_launcher_that_is_still_closing_is_waited_for() {
     done.unwrap();
     assert_eq!(fs::read(&target).unwrap(), b"new program");
     assert!(stage.folder.join("licences.txt").is_file());
-    // Windows is not told of it
+    // the system is not told of it
     assert!(own.1.version().is_none());
 }
 

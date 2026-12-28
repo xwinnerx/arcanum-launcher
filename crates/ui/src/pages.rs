@@ -57,7 +57,8 @@ fn by_keys(ui: &mut Ui) {
     }
 }
 
-/// The game on the left and what is new in it on the right. Should there be more games, they stand in rows and the news under them.
+/// The games in rows, and what is new in them in what is left of the last row, or under it when it is full. With one game: the game on
+/// the left, the news on the right.
 pub fn games(
     ui: &mut Ui,
     covers: &mut [Cover],

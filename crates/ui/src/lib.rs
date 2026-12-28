@@ -19,7 +19,7 @@ use cover::Cover;
 use draw::{Button, Hand};
 use theme::Weight;
 
-/// What the window keeps for itself: nothing of it matters to the launcher.
+/// What the window keeps for itself. The launcher asks only whether there is a letter in it: `has_letter`.
 pub struct View {
     covers: Vec<Cover>,
     draft: Draft,

@@ -187,7 +187,8 @@ pub fn bare(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
     languages(ui, place, scene);
 }
 
-/// The three buttons of every window. They come after all the rest, for Tab to reach them last: Enter on one closes the launcher.
+/// The buttons of the window: three, or two where it has one size. They come after all the rest, for Tab to reach them last: Enter on
+/// one closes the launcher.
 pub fn window_buttons(ui: &Ui, window: Rect, scene: &Scene<'_>) {
     let bar = window.with_max_y(window.top() + theme::TOP);
     let maximised = ui.input(|i| i.viewport().maximized.unwrap_or(false));

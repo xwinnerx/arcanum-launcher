@@ -133,7 +133,7 @@ fn status(ui: &Ui, inner: Rect, at: usize, state: Card, accent: Accent, scene: &
             };
             (vec![(why.to_owned(), warn)], None)
         }
-        // the bar has a line of its own
+        // how much is loaded is told under the progress bar: here only a missing original is told of
         (None, Card::Loading(_) | Card::Updating(_)) if game.copy == Copy::Missing => {
             (vec![(words.no_original.to_owned(), warn)], None)
         }

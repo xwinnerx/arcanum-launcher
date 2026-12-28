@@ -774,8 +774,8 @@ fn of_the_proxies_of_the_environment_one_that_can_be_used_is_taken() {
     assert!(small.is_no_proxy(&"https://github.com/".parse().unwrap()));
 }
 
-/// The real thing: the protection of the connection by Windows, the way GitHub sends on to another address, and a part of a file. The file
-/// is a small one that has been at that place for years.
+/// The real thing: the protection of the connection by the system, the way GitHub sends on to another address, and a part of a file. The
+/// file is a small one that has been at that place for years.
 #[test]
 #[ignore = "asks github.com"]
 fn github_gives_a_file_and_a_part_of_it() {
@@ -910,7 +910,7 @@ fn of_many_files_only_the_wrong_one_is_brought_again() {
     assert_eq!(server.asked_for("arcanum/walls.zip").len(), 2);
 }
 
-/// The packs that came with the file that installed the launcher are of use for a newer version too, and when one of them is damaged.
+/// What came with the file that installed the launcher is taken from the disk, and only the pack that is damaged there is brought.
 #[test]
 fn what_lies_on_the_disk_is_not_asked_for() {
     let server = Server::new();

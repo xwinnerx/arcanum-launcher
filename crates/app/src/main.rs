@@ -1,5 +1,5 @@
 //! The launcher: puts the parts together. Without arguments it opens its window. A program that is neither installed nor carried about
-//! with its folder `home` opens the window that installs it; Windows starts the installed one with `--uninstall` to take it away.
+//! with its folder `home` opens the window that installs it; with `--uninstall` the installed one opens the window that takes it away.
 //!
 //! For work on it: `--shots <folder>` writes the frames of all its states without a window, `--lay-out <folder>` installs it into that
 //! folder and tells the system nothing,

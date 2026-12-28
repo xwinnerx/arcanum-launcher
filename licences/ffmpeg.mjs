@@ -67,7 +67,7 @@ const PARTS = {
   glib: ["subprojects/gvdb"],
   zimg: ["graphengine"],
 };
-/** Whole folders of a project that are not in the library, and of which nothing is taken from the heads of the files either. */
+/** What of a project is not in the library: nothing is taken from the heads of the files there. */
 const NOT_BUILT = {
   "mingw-w64": /^(?!mingw-w64-(crt|headers|libraries\/winpthreads)\/)/,
   gnulib: /./,
@@ -140,7 +140,7 @@ async function readAll(place, hashes) {
   return texts;
 }
 
-/** The tree of a commit without its files: they are brought one by one when they are read. */
+/** The tree of a commit without its files: they are brought when they are read. */
 function bring(repo, commit) {
   const place = join(work, "git", `${basename(repo, ".git")}-${commit.slice(0, 8)}`);
   // two libraries may take the same sources
@@ -200,7 +200,7 @@ async function licences({ name, repo, commit }) {
   const aside = NOT_BUILT[project(repo)] ?? /^$/;
   const files = [];
   for (const { mode, path } of tree) {
-    // 12…: a link to another file
+    // only files, whose mode is 10…: 12… is a link to another file
     const is = IS_LICENCE.test(path) && !IS_CODE.test(path) && !ASIDE.test(path) && only.test(path);
     if (mode.startsWith("10") && (is || also.includes(path))) files.push({ path, text: await read(path) });
   }

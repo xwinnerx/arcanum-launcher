@@ -15,7 +15,7 @@ pub const BG: Color32 = rgb(0x0F1014);
 pub const PANEL: Color32 = rgb(0x17191F);
 pub const HOVER: Color32 = rgb(0x1F222A);
 pub const LINE: Color32 = rgb(0x2B2F39);
-/// The line of a thing under the mouse, of an empty box and of a place that waits for a game.
+/// The line of a thing under the mouse, of an empty box and of a note.
 pub const LINE_LIT: Color32 = rgb(0x4A4F5C);
 pub const LINE_DASHED: Color32 = rgb(0x333845);
 pub const TEXT: Color32 = rgb(0xEAE7E1);

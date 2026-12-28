@@ -56,7 +56,7 @@ fn gog(id: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// GOG has no program of its own there. Heroic writes down where it has put a game; the installer of GOG run by Wine puts it on the disk
+/// No program of GOG's own is asked there. Heroic writes down where it has put a game; the installer of GOG run by Wine puts it on the disk
 /// `C:` that Wine keeps.
 #[cfg(not(windows))]
 fn gog(id: &str) -> Vec<PathBuf> {

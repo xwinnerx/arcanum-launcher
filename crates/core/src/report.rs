@@ -50,13 +50,15 @@ impl Draft {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Facts {
     pub game: String,
-    /// The version as the card tells it; none when the game is not on the disk.
+    /// The version the last log is of, though it may be gone from the disk; when no log names one, the newest on the disk. None when there
+    /// is neither.
     pub version: Option<String>,
     pub launcher: Version,
     pub system: String,
 }
 
-/// Feedback as it is sent, a field to each column of the table (docs/feedback.md). It lies in the folder of the feedback until it is there.
+/// Feedback as it is sent (docs/feedback.md, "What is sent"). It is written into the folder of the feedback first, and waits there to be
+/// sent.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Parcel {
     /// By it the one that takes it knows what came twice.

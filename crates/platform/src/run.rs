@@ -295,7 +295,7 @@ mod tests {
             code(done.unwrap())
         };
         assert_eq!((of("exit 0"), of("exit 101")), (Some(0), Some(101)));
-        // 11 is a segmentation fault, 6 what a program says of itself, 9 what the system does when the memory is full
+        // 11 is a segmentation fault, 6 a program that ends itself (abort), 9 what the system does when the memory is full
         for signal in [11, 6, 9] {
             assert_eq!(of(&format!("kill -{signal} $$")), Some(128 + signal));
         }

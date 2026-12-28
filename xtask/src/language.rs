@@ -10,7 +10,7 @@ use crate::game::Game;
 use crate::packs::{Files, walk};
 
 const CODE: &str = "ru";
-/// The player's copy of this computer: the words are put into its texts, and the letters into its fonts. It is only read.
+/// The copy of the original on this computer: the Russian texts and fonts are made after its own. It is only read.
 const ORIGINAL: &str = "../arcanum/Arcanum";
 /// The typefaces the letters are made after, each in a folder with its licence.
 const FACES: &str = "../arcanum/ext-tools/fonts";

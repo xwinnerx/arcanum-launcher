@@ -106,7 +106,7 @@ fn a_pack_with_a_file_missing_is_brought_again() {
         if let Some(text) = spoil {
             fs::write(&file, text).unwrap();
         }
-        // the one before is whole, and would be taken instead
+        // only this one is left to look in: the one before lacks that file too
         let before = stage.in_version("0.2.0", "");
         if version != "0.2.0" {
             fs::remove_dir_all(before).unwrap();
@@ -312,7 +312,8 @@ fn the_folder_that_was_there_comes_back_when_the_new_one_does_not_come() {
     assert_eq!(fs::read_to_string(place.join("a.art")).unwrap(), "a");
 }
 
-/// The antivirus took a file of the version there is, and what was installed is not in the folder of the launcher any more.
+/// The antivirus took a file of the version there is, and the archives it was installed from are not in the folder of the launcher any
+/// more.
 #[test]
 fn a_pack_that_is_not_whole_is_taken_from_beside_the_setup() {
     let stage = Stage::new("packs-repair");

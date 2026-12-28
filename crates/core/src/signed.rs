@@ -110,7 +110,7 @@ mod tests {
         assert!(read(&text, "arcanum", &keys).is_err());
         assert!(read(&text, "launcher", &[public(&[8; 32])]).is_err());
         assert!(read(&text, "launcher", &[]).is_err());
-        // a key of no order would say yes to anything
+        // with a key of small order anyone could sign, without a secret: it is refused
         assert!(read(&text, "launcher", &[[0; 32]]).is_err());
     }
 

@@ -65,7 +65,7 @@ pub const SECTION: Hand = Hand::new(Weight::Semibold, 16.0, theme::TEXT);
 pub const LABEL: Hand = Hand::new(Weight::Semibold, 14.0, theme::TEXT);
 pub const BODY: Hand = Hand::new(Weight::Regular, 13.0, theme::TEXT).lines(20.0);
 pub const SMALL: Hand = Hand::new(Weight::Regular, 12.0, theme::MUTED).lines(18.0);
-/// The small capitals over a list, in the colour of the game.
+/// The small capitals over a list. Who draws them gives them their colour: that of the game, or the launcher's own.
 pub const CAPS: Hand = Hand::new(Weight::Bold, 12.0, theme::MUTED).spaced(1.2);
 
 /// Texts one after another in a line, each in its own hand.
@@ -223,7 +223,7 @@ pub fn quiet_icon(ui: &Ui, id: Id, rect: Rect, icon: Icon, text: &str) -> bool {
     response.clicked()
 }
 
-/// A word that is pressed, in the colour of the game. The rectangle is that of its letters.
+/// A word that is pressed: in the colour of `hand`, and in `hot` under the mouse. True when it is pressed.
 pub fn link(
     ui: &Ui,
     id: Id,

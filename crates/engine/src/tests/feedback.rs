@@ -242,7 +242,7 @@ fn what_is_not_taken_is_kept() {
         .map(|it| of(it, "id").to_owned())
         .collect();
     assert_eq!(ids.len(), 5);
-    // one that is refused does not stand in the way of the others
+    // one that cannot be read does not stand in the way of the others
     taker.turns(Way::Says("taken 9"));
     fs::remove_file(stage.report("0001/letter.txt")).unwrap();
     fs::write(stage.report("0002/to-send.toml"), "no parcel").unwrap();

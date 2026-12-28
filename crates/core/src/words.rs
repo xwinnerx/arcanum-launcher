@@ -181,7 +181,7 @@ words! {
     programs: "ПРОГРАММЫ", "SOFTWARE";
     window_of: "окно лаунчера", "the launcher window";
 
-    // what to allow when Windows is in the way
+    // what to allow when the system or the antivirus is in the way
     protection_files: "Файл пропал, или к нему нет доступа", "A file is gone or cannot be opened";
     protection_folders: "Не создаётся ярлык или не записывается файл", "A shortcut is not made, or a file is not written";
     protection_net: "Нет связи, хотя интернет работает", "No connection, though the internet works";

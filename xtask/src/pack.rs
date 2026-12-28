@@ -185,8 +185,8 @@ pub fn launcher(root: &Path, version: Option<&str>) -> Done {
     Ok(())
 }
 
-/// What is given out of the launcher: the file and the list, alone in `target/release-files`. The tag it is released under names the
-/// version of the sources.
+/// What is given out of the launcher, alone in `target/release-files`: the file, the list and, in Linux and macOS, the archive people
+/// download. The tag it is released under names the version of the sources.
 pub fn release(root: &Path, tag: Option<&str>) -> Done {
     let version = dist::own_version(root)?;
     if tag.is_some_and(|tag| tag != format!("v{version}")) {

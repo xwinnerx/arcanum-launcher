@@ -13,7 +13,8 @@ use crate::{ID, record, run, shape};
 
 /// How the program is called while the one before it is still in its place.
 const COMING: &str = "launcher.new";
-/// What Windows gives the program from "Apps", and the menu of programs elsewhere.
+/// With it the program opens the window that takes it away. "Apps" of Windows and the menu of Linux start it so, and in Linux and macOS the
+/// launcher itself.
 pub const REMOVE: &str = "--uninstall";
 /// The values of the record that say which shortcuts were made.
 const MENU: &str = "MenuShortcut";
@@ -148,7 +149,7 @@ impl Place {
     pub fn install(&self, files: &Files<'_>, desktop: bool) -> io::Result<Option<io::Error>> {
         self.throw_away();
         let folder = self.folder();
-        // with a line in "Apps" it is an installed one that has lost its program
+        // one that is written down was installed before, even if its program is lost
         let told = record::text(&self.record, "DisplayVersion").is_some();
         let first = !told && !self.exe().exists();
         // the name may have been another one
@@ -339,7 +340,7 @@ impl Place {
             self.drop_folders();
             return record::remove(&self.record);
         }
-        // there it is one of the files in the folder
+        // elsewhere the record is a file in the folder: it goes first, or the folder would not be empty
         let done = record::remove(&self.record);
         self.drop_folders();
         done
@@ -733,7 +734,7 @@ mod tests {
         assert!(stage.all().is_empty());
     }
 
-    /// And opens by it what it leads to: here a shell that writes a file and is gone.
+    /// Windows opens by the shortcut what it leads to: here a shell that writes a file and is gone.
     #[test]
     fn windows_opens_the_shortcut() {
         let stage = Stage::new("open");
@@ -818,7 +819,7 @@ mod tests {
         let stage = Stage::new("whole");
         let place = &stage.1;
         assert_eq!(place.version(), None);
-        // there may be no such folder yet
+        // the folder for the program is not there yet, nor the one for the menu where there is a menu
         assert!(stage.install("one", "0.1.0", true).is_none());
         assert_eq!(place.version(), "0.1.0".parse().ok());
         assert!(place.has_desktop_shortcut() && place.is(&place.exe()));

@@ -127,7 +127,7 @@ impl Web {
         request.call().map_err(|e| e.to_string())
     }
 
-    /// Sends feedback: these fields and nothing else. An error is a lost connection.
+    /// Sends feedback: these fields and nothing else. An error is a lost connection, or a server that cannot take it now.
     pub(crate) fn send(
         &self,
         address: &str,
@@ -311,7 +311,7 @@ pub(crate) enum Lost {
     Withdrawn,
 }
 
-/// The proxy to go through at this moment: that of the environment, else that of Windows.
+/// The proxy to go through at this moment: that of the environment, else that set in Windows or macOS.
 fn proxy_now() -> Option<Proxy> {
     of_environment(|name| std::env::var(name).ok()).or_else(|| through(&proxy::set()?))
 }
