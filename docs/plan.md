@@ -22,11 +22,11 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 ## To be checked live
 
 Seen only on the screen; the owner checks it. Tried by the owner on 2026-12-27, launcher 0.1.4 from `dist/setup` with version 0.2.0 of the
-game: it installs, the game starts, the pictures and movies are there, and after it ends the card is ready again. Left:
+game: it installs, the game starts, the pictures and movies are there, and after it ends the card is ready again. On 2026-12-28,
+launcher 0.1.7 with version 0.4.0: brought over 0.3.0, played twice in the world, in Russian. Left:
 
-- The world with its pictures, and version 0.4.0 in Russian, chosen in the options of its main menu: only frames without a window were looked at.
 - The window is moved, stretched by its edges and maximised without covering the taskbar.
-- An update: "Update to …", the bar, Play of the new version, and the way back in the menu of the card.
+- The way back to the version before, in the menu of the card.
 - The line in "Apps" with its icon, and removing the launcher there.
 - The shortcuts after "Update launcher". The update itself was tried by the owner on 2026-12-27, from 0.1.4 to 0.1.5 with the files at GitHub.
 - Choosing a folder, and opening folders in Explorer.
