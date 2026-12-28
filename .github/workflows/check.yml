@@ -59,6 +59,16 @@ jobs:
       - name: The licences of the libraries are written down
         if: runner.os == 'Windows'
         run: git diff --exit-code -- licences
+      # the other tests have a server on the computer itself and no protected connection, which each system makes in a way of its own;
+      # GitHub may be busy for a moment, and the tests do not wait as long as the launcher does
+      - name: A file comes from GitHub as it comes to players
+        if: ${{ !cancelled() }}
+        run: |
+          for turn in 1 2 3; do
+            cargo test --package launcher-engine github_gives_a_file -- --ignored && exit 0
+            sleep 20
+          done
+          exit 1
       # what failed above says nothing of these, and no one here has a Mac to look for the next thing on
       - name: What is given out can be made
         if: ${{ !cancelled() && runner.os != 'Windows' }}

@@ -55,7 +55,17 @@ pub type Done = Result<(), String>;
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let done = match args[..] {
+    match done(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn done(args: &[&str]) -> Done {
+    match *args {
         ["verify"] => verify(),
         ["canon"] => canon::check(&root()),
         ["shots"] => shots("shots"),
@@ -90,17 +100,15 @@ fn main() -> ExitCode {
         ["live-update", file] => live_update(&root(), file),
         ["dist"] => dist::make(&root(), None),
         ["dist", game] => dist::make(&root(), Some(PathBuf::from(game))),
-        _ => {
+        [] | ["help" | "--help" | "-h"] => {
             println!("{HELP}");
             Ok(())
         }
-    };
-    match done {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("{e}");
-            ExitCode::FAILURE
-        }
+        // an error: a step at GitHub that calls a wrong name is not to be green
+        _ => Err(format!(
+            "cargo xtask {}: not understood\n\n{HELP}",
+            args.join(" ")
+        )),
     }
 }
 
@@ -210,5 +218,20 @@ pub fn cargo_with(variables: &[(&str, String)], args: &[&str]) -> Done {
         Ok(status) if status.success() => Ok(()),
         Ok(_) => Err(format!("cargo {}: failed", args.join(" "))),
         Err(e) => Err(format!("cargo: {e}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// At GitHub a step that calls a command by a wrong name would be green, with nothing done.
+    #[test]
+    fn what_is_not_understood_is_an_error() {
+        for args in [&["verfy"][..], &["pack"], &["release", "v0.1.0", "more"]] {
+            let e = done(args).unwrap_err();
+            assert!(e.contains(&args.join(" ")) && e.contains(HELP), "{e}");
+        }
+        assert!(done(&["help"]).is_ok() && done(&[]).is_ok());
     }
 }

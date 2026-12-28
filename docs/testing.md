@@ -23,8 +23,8 @@
 ## At GitHub
 
 - `.github/workflows/check.yml`: every push to `master` and every pull request goes through `cargo xtask verify`, the tests of
-  `.github/sign.mjs` and of the script of the table, and the one that sends feedback to that script from the launcher, in Windows, Linux and
-  macOS, and the licences have to be written down (compared in the run in Windows). In the last two the files of a release are made too, and
+  `.github/sign.mjs` and of the script of the table, the one that sends feedback to that script from the launcher and the one that brings
+  a file from GitHub, in Windows, Linux and macOS, and the licences have to be written down (compared in the run in Windows). In the last two the files of a release are made too, and
   the launcher updates itself with real windows; the frames are kept for a week with the run ("Artifacts").
 - `.github/workflows/release.yml`: a tag like `v0.1.3` builds that version with `cargo xtask release` in all three and makes a draft of a release. Players see
   it when the owner publishes it. The part that builds has no right to change anything at GitHub and does not see the key; the list is
