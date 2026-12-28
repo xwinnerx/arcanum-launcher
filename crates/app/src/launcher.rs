@@ -1,7 +1,7 @@
 //! The window: hands the deeds of the player to the state, its tasks to the engine, and what came of them back to the state.
 
 use std::fs::File;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -13,22 +13,47 @@ use launcher_core::model::{Event, Model, Msg, Note, Own, Task, Update};
 use launcher_core::port::Port;
 use launcher_core::settings::Settings;
 use launcher_core::setup::{Next, Setup, What};
+use launcher_core::system::System;
 use launcher_core::words::Words;
 use launcher_core::{NAME, OWN, OWN_RELEASES, signed};
 use launcher_engine::setup::Beside;
 use launcher_engine::{Engine, Online, settings};
-use launcher_platform::{Home, system};
+use launcher_platform::installed::{Files, Place};
+use launcher_platform::{HERE, Home, ID, system};
 use launcher_ui::{View, theme};
 
 use crate::{ports, raster};
 
+/// Installs this program into a folder, to be given out from there.
+pub fn lay_out(folder: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let program = std::fs::read(std::env::current_exe()?)?;
+    let files = Files {
+        program: &program,
+        icon: BESIDE.icon,
+        licences: BESIDE.licences,
+        version: version(),
+    };
+    Place::at(folder, "").lay_out(&files)?;
+    Ok(())
+}
+
+macro_rules! licences {
+    ($of:literal) => {
+        concat!(
+            include_str!("../../../LICENSE"),
+            "\n\n",
+            include_str!(concat!("../../../licences/", $of))
+        )
+    };
+}
+
 /// Goes with the program into the folder it is installed in.
 const BESIDE: Beside = Beside {
-    licences: concat!(
-        include_str!("../../../LICENSE"),
-        "\n\n",
-        include_str!("../../../licences/launcher.txt")
-    ),
+    licences: match HERE {
+        System::Windows => licences!("launcher.txt"),
+        System::Linux => licences!("launcher-linux.txt"),
+        System::Mac => licences!("launcher-macos.txt"),
+    },
     icon: crate::icon::FILE,
 };
 
@@ -98,6 +123,11 @@ pub fn version() -> Version {
     (env!("LAUNCHER_VERSION").parse()).expect("build.rs gives three numbers")
 }
 
+/// Only what was installed is taken away; Windows has a list of programs to do it from.
+fn removes_itself(exe: &Path) -> bool {
+    HERE != System::Windows && Place::of_player().is_ok_and(|place| place.is(exe))
+}
+
 /// Opens the window, and says what is to be opened after it.
 pub fn open(home: Home, taken: File, opening: Opening) -> Result<Next, Box<dyn std::error::Error>> {
     let Opening {
@@ -116,6 +146,7 @@ pub fn open(home: Home, taken: File, opening: Opening) -> Result<Next, Box<dyn s
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_title(NAME)
+            .with_app_id(ID)
             .with_decorations(false)
             .with_inner_size(size)
             .with_min_inner_size(least)
@@ -141,8 +172,10 @@ pub fn open(home: Home, taken: File, opening: Opening) -> Result<Next, Box<dyn s
                 version: version(),
                 newer: None,
                 home: home.path().to_owned(),
+                removes_itself: removes_itself(&exe),
                 exe: exe.clone(),
                 update: Update::No,
+                system: HERE,
             };
             let ports: Vec<Port> = games.iter().map(|game| game.port.clone()).collect();
             let online = online(&ports);
@@ -272,7 +305,7 @@ impl Launcher {
     /// The system's window for choosing a folder; it waits on a thread of its own, the launcher goes on.
     fn ask_folder(&self, at: usize, frame: &Frame) {
         let game = &self.model.games[at];
-        let words = Words::of(self.model.lang);
+        let words = Words::on(HERE, self.model.lang);
         let mut window = rfd::FileDialog::new()
             .set_title(words.original_folder)
             .set_parent(frame);

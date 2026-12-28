@@ -12,7 +12,7 @@ use launcher_core::card::NotAsked;
 use launcher_core::release::Piece;
 use launcher_core::report::Answer;
 use launcher_core::signed::{self, Key};
-use launcher_platform::proxy;
+use launcher_platform::{HERE, proxy};
 use sha2::{Digest as _, Sha256};
 use ureq::http::{StatusCode, header};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
@@ -36,7 +36,7 @@ pub(crate) struct Web {
     keys: Vec<Key>,
 }
 
-pub(crate) const LIST: &str = "versions.toml";
+pub(crate) const LIST: &str = HERE.list();
 /// A list is a few lines to a version.
 const LONGEST_LIST: u64 = 1024 * 1024;
 /// Silence for so long is a lost connection. Until then a player who stops it waits.
@@ -48,7 +48,7 @@ const TRIES: u32 = 4;
 
 impl Web {
     pub(crate) fn new(keys: Vec<Key>, launcher: Version) -> Web {
-        // the protection of the connection is that of Windows, with the certificates it trusts
+        // the protection of the connection is that of the system, with the certificates it trusts
         let tls = TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
             .root_certs(RootCerts::PlatformVerifier)
@@ -83,7 +83,7 @@ impl Web {
             log::info!("{address}: nothing there");
             return Ok(None);
         };
-        match signed::read(&text, of, &self.keys) {
+        match signed::read(&text, &HERE.list_of(of), &self.keys) {
             Ok(_) => Ok(Some(text)),
             Err(e) => {
                 log::error!("{address}: {e}");
@@ -94,7 +94,7 @@ impl Web {
 
     /// The list that was brought before, if its signature is still right.
     pub(crate) fn kept<'a>(&self, of: &str, text: &'a str) -> Result<&'a str, String> {
-        signed::read(text, of, &self.keys)
+        signed::read(text, &HERE.list_of(of), &self.keys)
     }
 
     pub(crate) fn has_keys(&self) -> bool {

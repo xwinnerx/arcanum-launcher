@@ -12,7 +12,7 @@ use launcher_core::build::Build;
 use launcher_core::card::NotLoaded;
 use launcher_core::model::Why;
 use launcher_core::release::{Piece, Release, is_inside};
-use launcher_platform::{has_room, system};
+use launcher_platform::{HERE, has_room, run, system};
 use sha2::{Digest as _, Sha256};
 use zip::ZipArchive;
 use zip::result::ZipError;
@@ -305,7 +305,7 @@ pub(crate) fn program(
     };
     let done = brought().and_then(|()| {
         // one of another version would be offered again and again
-        match release.version.is_of(&shortly(|| fs::read(to))?) {
+        match release.version.is_of(&shortly(|| fs::read(to))?, HERE) {
             true => Ok(()),
             false => Err(Failed::Damaged("it is of another version".to_owned())),
         }
@@ -537,6 +537,9 @@ fn poured(zip: &mut Zip, folder: &Path, way: &mut Way<'_>) -> Result<List, Faile
         let mut size = 0;
         pour(&mut file, &mut out, way, |bytes| size += bytes.len() as u64)?;
         out.sync_all()?;
+        if file.unix_mode().is_some_and(|mode| mode & 0o111 != 0) {
+            run::may_run(&place)?;
+        }
         list.add(size, name);
     }
     Ok(list)
@@ -654,6 +657,8 @@ pub(crate) fn check(
     if !file.is_file() {
         return Err(Failed::Damaged(format!("{exe:?} is no program")));
     }
+    // an archive that was made in Windows may not say that it is one
+    run::may_run(&folder.join(exe))?;
     // without its pictures it would start, and look as if they had never been
     match release.packs.len() < build.packs {
         true => Err(Failed::Damaged(format!(

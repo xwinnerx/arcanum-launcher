@@ -12,7 +12,9 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 - A version of the game is installed and updated from a folder on the disk, and the player can go back to the one before.
 - The launcher brings all the remake needs but the original: the enlarged pictures, the movies and what plays them, in archives that are
   not brought again with every version. The game for it is built without the names of this computer and needs no Visual C++.
-- The launcher installs itself on Windows from one file and is removed through "Apps"; the saves stay.
+- The launcher installs itself from one file and is removed through "Apps" or its settings; the saves stay. For Windows, and since 0.1.8 for
+  Linux and macOS ([adr/0010](adr/0010-three-systems.md)). In Debian 12 the whole way was gone without a real screen on 2026-12-28: installed,
+  the original found where Steam puts it, the game installed and played, the launcher updated and removed.
 - The launcher updates itself by a button.
 - Versions are taken from GitHub, in a list signed by the owner; a download goes on where it stopped.
 - The launcher is under the MIT licence (the owner's choice, 2026-12-27).
@@ -31,6 +33,7 @@ launcher 0.1.7 with version 0.4.0: brought over 0.3.0, played twice in the world
 - The shortcuts after "Update launcher". The update itself was tried by the owner on 2026-12-27, from 0.1.4 to 0.1.5 with the files at GitHub.
 - Choosing a folder, and opening folders in Explorer.
 - The launcher closed while the game runs, and opened again: the card says that it runs, and is ready when the game is closed.
+- Linux and macOS: the launcher and the game on a real computer. The owner has none.
 - "what to do" in a line about access or the connection, and its button that opens Windows Security.
 
 ## Permissions
@@ -58,9 +61,8 @@ player's own folder, which needs none; sending goes out over HTTPS, which needs 
 2. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing
    are never in the repository.
-3. **A package for Linux.** The owner wants one file for Unix too. First build and check the game there: it has code for systems other
-   than Windows, but there is no record of a Linux build. The launcher needs its own folders, search for the original, font and opening of
-   folders for Linux (`platform`), and words without "Windows".
+3. **The game for Linux and macOS.** It builds in Linux as it is. In its own project: the window as large as the monitor, Metal for macOS,
+   and a build of both by GitHub. Here: `ffmpeg` for them, and their versions in the lists.
 
 Later: mods as add-ons, a site, multiplayer.
 
@@ -71,7 +73,6 @@ Later: mods as add-ons, a site, multiplayer.
   nickname; Certum Open Source, 49 EUR a year, "Open Source Developer" before the name; Certum Standard from 209 EUR and SSL.com 309 USD a year,
   the name alone; that of Microsoft is for persons in the USA and Canada only. None of them takes the warning of SmartScreen away at once.
 - The licence of the game.
-- Whether a package for macOS is needed: it takes a Mac to build and check it.
 
 ## Before anything is public
 

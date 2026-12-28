@@ -125,10 +125,9 @@ impl Server {
         let list = Releases {
             all: vec![release.clone()],
         };
-        let text = signed::sign(&list.write().unwrap(), of, &SECRET);
+        let text = signed::sign(&list.write().unwrap(), &HERE.list_of(of), &SECRET);
         let mut site = self.site();
-        site.files
-            .insert(format!("{of}/versions.toml"), text.into_bytes());
+        site.files.insert(format!("{of}/{LIST}"), text.into_bytes());
         site.files.insert(format!("{of}/{file}"), bytes.to_vec());
         release
     }
@@ -234,10 +233,14 @@ fn a_list_no_one_signed_is_not_believed() {
     let stage = stage("web-forged", &server);
     server.publish("arcanum", "0.2.0", "arcanum-0.2.0.zip", b"x");
     assert_eq!(stage.look().2, Ok(()));
-    let list = "arcanum/versions.toml".to_owned();
+    let list = format!("arcanum/{LIST}");
     let good = server.site().files[&list].clone();
     let text = String::from_utf8(good.clone()).unwrap();
-    let forged = signed::sign(&text.replace("0.2.0", "9.9.9"), "arcanum", &[8; 32]);
+    let forged = signed::sign(
+        &text.replace("0.2.0", "9.9.9"),
+        &HERE.list_of("arcanum"),
+        &[8; 32],
+    );
     for wrong in [
         text.replace("0.2.0", "9.9.9").into_bytes(),
         forged.into_bytes(),
@@ -253,7 +256,11 @@ fn a_list_no_one_signed_is_not_believed() {
         assert_eq!(versions_in(&after), ["0.2.0"]);
     }
     // the list of the launcher is not that of the game
-    let own = signed::sign(text.split_once('\n').unwrap().1, OWN, &SECRET);
+    let own = signed::sign(
+        text.split_once('\n').unwrap().1,
+        &HERE.list_of(OWN),
+        &SECRET,
+    );
     server.site().files.insert(list.clone(), own.into_bytes());
     assert_eq!(stage.look().2, Err(NotAsked::Refused));
 
@@ -428,7 +435,7 @@ fn a_new_launcher_comes_from_the_internet() {
     };
     assert_eq!(versions_in(&listed), ["0.2.0"]);
     assert!(matches!(stage.load_own("0.2.0"), Event::OwnLoaded));
-    let new = stage.engine.0.home.loading(OWN).join("launcher.exe");
+    let new = stage.engine.0.home.loading(OWN).join(PROGRAM);
     assert_eq!(fs::read(&new).unwrap(), bytes);
 
     // asked again while the new one waits to be started, it is not cleared away
@@ -475,7 +482,7 @@ fn a_new_launcher_that_waits_is_not_brought_again() {
     assert_eq!(server.asked_for(FILE), [0]);
 
     // someone has changed it since
-    let new = next.engine.0.home.loading(OWN).join("launcher.exe");
+    let new = next.engine.0.home.loading(OWN).join(PROGRAM);
     let mut bent = bytes.clone();
     bent[5] ^= 1;
     fs::write(&new, bent).unwrap();
@@ -493,7 +500,7 @@ fn a_launcher_no_one_waits_for_is_cleared_away() {
     server.publish(OWN, "0.1.0", "new-setup.exe", &program("0.1.0"));
     assert_eq!(first.look_for_own(), ["0.1.0"]);
     fs::create_dir_all(&rest).unwrap();
-    fs::write(rest.join("launcher.exe"), program("0.1.0")).unwrap();
+    fs::write(rest.join(PROGRAM), program("0.1.0")).unwrap();
     let second = stage("web-own-rest", &server);
     assert_eq!(second.look_for_own(), ["0.1.0"]);
     assert!(!rest.exists());
@@ -513,7 +520,11 @@ fn a_launcher_no_one_waits_for_is_cleared_away() {
 fn two_who_ask_at_once_do_not_disturb_each_other() {
     let server = Server::new();
     let stage = stage("web-both", &server);
-    let text = signed::sign(&Releases::default().write().unwrap(), "arcanum", &SECRET);
+    let text = signed::sign(
+        &Releases::default().write().unwrap(),
+        &HERE.list_of("arcanum"),
+        &SECRET,
+    );
     std::thread::scope(|scope| {
         for _ in 0..8 {
             scope.spawn(|| {
@@ -582,6 +593,10 @@ fn what_is_damaged_on_the_disk_is_taken_from_the_internet() {
 /// A disk that fails says so, as a rule, and gives no wrong bytes.
 #[test]
 fn what_the_disk_does_not_give_is_taken_from_the_internet() {
+    // only there a file that is locked cannot be read
+    if HERE != System::Windows {
+        return;
+    }
     let server = Server::new();
     let stage = stage("web-unread", &server);
     let bytes = archive("0.2.0");
@@ -624,7 +639,7 @@ fn a_launcher_that_is_damaged_on_the_disk_is_taken_from_the_internet() {
     assert_eq!(stage.look_for_own(), ["0.2.0"]);
     let event = stage.load_own("0.2.0");
     assert!(matches!(event, Event::OwnLoaded), "{event:?}");
-    let new = stage.engine.0.home.loading(OWN).join("launcher.exe");
+    let new = stage.engine.0.home.loading(OWN).join(PROGRAM);
     assert_eq!(fs::read(&new).unwrap(), bytes);
 
     // of the right length it is copied whole before that is seen
@@ -810,9 +825,13 @@ fn publish_with(server: &Server, version: &str, packs: &[(&str, Vec<u8>)]) -> Re
         .map(|(name, bytes)| piece(name, bytes))
         .collect();
     let all = vec![release.clone()];
-    let text = signed::sign(&Releases { all }.write().unwrap(), "arcanum", &SECRET);
+    let text = signed::sign(
+        &Releases { all }.write().unwrap(),
+        &HERE.list_of("arcanum"),
+        &SECRET,
+    );
     let mut site = server.site();
-    (site.files).insert("arcanum/versions.toml".to_owned(), text.into_bytes());
+    (site.files).insert(format!("arcanum/{LIST}"), text.into_bytes());
     for (name, bytes) in packs {
         (site.files).insert(format!("arcanum/{name}"), bytes.clone());
     }

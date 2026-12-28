@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use launcher_core::build::{Build, Run, Version};
+use launcher_core::system::System;
 use launcher_core::{NAME, OWN};
 
 use crate::{Done, cargo_with, language, licences, pack};
@@ -106,22 +107,39 @@ pub fn release_to_try(address: &str, key: &str) -> Done {
     release_with(&[(TRY, format!("{address} {key}"))], &["build"], &[])
 }
 
+/// All the launcher is built for.
+const TARGETS: [&str; 4] = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    MACS[0],
+    MACS[1],
+];
+/// The two kinds of processors a Mac may have.
+pub const MACS: [&str; 2] = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
+
+/// The system this command runs on: a launcher is built where it is to run.
+pub const HERE: System = if cfg!(windows) {
+    System::Windows
+} else if cfg!(target_os = "macos") {
+    System::Mac
+} else {
+    System::Linux
+};
+
 fn release_with(variables: &[(&str, String)], what: &[&str], args: &[&str]) -> Done {
     let user = user()?;
     // added to the flags in .cargo/config.toml; the variable RUSTFLAGS would take their place
-    let flags = format!("target.x86_64-pc-windows-msvc.rustflags=['--remap-path-prefix={user}=~']");
-    let all = [
-        &["--config", &flags],
-        what,
-        &["--release", "--package", "launcher"],
-        args,
-    ];
+    let of = |target: &str| format!("target.{target}.rustflags=['--remap-path-prefix={user}=~']");
+    let flags = TARGETS.map(of);
+    let flags: Vec<&str> = flags.iter().flat_map(|it| ["--config", it]).collect();
+    let all = [&flags, what, &["--release", "--package", "launcher"], args];
     cargo_with(variables, &all.concat())
 }
 
 /// The folder of who builds it, whose name is not to be given out.
 pub fn user() -> Result<String, String> {
-    std::env::var("USERPROFILE").map_err(|e| format!("USERPROFILE: {e}"))
+    let name = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var(name).map_err(|e| format!("{name}: {e}"))
 }
 
 pub fn says_nothing_of_this_computer(file: &Path) -> Done {
@@ -225,10 +243,24 @@ pub fn own_version(root: &Path) -> Result<Version, String> {
     version_of(root)?.parse()
 }
 
-/// How the file is called that installs the launcher.
+/// How the program is called that installs the launcher, or updates one.
 pub fn file_name(version: Version) -> String {
     let name = NAME.to_lowercase().replace(' ', "-");
-    format!("{name}-{version}-setup.exe")
+    match HERE {
+        System::Windows => format!("{name}-{version}-setup.exe"),
+        System::Linux => format!("{name}-{version}-linux-x86_64"),
+        System::Mac => format!("{name}-{version}-macos"),
+    }
+}
+
+/// The program of the launcher after `cargo build --release`.
+pub fn program(root: &Path) -> PathBuf {
+    let name = if cfg!(windows) {
+        "launcher.exe"
+    } else {
+        "launcher"
+    };
+    root.join("target/release").join(name)
 }
 
 fn version_of(project: &Path) -> Result<String, String> {
@@ -297,7 +329,7 @@ mod tests {
     #[test]
     fn the_name_of_the_user_is_found_however_it_is_written() {
         let user = user().unwrap();
-        let path = user.split_once(':').unwrap().1;
+        let path = user.split_once(':').map_or(user.as_str(), |(_, path)| path);
         let wide =
             |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_le_bytes).collect() };
         for text in [

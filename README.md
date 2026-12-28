@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="Made with Rust" src="https://img.shields.io/badge/made_with-Rust-b7410e?style=flat-square&logo=rust">
-  <img alt="For Windows" src="https://img.shields.io/badge/for-Windows-26282e?style=flat-square">
+  <img alt="For Windows, Linux and macOS" src="https://img.shields.io/badge/for-Windows_%C2%B7_Linux_%C2%B7_macOS-26282e?style=flat-square">
   <img alt="In English and Russian" src="https://img.shields.io/badge/languages-English_%C2%B7_Russian-26282e?style=flat-square">
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-3a3a3a?style=flat-square"></a>
   <img alt="Status: the remake itself is not out yet" src="https://img.shields.io/badge/status-the_remake_is_not_out_yet-d69e2e?style=flat-square">
@@ -34,16 +34,35 @@
 
 > [!NOTE]
 > The remake itself is not out yet: until it is, the launcher has nothing to install, and there is no need to buy the original for it.
-> Not there yet either: a signature of the program for Windows. The order of work is in the [plan](docs/plan.md).
+> Not there yet either: a signature of the program. On Linux and macOS, where it comes with version 0.1.8, it was tried only by machines so
+> far. The order of work is in the [plan](docs/plan.md).
 
 ## Install
 
-1. Download `winner-remake-<version>-setup.exe` from [Releases](https://github.com/xwinnerx/arcanum-launcher/releases). The other file
-   there, `versions.toml`, is for the launcher itself.
-2. Open it and press "Install". It needs no administrator rights. The program is not signed yet, so Windows may warn that its publisher is
+It needs no administrator rights on any system. Saves, settings and feedback stay when it is removed unless you tick the box.
+
+### Windows
+
+1. Download `winner-remake-<version>-setup.exe` from [Releases](https://github.com/xwinnerx/arcanum-launcher/releases).
+2. Open it and press "Install". The program is not signed yet, so Windows may warn that its publisher is
    unknown, and with Smart App Control on it may not start at all. The page of the release has the SHA-256 of the file: compare it before
    you go on (`Get-FileHash <file>` in PowerShell). Do not turn a protection off for it.
-3. To remove it, open "Apps" in the settings of Windows. Saves, settings and feedback stay unless you tick the box.
+3. To remove it, open "Apps" in the settings of Windows.
+
+### Linux
+
+1. Download `winner-remake-<version>-linux.tar.gz`, unpack it and open `winner-remake`, then press "Install". It is for 64-bit computers with
+   Ubuntu 22.04, Debian 12 or newer systems, in X11 and Wayland.
+2. It is in the menu of programs then. The original is found where Steam (with Proton) and Heroic put it, or you choose its folder.
+3. To remove it: "Settings" of the launcher, or its entry in the menu under the right button.
+
+### macOS
+
+1. Download `winner-remake-<version>-macos.zip`, unpack it and open the program. It is not signed by a developer known to Apple, so macOS
+   stops it the first time: open System Settings → Privacy & Security, press "Open Anyway" at the bottom, and open it again.
+2. Press "Install": it goes to the folder Applications in your own folder.
+3. The original is a game for Windows and has no version for macOS: copy its folder from a computer with Windows, and choose it.
+4. To remove it: "Settings" of the launcher.
 
 ## What it does
 
@@ -53,7 +72,7 @@
   installed and 4.5 GB after; an update brings only what has changed. The saves are copied, and the version before can be played again.
 - **Feedback**: sent to the author by a button, with the logs and the last save if the player wants. No account is needed; without a
   connection it is kept and sent another time.
-- **Installs itself**: one file, no administrator rights; shortcuts, and removal through "Apps".
+- **Installs itself**: one file, no administrator rights; shortcuts, and removal through "Apps" or its own settings.
 - **Updates itself**: by a button.
 - News, settings, credits, the menu of the card.
 
@@ -62,7 +81,8 @@ is sent but feedback, by its button.
 
 ## Build it
 
-It takes Windows and [Rust](https://rustup.rs) 1.100 or newer. The window is drawn with [egui](https://github.com/emilk/egui).
+It takes Windows, Linux or macOS and [Rust](https://rustup.rs) 1.100 or newer. Which libraries Linux needs for it is written in
+[check.yml](.github/workflows/check.yml). The window is drawn with [egui](https://github.com/emilk/egui).
 
 ```powershell
 cargo xtask verify

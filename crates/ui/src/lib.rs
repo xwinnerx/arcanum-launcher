@@ -58,7 +58,7 @@ impl View {
     pub fn show(&mut self, ui: &mut Ui, model: &Model) -> Vec<Msg> {
         let mut scene = Scene {
             model,
-            words: Words::of(model.lang),
+            words: Words::on(model.own.system, model.lang),
             said: Vec::new(),
         };
         self.forget_sent(model);

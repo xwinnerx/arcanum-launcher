@@ -6,7 +6,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::Done;
+use launcher_core::system::System;
+
+use crate::{Done, dist};
 
 const APACHE: &str = "Apache License";
 /// Some libraries only name this licence; its text is the same for all.
@@ -15,11 +17,16 @@ const MOZILLA: &str = include_str!("../../licences/MPL-2.0.txt");
 const CHROMIUM: &str = include_str!("../../licences/chromium.txt");
 
 /// These come without the text, which lies only in the projects of their authors.
-const GIVEN: [(&str, &str); 3] = [
+const GIVEN: [(&str, &str); 5] = [
     (
         "av-metrics",
         include_str!("../../licences/crates/av-metrics.txt"),
     ),
+    (
+        "dispatch",
+        include_str!("../../licences/crates/dispatch.txt"),
+    ),
+    ("objc2", include_str!("../../licences/crates/objc2.txt")),
     ("mutants", include_str!("../../licences/crates/mutants.txt")),
     (
         "simd_helpers",
@@ -38,13 +45,22 @@ pub struct Program<'a> {
 }
 
 impl<'a> Program<'a> {
-    /// The launcher or the game: with their own defaults, for the Windows they are built on.
+    /// The launcher or the game: with their own defaults, for Windows.
     pub fn ours(project: &'a Path, package: &'a str) -> Self {
+        Self::on(System::Windows, project, package)
+    }
+
+    pub fn on(system: System, project: &'a Path, package: &'a str) -> Self {
         Self {
             project,
             package,
             features: "",
-            target: "x86_64-pc-windows-msvc",
+            target: match system {
+                System::Windows => "x86_64-pc-windows-msvc",
+                System::Linux => "x86_64-unknown-linux-gnu",
+                // for the other kind of processors the libraries are the same
+                System::Mac => "aarch64-apple-darwin",
+            },
         }
     }
 }
@@ -54,6 +70,19 @@ struct Library {
     licence: String,
     from: String,
     texts: Vec<String>,
+}
+
+/// Those of the launcher for each system. The launcher is built with the file of its own.
+pub fn launcher(root: &Path) -> Done {
+    for (system, name) in [
+        (System::Windows, "launcher.txt"),
+        (System::Linux, "launcher-linux.txt"),
+        (System::Mac, "launcher-macos.txt"),
+    ] {
+        let program = Program::on(system, root, "launcher");
+        write(&program, &root.join("licences").join(name))?;
+    }
+    Ok(())
 }
 
 /// Writes `file` for that program.
@@ -97,7 +126,7 @@ fn libraries(program: &Program) -> Result<Vec<Library>, String> {
             return Err(format!("cargo tree: {line:?}"));
         };
         // the parts of the project itself stand there with their folder
-        if what.contains(":\\") || what.contains(":/") {
+        if [":\\", ":/", " (/"].iter().any(|it| what.contains(it)) {
             continue;
         }
         let mut words = what.split_whitespace();
@@ -111,7 +140,11 @@ fn libraries(program: &Program) -> Result<Vec<Library>, String> {
             texts.push(MOZILLA.trim_matches('\n').to_owned());
         }
         if texts.is_empty() {
-            let given = GIVEN.iter().filter(|(of, _)| *of == name);
+            // all of these are parts of one project
+            let of_objc2 =
+                name.starts_with("objc2") || ["block2", "dispatch2", "objc-sys"].contains(&name);
+            let whose = if of_objc2 { "objc2" } else { name };
+            let given = GIVEN.iter().filter(|(of, _)| *of == whose);
             texts.extend(
                 given.map(|(_, text)| text.replace('\r', "").trim_matches('\n').to_owned()),
             );
@@ -148,9 +181,10 @@ fn names_chromium(folder: &Path) -> bool {
 /// The folders cargo keeps the sources of libraries in.
 fn sources() -> Result<Vec<PathBuf>, String> {
     let home = std::env::var_os("CARGO_HOME").map(PathBuf::from);
-    let home = home
-        .or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".cargo")))
-        .ok_or("no folder of cargo")?;
+    let home = home.map_or_else(
+        || Ok(PathBuf::from(dist::user()?).join(".cargo")),
+        Ok::<_, String>,
+    )?;
     let all = home.join("registry/src");
     let entries = fs::read_dir(&all).map_err(|e| format!("{}: {e}", all.display()))?;
     Ok(entries.flatten().map(|entry| entry.path()).collect())

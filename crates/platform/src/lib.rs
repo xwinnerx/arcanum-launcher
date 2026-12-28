@@ -1,20 +1,44 @@
-//! All that is Windows' own: where the launcher keeps its files, where the stores keep games, the language, the fonts, how a program is
+//! All that is the system's own: where the launcher keeps its files, where the stores keep games, the language, the fonts, how a program is
 //! started and a folder shown. Nothing of the system is asked anywhere else.
 
 mod disk;
+mod folders;
 pub mod installed;
 pub mod original;
 pub mod proxy;
+mod record;
+#[cfg(windows)]
 mod registry;
 pub mod run;
-mod shortcut;
+mod shape;
 pub mod system;
 
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use launcher_core::system::System;
+
 pub use disk::has_room;
+
+/// The system this launcher is built for.
+pub const HERE: System = if cfg!(windows) {
+    System::Windows
+} else if cfg!(target_os = "macos") {
+    System::Mac
+} else {
+    System::Linux
+};
+
+/// The name of the launcher's folders. It stays when the launcher is given another name.
+pub const ID: &str = "arcanum-launcher";
+
+/// How the program of the launcher is called.
+pub const PROGRAM: &str = if cfg!(windows) {
+    "launcher.exe"
+} else {
+    "launcher"
+};
 
 /// The folder of the launcher's files.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,9 +55,7 @@ impl Home {
         if beside.is_dir() {
             return Ok(Home(beside));
         }
-        let local = std::env::var_os("LOCALAPPDATA")
-            .ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?;
-        Ok(Home(PathBuf::from(local).join("Launcher")))
+        folders::home().map(Home)
     }
 
     /// Is it carried about with the launcher `exe`, and not that of an installed one?

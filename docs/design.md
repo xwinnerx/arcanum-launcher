@@ -13,7 +13,7 @@ The code takes them from `crates/ui/src/theme.rs` and `port.toml`; here they are
 | text, muted text | `#EAE7E1`, `#9A9CA4` |
 | error, success, attention | `#E5604D`, `#5DBB7B`, `#E0A843` |
 | the button of Arcanum: at rest, under the mouse, pressed, its letters | `#D08A62`, `#FFDC82`, `#AD7350`, `#1C0C04` |
-| font | Segoe UI, read from Windows and not shipped with the launcher |
+| font | that of the system, not shipped with the launcher: Segoe UI in Windows, Arial in macOS, what `fontconfig` gives in Linux |
 | rounding | buttons 6, cards 10 |
 | window | 1280×800, at least 960×600; the bar on top 56 |
 | card | 424 high, at least 340 wide; what is new takes the rest of the row |

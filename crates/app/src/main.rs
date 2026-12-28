@@ -1,7 +1,8 @@
 //! The launcher: puts the parts together. Without arguments it opens its window. A program that is neither installed nor carried about
 //! with its folder `home` opens the window that installs it; Windows starts the installed one with `--uninstall` to take it away.
 //!
-//! For work on it: `--shots <folder>` writes the frames of all its states without a window,
+//! For work on it: `--shots <folder>` writes the frames of all its states without a window, `--lay-out <folder>` installs it into that
+//! folder and tells the system nothing,
 //! `--live <file.png> [seconds] [setup | uninstall | update]` opens a window, writes what is on the screen and closes it; `update` presses
 //! "Update launcher" first, and the picture is that of the new one.
 
@@ -28,11 +29,16 @@ use launcher_core::words::Words;
 use launcher_engine::own::{UPDATE, UPDATED};
 use launcher_engine::{own, setup};
 use launcher_platform::installed::{Place, REMOVE};
-use launcher_platform::{Home, run, system};
+use launcher_platform::{HERE, Home, run, system};
 
 use crate::launcher::{Look, Opening};
 
+/// By these the launcher before this one knows which version it has brought.
+static VERSION: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/version.bin"));
+
 fn main() -> ExitCode {
+    // or they would be left out of the program: nothing else here needs them
+    std::hint::black_box(VERSION);
     let mut args: Vec<OsString> = std::env::args_os().skip(1).collect();
     // the program whose place this one is to take; what follows is for the launcher that is opened then
     let target = match args.first() {
@@ -72,6 +78,7 @@ fn start(args: &[&str]) -> Done {
         .filter(|arg| *arg != UPDATED)
         .collect();
     match args[..] {
+        ["--lay-out", folder] => launcher::lay_out(Path::new(folder)),
         ["--shots", folder] => shots::write(&PathBuf::from(folder)),
         ["--live", file, ref more @ ..] => {
             let window = match more.last() {
@@ -134,8 +141,10 @@ fn open(window: Window, updated: bool, live: Option<Look>) -> Done {
         updated,
         live,
     };
-    if launcher::open(home, taken, opening)? != Next::Nothing {
-        open_next(&Place::of_player()?.exe(), &[], &of_player)?;
+    match launcher::open(home, taken, opening)? {
+        Next::Nothing => {}
+        Next::Remove => open_next(&Place::of_player()?.exe(), &[REMOVE.into()], &of_player)?,
+        _ => open_next(&Place::of_player()?.exe(), &[], &of_player)?,
     }
     if window == Window::Remove
         && let Some(rest) = Place::of_player()?.rest()
@@ -161,7 +170,7 @@ fn update(target: &Path, mut args: Vec<OsString>) -> Done {
         live: None,
     };
     match launcher::open(home, taken, opening)? {
-        Next::Nothing => return Ok(()),
+        Next::Nothing | Next::Remove => return Ok(()),
         Next::Launcher => args.clear(),
         Next::Updated => args.insert(0, UPDATED.into()),
     }
@@ -189,5 +198,5 @@ fn open_next(exe: &Path, args: &[OsString], home: &Home) -> Done {
 
 fn words(home: &Home) -> &'static Words {
     let lang = launcher_engine::settings(home).lang;
-    Words::of(lang.unwrap_or_else(system::language))
+    Words::on(HERE, lang.unwrap_or_else(system::language))
 }

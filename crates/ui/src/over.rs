@@ -8,6 +8,7 @@ use egui::{
 use launcher_core::card::{Deed, NotAsked, NotLoaded, Trouble};
 use launcher_core::model::{Busy, Msg, Note, Over, Page, Place, Why};
 use launcher_core::report::{Draft, Kind, NotSent, SAVE_MOST};
+use launcher_core::system::System;
 
 use crate::card::capital;
 use crate::draw::{self, BODY, Button, HEADING, Hand, SMALL};
@@ -33,7 +34,10 @@ pub fn show(
     let veil = ui.interact(below, id("veil"), PRESSED);
     let high = match over {
         Over::Report => 478.0,
-        Over::Settings => 204.0 + 58.0 * scene.model.games.len() as f32,
+        Over::Settings => {
+            let more = usize::from(scene.model.own.removes_itself);
+            204.0 + 58.0 * (scene.model.games.len() + more) as f32
+        }
         Over::Protection => 420.0,
     };
     let rect = Rect::from_center_size(below.center(), vec2(FORM, high));
@@ -361,11 +365,14 @@ fn protection(ui: &Ui, inner: Rect, scene: &mut Scene<'_>) {
     if draw::button(ui, id("done"), done, Button::Main(ACCENT), words.done) {
         scene.say(Msg::Close);
     }
-    let width = draw::width(ui, words.open_security, draw::LABEL) + 28.0;
-    let right = done.left() - 8.0;
-    let open = Rect::from_x_y_ranges(right - width..=right, row.y_range());
-    if draw::button(ui, id("security"), open, Button::Plain, words.open_security) {
-        scene.say(Msg::Show(Place::Security));
+    // every Linux has its own
+    if scene.model.own.system != System::Linux {
+        let width = draw::width(ui, words.open_security, draw::LABEL) + 28.0;
+        let right = done.left() - 8.0;
+        let open = Rect::from_x_y_ranges(right - width..=right, row.y_range());
+        if draw::button(ui, id("security"), open, Button::Plain, words.open_security) {
+            scene.say(Msg::Show(Place::Security));
+        }
     }
     // it may be something else after all
     let hand = SMALL.coloured(ACCENT.fill);
@@ -430,6 +437,11 @@ fn settings(ui: &Ui, inner: Rect, scene: &mut Scene<'_>) {
     let open = Some((words.open, Msg::Show(Place::Home)));
     let last = model.games.len();
     row(last, words.launcher_folder, &home, SMALL, open);
+    if model.own.removes_itself {
+        let about = words.remove_own_about;
+        let remove = Some((words.remove, Msg::RemoveOwn));
+        row(last + 1, words.remove_own, about, SMALL, remove);
+    }
 
     let bottom = inner.with_min_y(inner.bottom() - HIGH);
     let left = bottom.left_center();
@@ -490,6 +502,14 @@ pub fn note(ui: &Ui, window: Rect, scene: &mut Scene<'_>) {
                 Busy::Game => words.own_after_game,
                 Busy::Installing => words.own_after_install,
                 Busy::Report => words.own_after_report,
+            };
+            (text.to_owned(), theme::WARN, None)
+        }
+        Note::NotRemoved(busy) => {
+            let text = match busy {
+                Busy::Game => words.remove_after_game,
+                Busy::Installing => words.remove_after_install,
+                Busy::Report => words.remove_after_report,
             };
             (text.to_owned(), theme::WARN, None)
         }

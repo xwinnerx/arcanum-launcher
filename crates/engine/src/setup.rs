@@ -1,7 +1,7 @@
 //! Installs the launcher itself, and takes it away. What is the system's own of it is in `launcher_platform::installed`.
 
 use std::cmp::Reverse;
-use std::fs::{self, File};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -9,8 +9,8 @@ use launcher_core::OWN;
 use launcher_core::build::Version;
 use launcher_core::release::{Releases, is_inside};
 use launcher_core::setup::{Left, Setup, Stage, What};
-use launcher_platform::Home;
 use launcher_platform::installed::{Files, Place};
+use launcher_platform::{Home, run};
 
 use crate::install::{clear, cleared, is_whole};
 use crate::patience::{LONG, shortly};
@@ -204,7 +204,7 @@ pub(crate) fn remove<'a>(
             continue;
         }
         let exe = app.join(&build.run.exe);
-        if let Err(e) = shortly(|| File::options().write(true).open(&exe)) {
+        if let Err(e) = shortly(|| run::is_free(&exe)) {
             log::warn!("{}: {e}", exe.display());
             return Err(io::ErrorKind::ResourceBusy.into());
         }

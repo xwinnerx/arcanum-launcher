@@ -82,7 +82,15 @@ fn number(backups: &Path) -> io::Result<u32> {
 
 fn clear(folder: &Path) -> io::Result<()> {
     match shortly(|| fs::remove_dir_all(folder)) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        // a file may stand where the folder with it should be
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(())
+        }
         done => done,
     }
 }

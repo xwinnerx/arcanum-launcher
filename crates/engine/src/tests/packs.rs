@@ -147,7 +147,7 @@ fn a_pack_that_is_not_as_the_list_says_is_not_installed() {
     // neither the program nor what is written of the packs can be put there by one
     refused(
         "over the program",
-        &stage.pack("a.zip", &[("GAME.exe", "a")]),
+        &stage.pack("a.zip", &[(capitals("game.exe"), "a")]),
     );
     let odd = stage.pack("a.zip", &[("packs/a.txt", "a")]);
     refused("into the folder of the lists", &odd);

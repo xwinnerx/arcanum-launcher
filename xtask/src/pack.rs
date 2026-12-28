@@ -6,15 +6,19 @@ use std::io;
 use std::path::Path;
 
 use launcher_core::OWN;
-use launcher_core::build::Version;
+use launcher_core::build::{Build, Version};
 use launcher_core::port::News;
-use launcher_core::release::{Release, Releases, Stock};
+use launcher_core::release::{Piece, Release, Releases, Stock};
 use launcher_core::signed;
+use launcher_core::system::System;
 
-use crate::{Done, dist, game, packs};
+use crate::{Done, dist, game, given, licences, packs};
 
 /// The first launcher that knows of packs: an older one would install the game without them.
 const KNOWS_PACKS: &str = "0.1.4";
+
+/// The first one for other systems than Windows.
+const KNOWS_SYSTEMS: &str = "0.1.8";
 
 /// The game is built from the last commit of its project.
 pub fn make(root: &Path, version: &str) -> Done {
@@ -77,6 +81,74 @@ pub fn make(root: &Path, version: &str) -> Done {
     Ok(())
 }
 
+/// The newest version packed for Windows, for another system too: its program is another one, and it uses the `ffmpeg` of that system. All
+/// else is in the same packs. The program is built there, from the commit this version is of.
+pub fn for_system(root: &Path, system: System, program: &Path) -> Done {
+    let place = root.join("dist/home/releases/arcanum");
+    let of_windows = list_in(&place)?;
+    let release = of_windows.newest().ok_or("nothing is packed yet")?;
+    let version = release.version;
+    let bytes = fs::read(program).map_err(|e| format!("{}: {e}", program.display()))?;
+    if !system.is_program(&bytes) {
+        return Err(format!("{}: no program for {system:?}", program.display()));
+    }
+    let folder = root.join("target/pack-other");
+    let _ = fs::remove_dir_all(&folder);
+    let archive = place.join(&release.archive);
+    let say = |e: &dyn std::fmt::Display| format!("{}: {e}", archive.display());
+    let file = fs::File::open(&archive).map_err(|e| say(&e))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| say(&e))?;
+    zip.extract(&folder).map_err(|e| say(&e))?;
+
+    let about = folder.join("game.toml");
+    let text = fs::read_to_string(&about).map_err(|e| say(&e))?;
+    let mut build = Build::read(&text)?;
+    let is_player = |pack: &Piece| pack.archive.starts_with("arcanum-player-");
+    let packs: Vec<Piece> = (release.packs.iter())
+        .filter(|pack| !is_player(pack))
+        .cloned()
+        .collect();
+    build.packs = packs.len();
+    let _ = fs::remove_file(folder.join(&build.run.exe));
+    build.run.exe = "arc-dat".to_owned();
+    build
+        .run
+        .env
+        .retain(|name, _| !["ARC_FFMPEG", "ARC_FFPROBE"].contains(&name.as_str()));
+    let text = toml::to_string(&build).map_err(|e| e.to_string())?;
+    fs::write(&about, text).map_err(|e| say(&e))?;
+    dist::copy(program, &folder.join(&build.run.exe))?;
+    let sources = root.join("target/game-source");
+    licences::write(
+        &licences::Program::on(system, &sources, "arc-dat"),
+        &folder.join("licences.txt"),
+    )?;
+
+    let mut files = vec![];
+    packs::walk(&folder, "", &mut files)?;
+    for (_, name) in &mut files {
+        *name = name.trim_start_matches('/').to_owned();
+    }
+    files.sort_by(|a, b| a.1.cmp(&b.1));
+    let archive = format!(
+        "arcanum-{version}-{}.zip",
+        format!("{system:?}").to_lowercase()
+    );
+    packs::zip(&files, &place.join(&archive)).map_err(|e| format!("{archive}: {e}"))?;
+    let release = Release {
+        built: release.built.clone(),
+        launcher: Some(KNOWS_SYSTEMS.parse()?),
+        news: release.news.clone(),
+        packs,
+        ..of(&place, version, archive)?
+    };
+    let list = place.join(system.list());
+    let all = Releases { all: vec![release] };
+    fs::write(&list, all.write()?).map_err(|e| format!("{}: {e}", list.display()))?;
+    println!("{}: Arcanum {version}", list.display());
+    Ok(())
+}
+
 /// The newest version of the list in `from` with its files, alone in `to`.
 pub fn newest_to(from: &Path, to: &Path) -> Done {
     let list = list_in(from)?;
@@ -96,7 +168,8 @@ pub fn newest_to(from: &Path, to: &Path) -> Done {
     tell_of(to, newest.clone())
 }
 
-const LIST: &str = "versions.toml";
+/// A game is packed for Windows, and the launcher for the system this runs on.
+const LIST: &str = dist::HERE.list();
 
 /// The launcher as that version, where the one in dist/ looks for a newer one; without a version it is that of the sources. It is the
 /// same file that installs it.
@@ -135,17 +208,23 @@ pub fn release(root: &Path, tag: Option<&str>) -> Done {
         return Err(format!("{}: {e}", place.display()));
     }
     launcher_to(root, version, &place)?;
+    given::for_people(root, version, &place)?;
     println!("{}: launcher {version}", place.display());
     Ok(())
 }
 
 pub fn launcher_to(root: &Path, version: Version, place: &Path) -> Done {
     raised(version, &list_in(place)?)?;
-    dist::release_as(Some(version), &["build"], &[])?;
-    let program = root.join("target/release/launcher.exe");
+    let program = match dist::HERE {
+        System::Mac => given::for_every_mac(root, version)?,
+        _ => {
+            dist::release_as(Some(version), &["build"], &[])?;
+            dist::program(root)
+        }
+    };
     dist::says_nothing_of_this_computer(&program)?;
     let bytes = fs::read(&program).map_err(|e| format!("{}: {e}", program.display()))?;
-    if !version.is_of(&bytes) {
+    if !version.is_of(&bytes, dist::HERE) {
         return Err(format!("{}: it is not {version}", program.display()));
     }
     let name = dist::file_name(version);

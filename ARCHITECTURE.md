@@ -11,7 +11,8 @@ The rules of the code and how its parts fit together. The reasons are in [docs/a
 - The game starts without the internet.
 - The player needs their own copy of the original. Nothing is written into its folder.
 - The launcher speaks English and Russian.
-- The player downloads an installer: for Windows first, for Linux later. Everything that belongs to the system is in one crate.
+- The launcher is for Windows, Linux and macOS, and the player downloads one file for each. Everything that belongs to the system is in one
+  crate ([why so](docs/adr/0010-three-systems.md)).
 
 Outside the first version: accounts, cloud saves, statistics, multiplayer, a catalogue of mods.
 
@@ -22,7 +23,7 @@ Dependencies go only downwards.
 | Crate | What it does | May use |
 | --- | --- | --- |
 | `core` | the port, versions, the states of the card, transitions, all words in both languages, the feedback letter | — |
-| `platform` | folders, the registry, GOG and Steam, the language and fonts of Windows, starting programs, the installed launcher | `core` |
+| `platform` | which system this is, its folders, language and fonts, the registry, GOG, Steam and Heroic, starting programs, the installed launcher | `core` |
 | `engine` | does the work on background threads: the search, downloading, installing, the start, feedback; settings are written at once, in their order | `core`, `platform` |
 | `ui` | draws the window and tells what the player did | `core` |
 | `app` | the program `launcher`: joins the parts, draws frames without a window | all |
@@ -70,18 +71,28 @@ A version made for a newer launcher is told of in the line and not offered. The 
 | Where | What it opens |
 | --- | --- |
 | beside a folder `home` | the launcher; it is carried about whole |
-| in `%LOCALAPPDATA%\Programs\arcanum-launcher` | the launcher; with `--uninstall` the window that removes it |
+| where it is installed | the launcher; with `--uninstall` the window that removes it |
 | anywhere else | the window that installs it |
 | started with `--update <launcher>` | the window that takes the place of that launcher and opens it again ([why so](docs/adr/0007-the-new-launcher-replaces-the-old.md)) |
 
-`core::setup::Setup` is the state of that window, `platform::installed::Place` knows the folder, the shortcuts and the key in the registry
-([why so](docs/adr/0006-the-launcher-installs-itself.md)). The name of the launcher is written once, `launcher_core::NAME`; the folder
+`core::setup::Setup` is the state of that window, `platform::installed::Place` knows the folder, the shortcuts and where it is written down
+what is installed ([why so](docs/adr/0006-the-launcher-installs-itself.md)); how that looks to each system is in `platform::shape`.
+
+| | Windows | Linux | macOS |
+| --- | --- | --- | --- |
+| the program | `%LOCALAPPDATA%\Programs\arcanum-launcher` | `~/.local/lib/arcanum-launcher` | `~/Applications/Winner Remake.app` |
+| what leads to it | shortcuts in Start and on the desktop | entries in the menu and on the desktop | the desktop; Finder finds it |
+| what is written down | a key in the registry | `installed.txt` beside it | `Contents/Resources/installed.txt` |
+| removed from | "Apps" | its settings, the menu | its settings |
+
+ The name of the launcher is written once, `launcher_core::NAME`; the folder
 and the key do not change with it. The versions in the folder `releases` beside the file that installs are added to those in the
 launcher's folder, by "Open" too: a newer game may come with the same launcher.
 
 ## The launcher's folder
 
-`home` beside the program if it is there, otherwise `%LOCALAPPDATA%\Launcher`.
+`home` beside the program if it is there, otherwise `%LOCALAPPDATA%\Launcher`, in Linux `~/.local/share/arcanum-launcher`, in macOS
+`~/Library/Application Support/arcanum-launcher`.
 
 ```text
 home/
@@ -118,8 +129,8 @@ Of several versions the newest is started, unless the player went back to an old
 | documents are in English | `cargo xtask canon` |
 | nothing prints: `log::*` only | `cargo xtask canon` |
 | no `unsafe` | the build |
-| the Windows user name is taken out of the paths in the attached logs | a test |
-| the player is told of an error in the launcher's language, the words of Windows go to `launcher.log` | the types: `Why` |
+| the name of the player's own folder is taken out of the paths in the attached logs | a test |
+| the player is told of an error in the launcher's language, the words of the system go to `launcher.log` | the types: `Why` |
 | the text of feedback is not written to the launcher's log | by eye |
 | an update never takes "Play" away | a test |
 | of a list from the internet nothing is used before its signature is right ([why so](docs/adr/0008-versions-come-from-github-signed.md)) | tests |

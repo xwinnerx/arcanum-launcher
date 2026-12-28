@@ -19,5 +19,9 @@ image.workspace = true
 log.workspace = true
 rfd.workspace = true
 
+# the two ways a window is drawn there
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+eframe = { workspace = true, features = ["wayland", "x11"] }
+
 [build-dependencies]
 launcher-core.workspace = true

@@ -7,16 +7,16 @@ use std::path::{Path, PathBuf};
 
 use launcher_core::release::Releases;
 use launcher_core::signed;
+use launcher_core::system::System;
 
-use crate::{Done, packs};
+use crate::{Done, dist, packs};
 
 /// What the secret of the repository is called.
 const SECRET: &str = "RELEASE_KEY";
 const PUBLIC: &str = "crates/core/release.pub";
 
 fn file() -> Result<PathBuf, String> {
-    let user = std::env::var("USERPROFILE").map_err(|e| format!("USERPROFILE: {e}"))?;
-    Ok(Path::new(&user).join("winner-remake.key"))
+    Ok(Path::new(&dist::user()?).join("winner-remake.key"))
 }
 
 /// Makes the key, once, and writes its public half where the launcher is built with it.
@@ -49,12 +49,12 @@ its public half is in {PUBLIC}: commit that file
     Ok(())
 }
 
-/// Signs the list `versions.toml` in that folder as that of the versions `of`.
+/// Signs the list of versions in that folder as that `of` the launcher or a game; for another system than Windows as `launcher for Linux`.
 pub fn sign(of: &str, folder: &Path) -> Done {
     let file = file()?;
     let secret = fs::read_to_string(&file)
         .map_err(|e| format!("{}: {e}\nThere is no key: cargo xtask key", file.display()))?;
-    let list = folder.join("versions.toml");
+    let list = list_in(of, folder);
     let say = |e: std::io::Error| format!("{}: {e}", list.display());
     let text = fs::read_to_string(&list).map_err(say)?;
     look_through(&Releases::read(&text)?, folder)?;
@@ -65,6 +65,15 @@ pub fn sign(of: &str, folder: &Path) -> Done {
     fs::write(&list, text).map_err(say)?;
     println!("{}: signed", list.display());
     Ok(())
+}
+
+/// The list of the system that is named in whose it is.
+fn list_in(of: &str, folder: &Path) -> PathBuf {
+    let own = System::ALL.into_iter().find(|system| {
+        // that of Windows has nothing added to it
+        *system != System::Windows && of.ends_with(&system.list_of(""))
+    });
+    folder.join(own.unwrap_or(System::Windows).list())
 }
 
 /// What is signed is given out next: each file has to lie beside the list and be as it says, and no version may name this computer.

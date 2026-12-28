@@ -10,6 +10,9 @@ use launcher_core::port::Lang;
 use launcher_core::release::{Piece, Release, Stock};
 use launcher_core::report::Draft;
 use launcher_core::setup::Left;
+use launcher_core::system::System;
+use launcher_platform::installed::link_name;
+use launcher_platform::{HERE, PROGRAM};
 
 use super::*;
 
@@ -70,15 +73,20 @@ impl Stage {
     fn install(&self, version: &str, command: &str) -> Build {
         let app = self.engine.0.home.versions("arcanum").join(version);
         fs::create_dir_all(&app).unwrap();
-        let shell = std::env::var("ComSpec").unwrap();
-        fs::write(app.join("game.cmd"), command).unwrap();
+        let (shell, args) = match cfg!(windows) {
+            true => (std::env::var("ComSpec").unwrap(), vec!["/c", r".\game.cmd"]),
+            false => ("/bin/sh".to_owned(), vec!["./game.cmd"]),
+        };
+        fs::write(app.join("game.cmd"), in_shell(command)).unwrap();
         let build = Build {
             version: version.parse().unwrap(),
             built: None,
             packs: 0,
             run: Run {
                 exe: shell,
-                args: ["/c", r".\game.cmd", "{saves}"].map(str::to_owned).to_vec(),
+                args: (args.into_iter().chain(["{saves}"]))
+                    .map(str::to_owned)
+                    .collect(),
                 env: [("ORIGINAL".to_owned(), "{original}".to_owned())].into(),
             },
         };
@@ -101,6 +109,48 @@ impl Stage {
         self.engine.run(Task::Play(0, build.clone(), folder));
         self.next()
     }
+}
+
+/// The commands are written for the shell of Windows. For another one a few letters of them are changed.
+fn in_shell(command: &str) -> String {
+    if cfg!(windows) {
+        return command.to_owned();
+    }
+    let changes = [
+        ("\r", ""),
+        ("@", ""),
+        ("\\", "/"),
+        ("%1", "\"$1\""),
+        ("%ORIGINAL%", "$ORIGINAL"),
+        ("%USERPROFILE%", "$HOME"),
+    ];
+    (changes.iter()).fold(command.to_owned(), |text, (from, to)| {
+        text.replace(from, to)
+    })
+}
+
+/// A program that runs until its input is closed, under another name; and what it is started with.
+fn that_waits(to: &Path) -> Vec<&'static str> {
+    if cfg!(windows) {
+        fs::copy(std::env::var("ComSpec").unwrap(), to).unwrap();
+        return vec!["/d", "/c", "set /p x="];
+    }
+    fs::copy("/bin/cat", to).unwrap();
+    vec![]
+}
+
+/// The same file for a system that does not tell large letters from small ones.
+fn capitals(name: &str) -> &str {
+    match HERE {
+        System::Linux => name,
+        _ => "GAME.exe",
+    }
+}
+
+/// How a program for this system begins.
+fn begins() -> &'static [u8] {
+    let all: [&[u8]; 3] = [b"MZ", b"\x7fELF", &[0xCF, 0xFA, 0xED, 0xFE]];
+    all.into_iter().find(|it| HERE.is_program(it)).unwrap()
 }
 
 fn toml_of(build: &Build) -> String {
@@ -205,10 +255,16 @@ fn a_game_that_runs_is_seen_and_not_started_twice() {
     let mut build = stage.install("0.1.0", "@echo started\r\n");
     // the program has to lie in the folder of the version, as that of a game does
     let app = stage.engine.0.home.versions("arcanum").join("0.1.0");
-    let ping = Path::new(&build.run.exe).with_file_name("ping.exe");
-    fs::copy(ping, app.join("game.exe")).unwrap();
+    let (long, args) = match cfg!(windows) {
+        true => (
+            Path::new(&build.run.exe).with_file_name("ping.exe"),
+            vec!["-n", "30", "127.0.0.1"],
+        ),
+        false => (PathBuf::from("/bin/sleep"), vec!["30"]),
+    };
+    fs::copy(long, app.join("game.exe")).unwrap();
     build.run.exe = "game.exe".to_owned();
-    build.run.args = ["-n", "30", "127.0.0.1"].map(str::to_owned).to_vec();
+    build.run.args = args.into_iter().map(str::to_owned).collect();
     fs::write(app.join("game.toml"), toml::to_string(&build).unwrap()).unwrap();
     // nothing runs yet
     stage.engine.work(Task::LookIfRuns(0));
@@ -485,7 +541,7 @@ fn sum(bytes: &[u8]) -> String {
 
 fn list(stage: &Stage, release: &Release) {
     let all = vec![release.clone()];
-    let file = (stage.engine.0.home.releases("arcanum")).join("versions.toml");
+    let file = (stage.engine.0.home.releases("arcanum")).join(LIST);
     fs::write(file, Releases { all }.write().unwrap()).unwrap();
 }
 
@@ -627,18 +683,56 @@ fn what_is_not_as_the_list_says_is_not_installed() {
     refused("a way out");
     let home = &stage.engine.0.home;
     assert!(!home.loading("arcanum").with_file_name("out.txt").exists());
-    publish(
-        &stage,
-        "0.2.0",
-        &[("game.toml", &right), exe, ("GAME.exe", "x")],
-    );
-    refused("one name in other letters");
+    // there they are two files
+    if HERE != System::Linux {
+        let twice = [("game.toml", right.as_str()), exe, ("GAME.exe", "x")];
+        publish(&stage, "0.2.0", &twice);
+        refused("one name in other letters");
+    }
     publish(&stage, "0.2.0", &[("game.toml", &other), exe]);
     refused("another version");
     publish(&stage, "0.2.0", &[("game.toml", &right)]);
     refused("no program");
     publish(&stage, "0.2.0", &[exe]);
     refused("no game.toml");
+}
+
+/// The game itself, and a program in a pack that is said to be one. All else stays what it is.
+#[test]
+#[cfg(unix)]
+fn programs_may_be_started() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let stage = Stage::new("rights");
+    let text = about("0.2.0");
+    let mut zip = zip::ZipWriter::new(io::Cursor::new(vec![]));
+    let plain = zip::write::SimpleFileOptions::default();
+    let program = plain.unix_permissions(0o755).system(zip::System::Unix);
+    for (name, how) in [("player/ffmpeg", program), ("player/words.txt", plain)] {
+        zip.start_file(name, how).unwrap();
+    }
+    let bytes = zip.finish().unwrap().into_inner();
+    let release = publish(&stage, "0.2.0", &[("game.toml", &text), ("game.exe", "MZ")]);
+    let archive = "player.zip".to_owned();
+    fs::write(
+        stage.engine.0.home.releases("arcanum").join(&archive),
+        &bytes,
+    )
+    .unwrap();
+    let (size, sha256) = (bytes.len() as u64, sum(&bytes));
+    let packs = vec![Piece {
+        archive,
+        size,
+        sha256,
+    }];
+    list(&stage, &Release { packs, ..release });
+    assert!(matches!(stage.load("0.2.0").0, Event::Loaded(0, _)));
+    let place = stage.engine.0.home.versions("arcanum").join("0.2.0");
+    let may = |name: &str| {
+        let rights = fs::metadata(place.join(name)).unwrap().permissions();
+        rights.mode() & 0o111 != 0
+    };
+    assert!(may("game.exe") && may("player/ffmpeg"));
+    assert!(!may("player/words.txt") && !may("game.toml"));
 }
 
 #[test]
@@ -942,10 +1036,8 @@ fn a_shared_file_that_is_held_for_a_moment_is_waited_for() {
 }
 
 /// The launcher installed into the folder of the stage, under a key of its own in the registry.
-#[cfg(windows)]
 struct Own<'a>(&'a Stage, Place, String);
 
-#[cfg(windows)]
 impl<'a> Own<'a> {
     fn new(stage: &'a Stage, name: &str) -> Own<'a> {
         let key = format!(r"Software\launcher-own-{}-{name}", std::process::id());
@@ -983,16 +1075,16 @@ impl<'a> Own<'a> {
     }
 }
 
-#[cfg(windows)]
 impl Drop for Own<'_> {
     fn drop(&mut self) {
-        let _ = std::process::Command::new("reg.exe")
-            .args(["delete", &format!(r"HKCU\{}", self.2), "/f"])
-            .output();
+        if cfg!(windows) {
+            let _ = std::process::Command::new("reg.exe")
+                .args(["delete", &format!(r"HKCU\{}", self.2), "/f"])
+                .output();
+        }
     }
 }
 
-#[cfg(windows)]
 impl Stage {
     /// Where the player has downloaded the launcher to.
     fn exe(&self) -> PathBuf {
@@ -1001,7 +1093,6 @@ impl Stage {
 }
 
 #[test]
-#[cfg(windows)]
 fn the_launcher_is_installed_with_the_versions_beside_it() {
     let stage = Stage::new("own-install");
     let own = Own::new(&stage, "install");
@@ -1024,7 +1115,6 @@ fn the_launcher_is_installed_with_the_versions_beside_it() {
 }
 
 #[test]
-#[cfg(windows)]
 fn an_older_file_does_not_hide_a_newer_game() {
     let stage = Stage::new("own-older");
     let home = &stage.engine.0.home;
@@ -1064,7 +1154,6 @@ fn an_older_file_does_not_hide_a_newer_game() {
 }
 
 #[test]
-#[cfg(windows)]
 fn without_its_game_the_launcher_is_not_installed() {
     let stage = Stage::new("own-torn");
     let own = Own::new(&stage, "torn");
@@ -1075,18 +1164,17 @@ fn without_its_game_the_launcher_is_not_installed() {
     let beside = stage.folder.join("download/releases/arcanum");
     fs::create_dir_all(&beside).unwrap();
     // the archive has not come
-    fs::rename(releases.join("versions.toml"), beside.join("versions.toml")).unwrap();
+    fs::rename(releases.join(LIST), beside.join(LIST)).unwrap();
     fs::remove_dir_all(&releases).unwrap();
     let version = "0.1.0".parse().unwrap();
     let refused = setup::install(&own.1, home, &stage.exe(), Beside::default(), version, true);
     assert_eq!(system::why(&refused.unwrap_err()), Why::Gone);
     assert!(own.1.version().is_none() && !own.1.folder().exists());
-    assert!(!releases.join("versions.toml").exists());
+    assert!(!releases.join(LIST).exists());
 }
 
 /// What this run has brought goes again when it comes to nothing: there would be no launcher to tell of it, or to take it away.
 #[test]
-#[cfg(windows)]
 fn a_setup_that_failed_leaves_no_archives() {
     let stage = Stage::new("own-half");
     let own = Own::new(&stage, "half");
@@ -1137,23 +1225,20 @@ fn a_setup_that_failed_leaves_no_archives() {
     assert_eq!(names(), [""; 0]);
     fs::remove_file(&programs).unwrap();
     assert!(install().unwrap().is_none());
-    assert_eq!(names(), ["arcanum-0.2.0.zip", "versions.toml"]);
+    assert_eq!(names(), ["arcanum-0.2.0.zip", LIST]);
 
     // what was there before stays, and is told of as before
-    let list = fs::read_to_string(releases.join("versions.toml")).unwrap();
+    let list = fs::read_to_string(releases.join(LIST)).unwrap();
     publish_beside("0.3.0");
     fs::remove_dir_all(&programs).unwrap();
     fs::write(&programs, "").unwrap();
     assert!(install().is_err());
-    assert_eq!(names(), ["arcanum-0.2.0.zip", "versions.toml"]);
-    assert_eq!(
-        fs::read_to_string(releases.join("versions.toml")).unwrap(),
-        list
-    );
+    assert_eq!(names(), ["arcanum-0.2.0.zip", LIST]);
+    assert_eq!(fs::read_to_string(releases.join(LIST)).unwrap(), list);
     // the next one brings it all the same
     fs::remove_file(&programs).unwrap();
     assert!(install().unwrap().is_none());
-    let all = ["arcanum-0.2.0.zip", "arcanum-0.3.0.zip", "versions.toml"];
+    let all = ["arcanum-0.2.0.zip", "arcanum-0.3.0.zip", LIST];
     assert_eq!(names(), all);
 }
 
@@ -1184,7 +1269,6 @@ fn removing_waits_for_what_is_being_deleted() {
 }
 
 #[test]
-#[cfg(windows)]
 fn removing_the_launcher_leaves_the_saves() {
     let stage = Stage::new("own-remove");
     let own = Own::new(&stage, "remove");
@@ -1212,7 +1296,6 @@ fn removing_the_launcher_leaves_the_saves() {
 }
 
 #[test]
-#[cfg(windows)]
 fn removing_with_the_saves_leaves_nothing() {
     let stage = Stage::new("own-all");
     let own = Own::new(&stage, "all");
@@ -1243,7 +1326,6 @@ fn removing_with_the_saves_leaves_nothing() {
 }
 
 #[test]
-#[cfg(windows)]
 fn what_the_launcher_does_not_know_stays() {
     let stage = Stage::new("own-foreign");
     let own = Own::new(&stage, "foreign");
@@ -1264,8 +1346,23 @@ fn what_the_launcher_does_not_know_stays() {
     }
 }
 
-#[test]
+/// Another way to a folder.
 #[cfg(windows)]
+fn link(to: &Path, at: &Path) {
+    let made = std::process::Command::new("cmd")
+        .args(["/d", "/c", "mklink", "/J"])
+        .args([at, to])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+}
+
+#[cfg(not(windows))]
+fn link(to: &Path, at: &Path) {
+    std::os::unix::fs::symlink(to, at).unwrap();
+}
+
+#[test]
 fn a_link_to_the_saves_stays_with_them() {
     let stage = Stage::new("own-link");
     let own = Own::new(&stage, "link");
@@ -1281,15 +1378,10 @@ fn a_link_to_the_saves_stays_with_them() {
     );
     let _ = fs::remove_dir_all(&moved);
     fs::rename(&data, &moved).unwrap();
-    let made = std::process::Command::new("cmd")
-        .args(["/d", "/c", "mklink", "/J"])
-        .args([&data, &moved])
-        .output()
-        .unwrap();
-    assert!(made.status.success(), "{made:?}");
+    link(&moved, &data);
     let left = own.remove_with(false);
     let is_there = save.is_file();
-    fs::remove_dir(&data).unwrap();
+    let _ = fs::remove_dir(&data).or_else(|_| fs::remove_file(&data));
     fs::remove_dir_all(&moved).unwrap();
     assert_eq!(left.unwrap(), Left::Saves);
     assert!(is_there);
@@ -1323,7 +1415,6 @@ fn what_could_not_be_removed_can_be_removed_again() {
 }
 
 #[test]
-#[cfg(windows)]
 fn while_the_game_runs_nothing_is_removed() {
     let stage = Stage::new("own-busy");
     let own = Own::new(&stage, "busy");
@@ -1333,9 +1424,9 @@ fn while_the_game_runs_nothing_is_removed() {
     build.run.exe = "game.exe".to_owned();
     fs::write(app.join("game.toml"), toml::to_string(&build).unwrap()).unwrap();
     // a program of that folder runs in it
-    fs::copy(std::env::var("ComSpec").unwrap(), app.join("game.exe")).unwrap();
+    let args = that_waits(&app.join("game.exe"));
     let mut game = std::process::Command::new(app.join("game.exe"))
-        .args(["/c", "pause"])
+        .args(args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .spawn()
@@ -1353,7 +1444,7 @@ fn while_the_game_runs_nothing_is_removed() {
 /// What a program says of its version, as the build of the launcher writes it.
 fn program(version: &str) -> Vec<u8> {
     let numbers: Vec<u32> = version.split('.').map(|n| n.parse().unwrap()).collect();
-    let mut bytes = b"MZ program ".to_vec();
+    let mut bytes = [begins(), b" program "].concat();
     let block = [
         0xFEEF_04BD,
         0x0001_0000,
@@ -1382,7 +1473,7 @@ fn publish_own(stage: &Stage, version: &str, bytes: &[u8]) -> Release {
     let list = Releases {
         all: vec![release.clone()],
     };
-    fs::write(folder.join("versions.toml"), list.write().unwrap()).unwrap();
+    fs::write(folder.join(LIST), list.write().unwrap()).unwrap();
     release
 }
 
@@ -1405,7 +1496,7 @@ fn a_new_launcher_is_found_and_brought_whole() {
     // what the last update left
     let rest = home.loading(OWN);
     fs::create_dir_all(&rest).unwrap();
-    fs::write(rest.join("launcher.exe"), "old").unwrap();
+    fs::write(rest.join(PROGRAM), "old").unwrap();
     stage.engine.run(Task::LookForOwn);
     assert!(matches!(stage.next(), Event::OwnListed(Listed::Nothing)));
     assert!(!rest.exists());
@@ -1414,10 +1505,7 @@ fn a_new_launcher_is_found_and_brought_whole() {
     assert!(matches!(stage.next(), Event::OwnListed(Listed::List(list)) if list.all.len() == 1));
 
     assert!(matches!(stage.load_own("0.2.0"), Event::OwnLoaded));
-    assert_eq!(
-        fs::read(rest.join("launcher.exe")).unwrap(),
-        program("0.2.0")
-    );
+    assert_eq!(fs::read(rest.join(PROGRAM)).unwrap(), program("0.2.0"));
     // one that has gone from the list meanwhile
     let gone = stage.load_own("0.3.0");
     assert!(matches!(
@@ -1461,17 +1549,16 @@ fn a_launcher_that_is_not_what_the_list_says_is_not_brought() {
 }
 
 #[test]
-#[cfg(windows)]
 fn an_installed_launcher_is_replaced_by_the_new_one() {
     let stage = Stage::new("own-replaced");
     let own = Own::new(&stage, "replaced");
     let home = &stage.engine.0.home;
     own.install();
-    let new = home.loading(OWN).join("launcher.exe");
+    let new = home.loading(OWN).join(PROGRAM);
     fs::create_dir_all(new.parent().unwrap()).unwrap();
     fs::write(&new, "new program").unwrap();
     // the player has thrown the shortcut away: it does not come back
-    let shortcut = stage.folder.join("windows/Desktop/Winner Remake.lnk");
+    let shortcut = stage.folder.join("windows/Desktop").join(link_name());
     fs::remove_file(&shortcut).unwrap();
     let target = own.1.exe();
     let version: Version = "0.2.0".parse().unwrap();
@@ -1483,19 +1570,14 @@ fn an_installed_launcher_is_replaced_by_the_new_one() {
     assert_eq!(fs::read(&target).unwrap(), b"new program");
     assert_eq!(own.1.version(), Some(version));
     assert!(!shortcut.exists());
-    assert!(
-        stage
-            .folder
-            .join("windows/Menu/Winner Remake.lnk")
-            .is_file()
-    );
+    let in_menu = stage.folder.join("windows/Menu").join(link_name());
+    assert!(HERE == System::Mac || in_menu.is_file());
     // removing takes along what updates have left
     publish_own(&stage, "0.3.0", &program("0.3.0"));
     assert_eq!(own.remove_with(true).unwrap(), Left::Nothing);
 }
 
 #[test]
-#[cfg(windows)]
 fn a_launcher_that_is_still_closing_is_waited_for() {
     let stage = Stage::new("own-carried");
     let own = Own::new(&stage, "carried");
@@ -1504,10 +1586,9 @@ fn a_launcher_that_is_still_closing_is_waited_for() {
     fs::write(&new, "new program").unwrap();
     // it is carried about with its folder `home`, and runs
     let target = stage.folder.join("launcher.exe");
-    let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
-    fs::copy(system.join("cmd.exe"), &target).unwrap();
+    let args = that_waits(&target);
     let mut runs = std::process::Command::new(&target)
-        .args(["/d", "/c", "set /p x="])
+        .args(args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .spawn()
@@ -1532,7 +1613,6 @@ fn a_launcher_that_is_still_closing_is_waited_for() {
 }
 
 #[test]
-#[cfg(windows)]
 fn no_other_program_is_written_over() {
     let stage = Stage::new("own-other");
     let own = Own::new(&stage, "other");

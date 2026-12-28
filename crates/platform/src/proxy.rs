@@ -1,6 +1,7 @@
 //! The proxy set in Windows, as browsers read it. A program of the player's may switch it on and off at any time, so it is asked for anew
-//! each time.
+//! each time. On other systems only the variables of the environment are heeded, which is done where the internet is asked.
 
+#[cfg(windows)]
 use crate::registry::{self, Root};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -12,6 +13,7 @@ pub struct Proxy {
 }
 
 /// The one for `https`. None is no proxy, or one the launcher cannot use: SOCKS, or one that is chosen by a script.
+#[cfg(windows)]
 pub fn set() -> Option<Proxy> {
     let key = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
     if registry::number(Root::User, key, "ProxyEnable") != Some(1) {
@@ -21,7 +23,13 @@ pub fn set() -> Option<Proxy> {
     read(&registry::text(Root::User, key, "ProxyServer")?, &except)
 }
 
+#[cfg(not(windows))]
+pub fn set() -> Option<Proxy> {
+    None
+}
+
 /// `host:port` for everything, or `http=host:port;https=host:port`, where what is not named has none.
+#[cfg(any(windows, test))]
 fn read(server: &str, except: &str) -> Option<Proxy> {
     let parts = |text: &str| -> Vec<String> {
         let all = text.split(|c: char| c == ';' || c.is_whitespace());

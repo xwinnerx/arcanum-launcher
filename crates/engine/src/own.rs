@@ -2,7 +2,7 @@
 //! place and opens it again. So the new version itself knows what belongs to it and how it is installed.
 
 use std::ffi::OsString;
-use std::fs::{self, File};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -12,7 +12,7 @@ use launcher_core::build::Version;
 use launcher_core::card::{Listed, NotLoaded};
 use launcher_core::model::{Event, Why};
 use launcher_platform::installed::{self, Files, Place};
-use launcher_platform::{Home, run, system};
+use launcher_platform::{Home, PROGRAM, run, system};
 
 use crate::Engine;
 use crate::install::{self, clear, is_whole};
@@ -80,7 +80,7 @@ impl Engine {
 
     /// The program of the new launcher, until it is in its place.
     fn new_own(&self) -> PathBuf {
-        self.0.home.loading(OWN).join("launcher.exe")
+        self.0.home.loading(OWN).join(PROGRAM)
     }
 
     pub(crate) fn start_own(&self) {
@@ -91,7 +91,9 @@ impl Engine {
                 .into_iter()
                 .chain(more)
                 .collect();
-            start(&self.new_own(), &args)
+            let new = self.new_own();
+            run::may_run(&new)?;
+            start(&new, &args)
         });
         log::info!("the new launcher: {started:?}");
         self.say(match started {
@@ -129,9 +131,7 @@ pub(crate) fn replace(
     };
     // its window is closed, but it may not have come to its end; a program that runs cannot be written to
     let never = AtomicBool::new(false);
-    patiently(LONG, &never, || {
-        File::options().write(true).open(target).map(drop)
-    })?;
+    patiently(LONG, &never, || run::is_free(target))?;
     shortly(|| match is_carried {
         true => installed::put_over(target, &files),
         false => {

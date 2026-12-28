@@ -50,6 +50,8 @@ impl Window {
             newer: None,
             home: "C:/L".into(),
             exe: "C:/L/launcher.exe".into(),
+            system: launcher_core::system::System::Windows,
+            removes_itself: false,
             update: Default::default(),
         };
         let (model, _) = Model::new(Settings::default(), Lang::Ru, vec![game], own);

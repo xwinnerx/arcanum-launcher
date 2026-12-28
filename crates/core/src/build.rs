@@ -8,8 +8,10 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::system::System;
+
 /// `0.3.1`: three numbers, compared as numbers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Version([u32; 3]);
 
@@ -26,14 +28,24 @@ impl FromStr for Version {
 }
 
 impl Version {
-    /// Is this program of that version, by its own word? Every program of Windows carries it among its resources (VS_FIXEDFILEINFO).
-    pub fn is_of(self, program: &[u8]) -> bool {
+    /// The words a program tells its version by. Every program of Windows carries them among its resources (VS_FIXEDFILEINFO); the launcher
+    /// for another system has them as they are.
+    pub fn words(self) -> [u8; 16] {
         const SIGNATURE: u32 = 0xFEEF_04BD;
         const OF_THE_BLOCK: u32 = 0x0001_0000;
         let [major, minor, patch] = self.0;
-        let block = [SIGNATURE, OF_THE_BLOCK, (major << 16) | minor, patch << 16];
-        let block: Vec<u8> = block.into_iter().flat_map(u32::to_le_bytes).collect();
-        program.starts_with(b"MZ") && program.windows(block.len()).any(|part| part == block)
+        let words = [SIGNATURE, OF_THE_BLOCK, (major << 16) | minor, patch << 16];
+        let mut all = [0; 16];
+        for (four, word) in all.as_chunks_mut().0.iter_mut().zip(words) {
+            *four = word.to_le_bytes();
+        }
+        all
+    }
+
+    /// Is this program for that system and of this version, by its own word?
+    pub fn is_of(self, program: &[u8], system: System) -> bool {
+        let words = self.words();
+        system.is_program(program) && program.windows(words.len()).any(|part| part == words)
     }
 }
 

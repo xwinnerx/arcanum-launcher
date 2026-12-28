@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use launcher_core::model::Why;
 use launcher_core::release::{Piece, is_inside};
-use launcher_platform::system;
+use launcher_platform::{run, system};
 
 use crate::install::Failed;
 use crate::patience::shortly;
@@ -150,7 +150,8 @@ fn copy(from: &Path, to: &Path, name: &str) -> Result<(), Failed> {
     let bytes = shortly(|| fs::read(from)).map_err(Failed::Unread)?;
     let mut out = new(to, name)?;
     out.write_all(&bytes)?;
-    Ok(out.sync_all()?)
+    out.sync_all()?;
+    Ok(run::may_run_as(from, to)?)
 }
 
 /// A file of a version that nothing in it may have written before.

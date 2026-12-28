@@ -14,6 +14,8 @@ use launcher_core::release::{Release, Releases};
 use launcher_core::report::{Draft, NotSent};
 use launcher_core::settings::Settings;
 use launcher_core::setup::{Left, Setup, Stage, What};
+use launcher_core::system::System;
+use launcher_platform::HERE;
 use launcher_ui::{View, theme};
 
 use crate::{Done, launcher, ports, raster};
@@ -458,6 +460,8 @@ fn ready(mut games: Vec<Game>, lang: Lang) -> Model {
         newer: None,
         home: r"C:\Launcher\home".into(),
         exe: r"C:\Launcher\launcher.exe".into(),
+        system: HERE,
+        removes_itself: HERE != System::Windows,
         update: Update::No,
     };
     Model::new(Settings::default(), lang, games, own).0

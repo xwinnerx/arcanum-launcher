@@ -1,6 +1,5 @@
 //! Values of the Windows registry. One that is not there is none, not an error: a store may not be installed.
 
-#[cfg(windows)]
 mod imp {
     use std::io;
 
@@ -45,29 +44,6 @@ mod imp {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
             done => done,
         }
-    }
-}
-
-#[cfg(not(windows))]
-mod imp {
-    pub fn text(_: super::Root, _: &str, _: &str) -> Option<String> {
-        None
-    }
-
-    pub fn number(_: super::Root, _: &str, _: &str) -> Option<u32> {
-        None
-    }
-
-    pub fn list(_: super::Root, _: &str, _: &str) -> Vec<String> {
-        Vec::new()
-    }
-
-    pub fn write(_: &str, _: &[(&str, String)], _: &[(&str, u32)]) -> std::io::Result<()> {
-        Err(std::io::ErrorKind::Unsupported.into())
-    }
-
-    pub fn remove(_: &str) -> std::io::Result<()> {
-        Err(std::io::ErrorKind::Unsupported.into())
     }
 }
 

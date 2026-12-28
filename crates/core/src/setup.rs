@@ -40,6 +40,8 @@ pub enum Next {
     Launcher,
     /// The launcher, which is new and says so.
     Updated,
+    /// The window that takes the launcher away.
+    Remove,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

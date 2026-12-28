@@ -1,25 +1,21 @@
-//! The launcher as a program of the player's Windows: its folder, its shortcuts and its line in "Apps". All of it is the player's own,
-//! so no rights of an administrator are asked for.
+//! The launcher as a program of the player's: its folder, what leads to it and, in Windows, its line in "Apps". All of it is the player's
+//! own, so no rights of an administrator are asked for. How it looks on each system is in `shape`.
 
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use launcher_core::NAME;
 use launcher_core::build::Version;
 
+#[cfg(windows)]
 use crate::registry::{self, Root};
-use crate::shortcut;
+use crate::{ID, record, run, shape};
 
-/// The name of the folder and of the key in the registry. It stays when the launcher is given another name.
-const ID: &str = "arcanum-launcher";
-const EXE: &str = "launcher.exe";
-const LICENCES: &str = "licences.txt";
 /// How the program is called while the one before it is still in its place.
 const COMING: &str = "launcher.new";
-/// What Windows gives the program from "Apps".
+/// What Windows gives the program from "Apps", and the menu of programs elsewhere.
 pub const REMOVE: &str = "--uninstall";
-/// The values of the key that say which shortcuts were made.
+/// The values of the record that say which shortcuts were made.
 const MENU: &str = "MenuShortcut";
 const DESKTOP: &str = "DesktopShortcut";
 
@@ -27,11 +23,13 @@ const DESKTOP: &str = "DesktopShortcut";
 #[derive(Clone, Debug)]
 pub struct Place {
     programs: PathBuf,
-    menu: PathBuf,
+    /// None where the system finds programs by itself.
+    menu: Option<PathBuf>,
     desktop: PathBuf,
     /// Folders for what is thrown away; one may be on another disk than the programs.
     rubbish: Vec<PathBuf>,
-    key: String,
+    /// Where it is written down what is installed.
+    record: String,
 }
 
 /// What is installed.
@@ -43,6 +41,7 @@ pub struct Files<'a> {
 }
 
 impl Place {
+    #[cfg(windows)]
     pub fn of_player() -> io::Result<Place> {
         let folders = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders";
         let folder = |name: &str| {
@@ -56,30 +55,59 @@ impl Place {
         );
         Ok(Place {
             programs: local.join("Programs"),
-            menu: folder("Programs")?,
+            menu: Some(folder("Programs")?),
             desktop: folder("Desktop")?,
             rubbish: vec![std::env::temp_dir(), local.join("Temp")],
-            key: format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{ID}"),
+            record: format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{ID}"),
         })
     }
 
-    /// All of it in one folder, and the key under another name.
+    #[cfg(target_os = "macos")]
+    pub fn of_player() -> io::Result<Place> {
+        let player = crate::folders::player()?;
+        let programs = player.join("Applications");
+        Ok(Place {
+            record: record_in(&programs),
+            programs,
+            menu: None,
+            desktop: player.join("Desktop"),
+            rubbish: vec![],
+        })
+    }
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    pub fn of_player() -> io::Result<Place> {
+        let programs = crate::folders::player()?.join(".local/lib");
+        Ok(Place {
+            record: record_in(&programs),
+            programs,
+            menu: Some(crate::folders::data()?.join("applications")),
+            desktop: crate::folders::desktop()?,
+            rubbish: vec![],
+        })
+    }
+
+    /// All of it in one folder, and the key of the registry under another name.
     pub fn at(folder: &Path, key: &str) -> Place {
+        let programs = folder.join("Programs");
         Place {
-            programs: folder.join("Programs"),
-            menu: folder.join("Menu"),
+            record: match cfg!(windows) {
+                true => key.to_owned(),
+                false => record_in(&programs),
+            },
+            programs,
+            menu: (!cfg!(target_os = "macos")).then(|| folder.join("Menu")),
             desktop: folder.join("Desktop"),
             rubbish: vec![folder.join("Temp")],
-            key: key.to_owned(),
         }
     }
 
     pub fn folder(&self) -> PathBuf {
-        self.programs.join(ID)
+        self.programs.join(shape::FOLDER)
     }
 
     pub fn exe(&self) -> PathBuf {
-        self.folder().join(EXE)
+        self.folder().join(shape::PROGRAM)
     }
 
     /// Is this program the installed one?
@@ -92,7 +120,7 @@ impl Place {
 
     /// The version that is installed.
     pub fn version(&self) -> Option<Version> {
-        let version = registry::text(Root::User, &self.key, "DisplayVersion")?;
+        let version = record::text(&self.record, "DisplayVersion")?;
         self.exe().is_file().then(|| version.parse().ok())?
     }
 
@@ -103,22 +131,15 @@ impl Place {
     /// The shortcut that was made, if it is still there and leads to the launcher. The desktop may have been moved since then, to
     /// OneDrive or another disk, and the shortcut with it.
     fn made(&self, what: &str) -> Option<PathBuf> {
-        let file = registry::text(Root::User, &self.key, what).filter(|file| !file.is_empty())?;
+        let file = record::text(&self.record, what).filter(|file| !file.is_empty())?;
         let file = PathBuf::from(file);
         let folder = if what == MENU {
-            &self.menu
+            self.menu.as_ref()?
         } else {
             &self.desktop
         };
         let moved = folder.join(file.file_name()?);
-        [file, moved].into_iter().find(|file| Self::is_ours(file))
-    }
-
-    /// Does this shortcut lead to the launcher? One of the same name may be another program's. The folder is looked for and not the whole
-    /// path: Windows leaves that out when it writes a shortcut anew, for another icon.
-    fn is_ours(shortcut: &Path) -> bool {
-        let id: Vec<u8> = ID.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        fs::read(shortcut).is_ok_and(|bytes| bytes.windows(id.len()).any(|part| part == id))
+        [file, moved].into_iter().find(|file| shape::is_link(file))
     }
 
     /// Puts the launcher in its place, over an older one too. What comes back is why a shortcut could not be made: the launcher is
@@ -127,19 +148,19 @@ impl Place {
         self.throw_away();
         let folder = self.folder();
         // with a line in "Apps" it is an installed one that has lost its program
-        let told = registry::text(Root::User, &self.key, "DisplayVersion").is_some();
+        let told = record::text(&self.record, "DisplayVersion").is_some();
         let first = !told && !self.exe().exists();
         // the name may have been another one
         let old = [self.made(MENU), self.made(DESKTOP)];
-        let name = format!("{NAME}.lnk");
+        let name = shape::link_name();
         let mut failed = None;
         let new = [
-            Some(self.menu.join(&name)),
+            self.menu.as_ref().map(|menu| menu.join(&name)),
             desktop.then(|| self.desktop.join(&name)),
         ]
         .map(|file| {
             // another program's shortcut is neither written over nor taken for ours
-            let taken = |file: &PathBuf| file.exists() && !Self::is_ours(file);
+            let taken = |file: &PathBuf| file.symlink_metadata().is_ok() && !shape::is_link(file);
             if file.as_ref().is_some_and(taken) {
                 failed = Some(io::ErrorKind::AlreadyExists.into());
                 return None;
@@ -147,7 +168,7 @@ impl Place {
             file
         });
 
-        let done = (self.put(files)).and_then(|()| match self.tell_windows(files, &new) {
+        let done = (self.put(files)).and_then(|()| match self.tell(files, &new) {
             // the new program is in its place and opens; only the line in "Apps" is that of the version before
             Err(e) if !first => {
                 log::warn!("\"Apps\": {e}");
@@ -156,15 +177,13 @@ impl Place {
             done => done,
         });
         if let Err(e) = done {
-            forget(&folder.join(COMING));
+            forget(&self.exe().with_file_name(COMING));
             if first {
                 // nothing is left of what did not come to its end
                 forget(&self.exe());
-                forget(&folder.join(LICENCES));
-                self.forget_icons(None);
-                let _ = registry::remove(&self.key);
-                // only when there is nothing else in it
-                let _ = fs::remove_dir(&folder);
+                self.forget_rest(files.version);
+                let _ = record::remove(&self.record);
+                self.drop_folders();
             }
             return Err(e);
         }
@@ -174,10 +193,9 @@ impl Place {
             }
         }
         let icon = self.icon(files.icon);
-        let link = shortcut::to(&self.exe(), &icon, NAME);
         for file in new.into_iter().flatten() {
             let made = (fs::create_dir_all(file.parent().unwrap_or(&folder)))
-                .and_then(|()| write(&file, &link));
+                .and_then(|()| shape::link(&file, &self.exe(), &icon));
             if let Err(e) = made {
                 log::warn!("{}: {e}", file.display());
                 failed = Some(e);
@@ -193,15 +211,21 @@ impl Place {
         let sum = (picture.iter()).fold(0x811C_9DC5_u32, |sum, byte| {
             (sum ^ u32::from(*byte)).wrapping_mul(0x0100_0193)
         });
-        self.folder().join(format!("icon-{sum:08x}.ico"))
+        let name = format!("icon-{sum:08x}{}", shape::PICTURE);
+        self.folder().join(shape::PICTURES).join(name)
     }
 
     /// Deletes the icons of the launchers before, all but the one that is needed.
     fn forget_icons(&self, but: Option<&Path>) {
-        for entry in fs::read_dir(self.folder()).into_iter().flatten().flatten() {
+        for entry in fs::read_dir(self.folder().join(shape::PICTURES))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            let sum = (name.strip_prefix("icon-")).and_then(|rest| rest.strip_suffix(".ico"));
+            let sum =
+                (name.strip_prefix("icon-")).and_then(|rest| rest.strip_suffix(shape::PICTURE));
             if sum.is_some_and(|sum| u32::from_str_radix(sum, 16).is_ok())
                 && but != Some(&entry.path())
             {
@@ -213,21 +237,59 @@ impl Place {
     /// The files, the program last.
     fn put(&self, files: &Files<'_>) -> io::Result<()> {
         let folder = self.folder();
-        let coming = folder.join(COMING);
-        fs::create_dir_all(&folder)?;
+        let coming = self.exe().with_file_name(COMING);
+        for own in shape::FOLDERS {
+            fs::create_dir_all(folder.join(own))?;
+        }
         write(&coming, files.program)?;
-        fs::write(folder.join(LICENCES), files.licences)?;
-        write(&self.icon(files.icon), files.icon)?;
-        fs::rename(&coming, self.exe())
+        run::may_run(&coming)?;
+        fs::write(folder.join(shape::LICENCES), files.licences)?;
+        let icon = self.icon(files.icon);
+        write(&icon, &shape::picture(files.icon))?;
+        let icon = icon.file_name().unwrap_or_default().to_string_lossy();
+        for (name, text) in shape::papers(files.version, &icon) {
+            fs::write(folder.join(name), text)?;
+        }
+        fs::rename(&coming, self.exe())?;
+        shape::seal(&folder);
+        Ok(())
     }
 
-    fn tell_windows(&self, files: &Files<'_>, shortcuts: &[Option<PathBuf>; 2]) -> io::Result<()> {
+    /// Only the files, with nothing written down and nothing that leads to them.
+    pub fn lay_out(&self, files: &Files<'_>) -> io::Result<()> {
+        self.put(files)
+    }
+
+    /// Deletes what lies beside the program.
+    fn forget_rest(&self, version: Version) {
+        let folder = self.folder();
+        forget(&folder.join(shape::LICENCES));
+        for (name, _) in shape::papers(version, "") {
+            forget(&folder.join(name));
+        }
+        self.forget_icons(None);
+    }
+
+    /// The folders, each only when there is nothing else in it: what else is there is not ours.
+    fn drop_folders(&self) {
+        for own in shape::FOLDERS {
+            let folder = self.folder().join(own);
+            if let Err(e) = fs::remove_dir(&folder)
+                && e.kind() != io::ErrorKind::NotFound
+            {
+                log::warn!("{}: {e}", folder.display());
+            }
+        }
+    }
+
+    /// Writes down what is installed.
+    fn tell(&self, files: &Files<'_>, shortcuts: &[Option<PathBuf>; 2]) -> io::Result<()> {
         let (exe, folder) = (self.exe(), self.folder());
         let path = |file: &Option<PathBuf>| {
             (file.as_ref()).map_or(String::new(), |file| file.display().to_string())
         };
         let texts = [
-            ("DisplayName", NAME.to_owned()),
+            ("DisplayName", launcher_core::NAME.to_owned()),
             ("DisplayVersion", files.version.to_string()),
             ("DisplayIcon", self.icon(files.icon).display().to_string()),
             ("InstallLocation", folder.display().to_string()),
@@ -241,13 +303,13 @@ impl Place {
             ("NoModify", 1),
             ("NoRepair", 1),
         ];
-        registry::write(&self.key, &texts, &numbers)
+        record::write(&self.record, &texts, &numbers)
     }
 
     /// Takes the launcher away. The program may be the one that runs: it cannot be deleted then, but it can be moved, and what is left of
     /// it lies among the temporary files. Once it is moved the rest goes as far as it can.
     pub fn remove(&self) -> io::Result<()> {
-        let (exe, folder) = (self.exe(), self.folder());
+        let exe = self.exe();
         self.throw_away();
         // a folder a program stands in cannot be removed
         let _ = std::env::set_current_dir(std::env::temp_dir());
@@ -257,16 +319,16 @@ impl Place {
         for file in [self.made(MENU), self.made(DESKTOP)].into_iter().flatten() {
             forget(&file);
         }
-        forget(&folder.join(LICENCES));
-        forget(&folder.join(COMING));
-        self.forget_icons(None);
-        // not with all that is in it: what else is there is not ours
-        if let Err(e) = fs::remove_dir(&folder)
-            && e.kind() != io::ErrorKind::NotFound
-        {
-            log::warn!("{}: {e}", folder.display());
+        forget(&exe.with_file_name(COMING));
+        self.forget_rest(self.version().unwrap_or_default());
+        if cfg!(windows) {
+            self.drop_folders();
+            return record::remove(&self.record);
         }
-        registry::remove(&self.key)
+        // there it is one of the files in the folder
+        let done = record::remove(&self.record);
+        self.drop_folders();
+        done
     }
 
     /// This program among the temporary files, after it has removed itself. It can be deleted when it does not run any more.
@@ -276,6 +338,10 @@ impl Place {
     }
 
     fn move_away(&self, exe: &Path) -> io::Result<()> {
+        // only Windows keeps a program that runs from being deleted
+        if cfg!(not(windows)) {
+            return fs::remove_file(exe);
+        }
         let mut last = io::Error::from(io::ErrorKind::NotFound);
         for folder in &self.rubbish {
             let to = folder.join(rest_name());
@@ -306,16 +372,33 @@ impl Place {
     }
 }
 
-/// Puts the launcher over the program `exe`, one that is carried about and not installed: Windows is not told of it.
+/// How what leads to the launcher is called.
+pub fn link_name() -> String {
+    shape::link_name()
+}
+
+/// Puts the launcher over the program `exe`, one that is carried about and not installed: the system is not told of it.
 pub fn put_over(exe: &Path, files: &Files<'_>) -> io::Result<()> {
     let coming = exe.with_file_name(COMING);
     let done = write(&coming, files.program)
-        .and_then(|()| fs::write(exe.with_file_name(LICENCES), files.licences))
+        .and_then(|()| run::may_run(&coming))
+        .and_then(|()| fs::write(exe.with_file_name("licences.txt"), files.licences))
         .and_then(|()| fs::rename(&coming, exe));
     if done.is_err() {
         forget(&coming);
     }
     done
+}
+
+#[cfg(not(windows))]
+fn record_in(programs: &Path) -> String {
+    let file = programs.join(shape::FOLDER).join(shape::RECORD);
+    file.display().to_string()
+}
+
+#[cfg(windows)]
+fn record_in(_: &Path) -> String {
+    String::new()
 }
 
 fn rest_name() -> String {
@@ -324,7 +407,7 @@ fn rest_name() -> String {
 
 /// The whole of a file, on the disk before anything is told of it. Written anew and not copied: a copy takes the mark with it that
 /// Windows puts on what was downloaded, and the player has answered for that already.
-fn write(file: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write(file: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut out = File::create(file)?;
     let done = out.write_all(bytes).and_then(|()| out.sync_all());
     drop(out);
@@ -395,7 +478,7 @@ mod tests {
 
     impl Drop for Stage {
         fn drop(&mut self) {
-            let _ = registry::remove(&self.1.key);
+            let _ = registry::remove(&self.1.record);
             let _ = fs::remove_dir_all(self.0.parent().unwrap());
         }
     }
@@ -421,7 +504,11 @@ mod tests {
     #[test]
     fn the_folders_of_the_player_are_known() {
         let place = Place::of_player().unwrap();
-        for folder in [&place.menu, &place.desktop, &place.rubbish[1]] {
+        for folder in [
+            place.menu.as_ref().unwrap(),
+            &place.desktop,
+            &place.rubbish[1],
+        ] {
             assert!(folder.is_dir(), "{}", folder.display());
         }
     }
@@ -432,7 +519,7 @@ mod tests {
         let place = &stage.1;
         assert_eq!(place.version(), None);
         assert!(stage.install("one", "0.1.0", true).is_none());
-        let link = format!("{NAME}.lnk");
+        let link = shape::link_name();
         let mut all = vec![
             format!(r"Desktop\{link}"),
             format!(r"Menu\{link}"),
@@ -447,7 +534,7 @@ mod tests {
         assert_eq!(stage.all(), all);
         assert_eq!(place.version(), Some("0.1.0".parse().unwrap()));
         assert!(place.has_desktop_shortcut() && place.is(&place.exe()));
-        let uninstall = registry::text(Root::User, &place.key, "UninstallString").unwrap();
+        let uninstall = registry::text(Root::User, &place.record, "UninstallString").unwrap();
         assert_eq!(
             uninstall,
             format!("\"{}\" --uninstall", place.exe().display())
@@ -473,7 +560,7 @@ mod tests {
     #[test]
     fn a_shortcut_of_another_program_stays() {
         let stage = Stage::new("foreign");
-        let link = stage.0.join("Desktop").join(format!("{NAME}.lnk"));
+        let link = stage.0.join("Desktop").join(shape::link_name());
         fs::create_dir_all(link.parent().unwrap()).unwrap();
         fs::write(&link, "another program").unwrap();
         let why = stage.install("one", "0.1.0", true).unwrap();
@@ -500,7 +587,7 @@ mod tests {
         let stage = Stage::new("half");
         // a folder stands where the licences should be
         let program = stage.1.exe();
-        fs::create_dir_all(stage.1.folder().join(LICENCES)).unwrap();
+        fs::create_dir_all(stage.1.folder().join(shape::LICENCES)).unwrap();
         let files = Files {
             program: b"one",
             icon: b"",
@@ -518,7 +605,7 @@ mod tests {
         stage.install("one", "0.1.0", true);
         fs::remove_file(stage.1.exe()).unwrap();
         // and it cannot be installed again
-        let licences = stage.1.folder().join(LICENCES);
+        let licences = stage.1.folder().join(shape::LICENCES);
         fs::remove_file(&licences).unwrap();
         fs::create_dir(&licences).unwrap();
         let files = Files {
@@ -538,10 +625,13 @@ mod tests {
     fn a_new_program_in_its_place_is_no_failure() {
         let mut stage = Stage::new("untold");
         stage.install("one", "0.1.0", true);
-        let key = std::mem::replace(&mut stage.1.key, format!(r"Software\{}", "x".repeat(300)));
+        let key = std::mem::replace(
+            &mut stage.1.record,
+            format!(r"Software\{}", "x".repeat(300)),
+        );
         stage.install("two", "0.2.0", true);
         assert_eq!(fs::read(stage.1.exe()).unwrap(), b"two");
-        stage.1.key = key;
+        stage.1.record = key;
         stage.1.remove().unwrap();
         assert!(stage.all().is_empty(), "{:?}", stage.all());
     }
@@ -551,7 +641,7 @@ mod tests {
     fn a_shortcut_with_another_icon_is_still_ours() {
         let stage = Stage::new("icon");
         stage.install("one", "0.1.0", true);
-        let link = stage.0.join("Desktop").join(format!("{NAME}.lnk"));
+        let link = stage.0.join("Desktop").join(shape::link_name());
         let before = fs::read(&link).unwrap();
         by_windows(&link, "$l.SetIconLocation('shell32.dll', 3); $l.Save()");
         assert_ne!(fs::read(&link).unwrap(), before);
@@ -567,14 +657,14 @@ mod tests {
         for (folder, what) in [("Menu", MENU), ("Desktop", DESKTOP)] {
             let folder = stage.0.join(folder);
             let old = folder.join("Launcher.lnk");
-            fs::rename(folder.join(format!("{NAME}.lnk")), &old).unwrap();
-            registry::write(&stage.1.key, &[(what, old.display().to_string())], &[]).unwrap();
+            fs::rename(folder.join(shape::link_name()), &old).unwrap();
+            registry::write(&stage.1.record, &[(what, old.display().to_string())], &[]).unwrap();
         }
         stage.install("two", "0.1.0", true);
         for folder in ["Menu", "Desktop"] {
             let folder = stage.0.join(folder);
             assert!(!folder.join("Launcher.lnk").exists());
-            assert!(folder.join(format!("{NAME}.lnk")).is_file());
+            assert!(folder.join(shape::link_name()).is_file());
         }
     }
 
@@ -641,7 +731,7 @@ mod tests {
             version: "0.1.0".parse().unwrap(),
         };
         stage.1.install(&files, true).unwrap();
-        let link = stage.0.join("Desktop").join(format!("{NAME}.lnk"));
+        let link = stage.0.join("Desktop").join(shape::link_name());
         let opened = "Start-Process -FilePath $env:LINK -ArgumentList '/c','echo opened> opened.txt' -WindowStyle Hidden -Wait";
         std::process::Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", opened])
@@ -657,7 +747,7 @@ mod tests {
     fn windows_understands_the_shortcut() {
         let stage = Stage::new("read");
         stage.install("one", "0.1.0", true);
-        let link = stage.0.join("Desktop").join(format!("{NAME}.lnk"));
+        let link = stage.0.join("Desktop").join(shape::link_name());
         let ask = "$icon=''; $at=$l.GetIconLocation([ref]$icon); $l.Path; $l.WorkingDirectory; \"$icon,$at\"";
         let said = by_windows(&link, ask);
         let lines: Vec<&str> = said.lines().map(str::trim).collect();
@@ -665,5 +755,105 @@ mod tests {
         let folder = stage.1.folder().display().to_string();
         let icon = format!("{},0", stage.1.icon(b"one").display());
         assert_eq!(lines, [exe, folder, icon]);
+    }
+}
+
+/// What is the same on the other systems; how it looks to each of them is looked at by the tests of `shape`.
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::*;
+
+    struct Stage(PathBuf, Place);
+
+    impl Drop for Stage {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    impl Stage {
+        fn new(name: &str) -> Stage {
+            let name = format!("launcher-installed-{}-{name}", std::process::id());
+            let folder = std::env::temp_dir().join(name).join("Анна 日本");
+            fs::create_dir_all(folder.join("Desktop")).unwrap();
+            let place = Place::at(&folder, "");
+            Stage(folder, place)
+        }
+
+        fn install(&self, program: &str, version: &str, desktop: bool) -> Option<io::Error> {
+            let files = Files {
+                program: program.as_bytes(),
+                icon: include_bytes!("../../app/launcher.ico"),
+                licences: "MIT",
+                version: version.parse().unwrap(),
+            };
+            self.1.install(&files, desktop).unwrap()
+        }
+
+        fn links(&self) -> Vec<PathBuf> {
+            let folders = [self.0.join("Menu"), self.0.join("Desktop")];
+            let all = folders.iter().filter_map(|it| fs::read_dir(it).ok());
+            all.flat_map(|it| it.flatten().map(|it| it.path()))
+                .collect()
+        }
+    }
+
+    #[test]
+    fn it_is_installed_updated_and_leaves_nothing_behind() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let stage = Stage::new("whole");
+        let place = &stage.1;
+        assert_eq!(place.version(), None);
+        // there may be no such folder yet
+        assert!(stage.install("one", "0.1.0", true).is_none());
+        assert_eq!(place.version(), "0.1.0".parse().ok());
+        assert!(place.has_desktop_shortcut() && place.is(&place.exe()));
+        let in_menu = usize::from(place.menu.is_some());
+        assert_eq!(stage.links().len(), 1 + in_menu);
+        assert!(stage.links().iter().all(|link| shape::is_link(link)));
+        let rights = fs::metadata(place.exe()).unwrap().permissions().mode();
+        assert_eq!(rights & 0o755, 0o755);
+
+        // the player did not want the one on the desktop any more
+        assert!(stage.install("two", "0.2.0", false).is_none());
+        assert_eq!(fs::read_to_string(place.exe()).unwrap(), "two");
+        assert_eq!(place.version(), "0.2.0".parse().ok());
+        assert_eq!(stage.links().len(), in_menu);
+
+        place.remove().unwrap();
+        assert!(!place.folder().exists() && stage.links().is_empty());
+        assert_eq!((place.version(), place.rest()), (None, None));
+        // once more, and nothing is wrong with that
+        place.remove().unwrap();
+    }
+
+    #[test]
+    fn what_is_not_ours_stays() {
+        let stage = Stage::new("others");
+        let link = stage.0.join("Desktop").join(shape::link_name());
+        fs::write(&link, "of another program").unwrap();
+        let why = stage.install("one", "0.1.0", true).unwrap();
+        assert_eq!(why.kind(), io::ErrorKind::AlreadyExists);
+        fs::write(stage.1.folder().join("mine.txt"), "").unwrap();
+        stage.1.remove().unwrap();
+        assert_eq!(fs::read_to_string(link).unwrap(), "of another program");
+        assert!(stage.1.folder().join("mine.txt").is_file() && !stage.1.exe().exists());
+    }
+
+    #[test]
+    fn one_that_is_carried_about_is_put_over_and_can_be_started() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let stage = Stage::new("carried");
+        let exe = stage.0.join("launcher");
+        fs::write(&exe, "one").unwrap();
+        let files = Files {
+            program: b"two",
+            icon: b"",
+            licences: "MIT",
+            version: "0.2.0".parse().unwrap(),
+        };
+        put_over(&exe, &files).unwrap();
+        assert_eq!(fs::read_to_string(&exe).unwrap(), "two");
+        assert_ne!(fs::metadata(&exe).unwrap().permissions().mode() & 0o100, 0);
     }
 }

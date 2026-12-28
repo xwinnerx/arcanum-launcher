@@ -231,6 +231,10 @@ pub fn anonymous(text: &str, profile: &str) -> String {
     while at < letters.len() {
         match folder_ends(&letters[at..], &parts) {
             Some(len) => {
+                // `/home/anna` begins with a slash that is a part of it
+                if profile.starts_with('/') && out.ends_with('/') {
+                    out.pop();
+                }
                 out.push_str("%USERPROFILE%");
                 at += len;
             }
@@ -286,6 +290,22 @@ mod tests {
     use super::*;
 
     const HOME: &str = r"C:\Users\Анна";
+
+    #[test]
+    fn nor_does_it_from_other_systems() {
+        for (text, clean) in [
+            (
+                "read /home/anna/saves/1.json",
+                "read %USERPROFILE%/saves/1.json",
+            ),
+            ("(/home/anna)", "(%USERPROFILE%)"),
+            ("/home/annabel/x", "/home/annabel/x"),
+            ("/mnt/games/anna/x", "/mnt/games/%USERNAME%/x"),
+        ] {
+            assert_eq!(anonymous(text, "/home/anna"), clean);
+        }
+        assert_eq!(anonymous("/Users/Анна/a", "/Users/Анна"), "%USERPROFILE%/a");
+    }
 
     #[test]
     fn the_name_of_the_player_does_not_leave_the_computer() {

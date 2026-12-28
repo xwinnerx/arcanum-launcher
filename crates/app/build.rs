@@ -5,6 +5,7 @@ use std::path::Path;
 use std::{env, fs, io};
 
 use launcher_core::NAME;
+use launcher_core::build::Version;
 
 fn main() -> io::Result<()> {
     println!("cargo::rerun-if-changed=launcher.ico");
@@ -14,6 +15,8 @@ fn main() -> io::Result<()> {
     println!("cargo::rerun-if-env-changed=LAUNCHER_AS");
     let own = env::var("LAUNCHER_AS").unwrap_or_else(|_| of("CARGO_PKG_VERSION"));
     println!("cargo::rustc-env=LAUNCHER_VERSION={own}");
+    let words = own.parse::<Version>().map_err(io::Error::other)?.words();
+    fs::write(Path::new(&of("OUT_DIR")).join("version.bin"), words)?;
     if of("CARGO_CFG_TARGET_OS") != "windows" || of("CARGO_CFG_TARGET_ENV") != "msvc" {
         return Ok(());
     }

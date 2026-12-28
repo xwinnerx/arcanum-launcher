@@ -3,6 +3,7 @@
 mod canon;
 mod dist;
 mod game;
+mod given;
 mod icon;
 mod language;
 mod licences;
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant};
 
+use launcher_core::system::System;
 use launcher_core::{OWN, signed};
 
 const HELP: &str = "\
@@ -28,18 +30,21 @@ cargo xtask live <file.png> [seconds]
 cargo xtask icon              crates/app/launcher.ico: draws the icon of the program anew, and shots/icon.png to look at
 cargo xtask setup [version]   dist/setup/: the one file that installs the launcher, and beside it the newest version of the game;
                               with a version, the launcher as that one too, to try how it updates itself
-cargo xtask licences          licences/launcher.txt: those of the libraries the launcher is built with
+cargo xtask licences          licences/launcher*.txt: those of the libraries the launcher is built with, for each system
 cargo xtask licences <folder> <package> <features> <file>   those of a Rust part of ffmpeg, whose sources are in that folder
 cargo xtask dist [game.exe]   dist/: the launcher with the game built beside it, ready to be started
 cargo xtask pack <version>
                               the game as that version, as it can be given out: built from its last commit, with the enlarged pictures and
                               in Russian too; it is put where the launcher in dist/ finds it as an update
+cargo xtask pack-for <linux|macos> <program>
+                              the newest packed version for that system too, with its program, built there from the same commit
 cargo xtask update [version]  the launcher as that version, or as that of the sources, where the one in dist/ finds it as an update
 cargo xtask release [tag]     target/release-files/: the launcher and its list as they are given out; the tag has to be that of the version
 cargo xtask key               makes the key versions are signed with: the secret half in your own folder, the public one for the launcher
 cargo xtask sign <whose> <folder>
                               signs versions.toml in that folder as the list of the launcher (launcher) or of a game (arcanum), when all
-                              it names lies beside it whole and does not name this computer
+                              it names lies beside it whole and does not name this computer; for another system its own list:
+                              'launcher for Linux', 'launcher for macOS'
 cargo xtask live-update <file.png>
                               a launcher in target/live brings a newer one from an address on this computer and updates itself to it,
                               and that one writes what is on the screen;
@@ -59,11 +64,7 @@ fn main() -> ExitCode {
         ["icon"] => icon::make(&root()),
         ["setup"] => dist::setup(&root(), None),
         ["setup", newer] => dist::setup(&root(), Some(newer)),
-        ["licences"] => {
-            let root = root();
-            let program = licences::Program::ours(&root, "launcher");
-            licences::write(&program, &root.join("licences/launcher.txt"))
-        }
+        ["licences"] => licences::launcher(&root()),
         // a part of ffmpeg, which is built with another compiler
         ["licences", project, package, features, file] => {
             let program = licences::Program {
@@ -75,6 +76,11 @@ fn main() -> ExitCode {
             licences::write(&program, Path::new(file))
         }
         ["pack", version] => pack::make(&root(), version),
+        ["pack-for", system, program] => match system {
+            "linux" => pack::for_system(&root(), System::Linux, Path::new(program)),
+            "macos" => pack::for_system(&root(), System::Mac, Path::new(program)),
+            _ => Err(format!("{system}: linux or macos")),
+        },
         ["update"] => pack::launcher(&root(), None),
         ["update", version] => pack::launcher(&root(), Some(version)),
         ["key"] => sign::key(&root()),
@@ -152,13 +158,18 @@ fn live_update(root: &Path, file: &str) -> Done {
     let place = online.join(OWN);
     pack::launcher_to(root, newer, &place)?;
     // a key for this trial alone
-    let (secret, list) = ([9; 32], place.join("versions.toml"));
+    let (secret, list) = ([9; 32], place.join(dist::HERE.list()));
     let text = fs::read_to_string(&list).map_err(|e| say(&list, e))?;
-    fs::write(&list, sign::signed_by(&text, OWN, &secret)?).map_err(|e| say(&list, e))?;
+    fs::write(
+        &list,
+        sign::signed_by(&text, &dist::HERE.list_of(OWN), &secret)?,
+    )
+    .map_err(|e| say(&list, e))?;
     let address = serve::folder(online)?;
     dist::release_to_try(&address, &signed::hex(&signed::public(&secret)))?;
-    let exe = folder.join("launcher.exe");
-    dist::copy(&root.join("target/release/launcher.exe"), &exe)?;
+    let program = dist::program(root);
+    let exe = folder.join(program.file_name().unwrap_or_default());
+    dist::copy(&program, &exe)?;
     let file = std::path::absolute(file).map_err(|e| e.to_string())?;
     let _ = fs::remove_file(&file);
     let mut old = Command::new(&exe)
@@ -175,7 +186,7 @@ fn live_update(root: &Path, file: &str) -> Done {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    match newer.is_of(&fs::read(&exe).map_err(|e| say(&exe, e))?) {
+    match newer.is_of(&fs::read(&exe).map_err(|e| say(&exe, e))?, dist::HERE) {
         true => println!("{}: the launcher is {newer} now", exe.display()),
         false => return Err(format!("{}: it is the old one still", exe.display())),
     }

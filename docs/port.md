@@ -59,6 +59,9 @@ title = { ru = "…", en = "Arcanum · 27 December" }
 lines = [{ ru = "…", en = "…" }]
 ```
 
+For Linux and macOS the list is `versions-linux.toml` and `versions-macos.toml` ([why](adr/0010-three-systems.md)): the same packs, another
+archive. A program in an archive has the right to be started written with it, or it is the one `game.toml` names.
+
 The archive holds what lies in the folder of the version and is small: `game.toml`, the program, the licences, and the lists of what the
 pictures were made of (`hd/art/made-of.txt`, `hd/art/menu.txt`, `hd/world/made-of.txt`), without which the game shows none of them. A
 pack is unpacked into the same folder and may not write over anything there. The folder `packs` in it is the launcher's own: what came out
@@ -69,7 +72,8 @@ passed by in this list, so that an old launcher still sees there is something ne
 `cargo xtask pack <version>` makes all of it: it builds the game from the last commit of its project, makes Russian with the tool of that
 same commit (`tools/language.js`, which needs `node`), and packs both with `../arcanum/hd-assets` and `ext/ffmpeg`
 ([testing.md](testing.md#the-program-that-plays-the-movies)); `cargo xtask sign arcanum <folder>` signs the list for the
-internet, when every file it names lies there whole and no version in it names the user of this computer.
+internet, when every file it names lies there whole and no version in it names the user of this computer. `cargo xtask pack-for linux
+<program>` makes the newest packed version for another system, with a program built there from the same commit.
 
 ## What the game must be able to do
 
@@ -81,6 +85,7 @@ internet, when every file it names lies there whole and no version in it names t
 | writes errors to stderr, exits with 0 only when it ended normally | yes |
 | the format of its saves has a number | writes 2, reads 1 and 2 |
 | the paths of pictures and movies can be given; it runs without them | `ARC_HD_ART`, `ARC_HD_WORLD`, `ARC_HD_MOVIES`; empty means none |
+| is there for Linux and macOS | builds and runs in Linux as it is, checked in Debian 12 without a real screen: its window is not made as large as the monitor there. macOS is not tried; it draws with the processor there, for `wgpu` is built without Metal |
 | starts on a clean Windows | as `pack` builds it, with the C library inside; not yet tried on another computer |
 | plays movies | with `ffmpeg` and `ffprobe`, which are brought in a pack and named in `ARC_FFMPEG` and `ARC_FFPROBE`; without them it passes the movies by |
 | speaks other languages, each a folder laid over the original | `ARC_LANGUAGES`: the folder they are in; the player chooses in the options of the game. Russian is brought in a pack, with the licences of the typefaces its letters are made after |

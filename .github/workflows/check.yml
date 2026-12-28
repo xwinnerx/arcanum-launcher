@@ -1,4 +1,5 @@
-# Every change is checked as on the owner's computer: the rules, the formatting, clippy, all the tests.
+# Every change is checked as on the owner's computer: the rules, the formatting, clippy, all the tests. On each of the systems the launcher
+# is made for: the owner has only Windows.
 name: Check
 
 on:
@@ -16,18 +17,36 @@ concurrency:
 env:
   RUST: 1.100.1
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   verify:
-    runs-on: windows-2025
-    timeout-minutes: 30
+    strategy:
+      # what fails on one system says nothing of the others
+      fail-fast: false
+      matrix:
+        # an older Linux: a program built there starts on the newer ones too
+        os: [windows-2025, ubuntu-22.04, macos-15]
+    name: verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Rust
         run: |
-          rustup toolchain install $env:RUST --profile minimal --component clippy,rustfmt
-          rustup default $env:RUST
+          rustup toolchain install $RUST --profile minimal --component clippy,rustfmt
+          rustup default $RUST
+          if [ "$RUNNER_OS" = macOS ]; then rustup target add aarch64-apple-darwin x86_64-apple-darwin; fi
+      - name: What the window needs in Linux, and a screen nobody sees
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends pkg-config libssl-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+            libegl1 libgl1 libgl1-mesa-dri libxcursor1 libxi6 libxrandr2 xvfb xauth fontconfig fonts-dejavu-core desktop-file-utils
       - name: The libraries are those of Cargo.lock
         run: cargo fetch --locked
       - run: cargo xtask verify
@@ -35,7 +54,35 @@ jobs:
         run: cargo test --package xtask -- --ignored
       - name: The launcher sends feedback as the table takes it
         run: cargo test --package launcher-engine feedback_reaches_the_table -- --ignored
-      # two steps: of several commands only the last one's failure would be seen
       - run: cargo xtask licences
+        if: runner.os == 'Windows'
       - name: The licences of the libraries are written down
+        if: runner.os == 'Windows'
         run: git diff --exit-code -- licences
+      - name: What is given out can be made
+        if: runner.os != 'Windows'
+        run: cargo xtask release
+      - name: The bundle is one macOS takes
+        if: runner.os == 'macOS'
+        run: |
+          mkdir app && ditto -x -k target/release-files/*.zip app
+          codesign --verify --deep --strict --verbose=2 "app/Winner Remake.app"
+          plutil -lint "app/Winner Remake.app/Contents/Info.plist"
+          lipo -info "app/Winner Remake.app/Contents/MacOS/launcher"
+      - name: The frames of the window
+        run: cargo xtask shots
+      # real windows: the launcher brings a newer one, closes, and that one opens in its place
+      - name: The launcher updates itself in Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x800x24" cargo xtask live-update shots/updated.png
+      - name: The launcher updates itself in macOS
+        if: runner.os == 'macOS'
+        run: cargo xtask live-update shots/updated.png
+      - name: The frames can be looked at
+        if: always() && runner.os != 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frames-${{ matrix.os }}
+          path: shots/
+          retention-days: 7
+          if-no-files-found: ignore

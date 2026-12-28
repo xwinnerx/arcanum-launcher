@@ -3,20 +3,36 @@
 use crate::build::{Build, Version};
 use crate::model::Why;
 use crate::port::Lang;
+use crate::system::System;
 
 macro_rules! words {
-    ($($name:ident: $ru:literal, $en:literal;)*) => {
+    ($($name:ident: $ru:literal, $en:literal;)*
+     @by_system { $($own:ident: $wru:literal, $wen:literal; $lru:literal, $len:literal; $mru:literal, $men:literal;)* }) => {
         #[derive(Debug)]
         pub struct Words {
             lang: Lang,
+            system: System,
             $(pub $name: &'static str,)*
+            $(pub $own: &'static str,)*
         }
 
-        static RU: Words = Words { lang: Lang::Ru, $($name: $ru,)* };
-        static EN: Words = Words { lang: Lang::En, $($name: $en,)* };
+        /// By the language and the system, in the order of `System::ALL`.
+        static RU: [Words; 3] = [
+            Words { lang: Lang::Ru, system: System::Windows, $($name: $ru,)* $($own: $wru,)* },
+            Words { lang: Lang::Ru, system: System::Linux, $($name: $ru,)* $($own: $lru,)* },
+            Words { lang: Lang::Ru, system: System::Mac, $($name: $ru,)* $($own: $mru,)* },
+        ];
+        static EN: [Words; 3] = [
+            Words { lang: Lang::En, system: System::Windows, $($name: $en,)* $($own: $wen,)* },
+            Words { lang: Lang::En, system: System::Linux, $($name: $en,)* $($own: $len,)* },
+            Words { lang: Lang::En, system: System::Mac, $($name: $en,)* $($own: $men,)* },
+        ];
 
         #[cfg(test)]
-        const ALL: &[(&str, &str, &str)] = &[$((stringify!($name), $ru, $en),)*];
+        const ALL: &[(&str, &str, &str)] = &[
+            $((stringify!($name), $ru, $en),)*
+            $((stringify!($own), $wru, $wen), (stringify!($own), $lru, $len), (stringify!($own), $mru, $men),)*
+        ];
     };
 }
 
@@ -48,10 +64,8 @@ words! {
     setup_again: "Установить заново", "Install again";
     setup_open: "Открыть", "Open";
     setup_working: "Устанавливаем…", "Installing…";
-    setup_done: "Готово. Лаунчер есть в меню «Пуск».", "Done. The launcher is in the Start menu.";
     setup_done_bare: "Лаунчер установлен.", "The launcher is installed.";
     setup_no_shortcut: "Ярлык не создан", "A shortcut was not made";
-    setup_allow_shortcut: "Ярлык не создан: Windows не даёт. Разрешите лаунчер в контролируемом доступе к папкам.", "A shortcut was not made: Windows denies it. Allow the launcher in Controlled folder access.";
     own_update_about: "Лаунчер обновляется и сейчас откроется снова. Сохранения, настройки и установленная игра останутся.", "The launcher is being updated and will open again in a moment. Saves, settings and the installed game stay.";
     own_not_updated_about: "Прежняя версия осталась на месте, ей можно пользоваться дальше.", "The version before is still in its place and works as it did.";
     own_updating: "Обновляем…", "Updating…";
@@ -60,6 +74,13 @@ words! {
     remove_title: "Удалить лаунчер?", "Remove the launcher?";
     remove_about: "Лаунчер и установленная через него игра будут удалены. Сохранения, настройки и отзывы останутся.", "The launcher and the game installed with it will be removed. Saves, settings and feedback stay.";
     removing: "Удаляем…", "Removing…";
+    // where the system has no list of programs to do it from
+    remove_own: "Удалить лаунчер", "Remove the launcher";
+    remove_own_about: "Вместе с игрой. Сохранения останутся, если не решите иначе", "With the game. The saves stay unless you say otherwise";
+    remove_after_game: "Сначала закройте игру", "Close the game first";
+    remove_after_install: "Сначала дождитесь установки игры или отмените её", "Let the game finish installing first, or cancel it";
+    remove_after_report: "Сначала закончите отзыв или сотрите его текст", "Finish the feedback or erase its text first";
+    setup_comment: "Ремейк Arcanum", "A remake of Arcanum";
     remove_box: "Удалить и сохранения, настройки, отзывы", "Remove saves, settings and feedback too";
     remove_all_about: "Лаунчер, игра, сохранения, настройки и отзывы будут удалены. Вернуть их будет нельзя.", "The launcher, the game, saves, settings and feedback will be removed. There is no way to get them back.";
     removed: "Лаунчер удалён", "The launcher is removed";
@@ -114,7 +135,7 @@ words! {
 
     // feedback
     feedback_note: "Отправлять отсюда пока некуда: отзыв сохранится в папку, её можно переслать автору.", "Feedback cannot be sent from here yet: it is saved to a folder you can pass on to the author.";
-    feedback_goes: "Уйдёт автору: текст, контакт, версии игры, лаунчера и Windows, последний сбой и отмеченное.", "Sent: text, contact, versions of the game, launcher and Windows, the last crash, what is ticked.";
+    feedback_goes: "Уйдёт автору: текст, контакт, версии игры, лаунчера и системы, последний сбой и отмеченное.", "Sent: text, contact, versions of the game, launcher and system, the last crash, what is ticked.";
     bug: "Ошибка", "Bug";
     idea: "Идея", "Idea";
     translation: "Перевод", "Translation";
@@ -127,7 +148,7 @@ words! {
     nothing_to_attach: "Журнала и сохранений пока нет: игра ещё не запускалась.", "No log and no saves yet: the game has not been started.";
     too_large: "не уйдёт, слишком большое", "too large to be sent";
     view: "Посмотреть", "View";
-    anonymous: "Имя пользователя Windows убирается из путей в журнале.", "Your Windows user name is taken out of the paths in the logs.";
+    anonymous: "Ваше имя пользователя убирается из путей в журнале.", "Your user name is taken out of the paths in the logs.";
     keep: "Сохранить", "Save";
     send: "Отправить", "Send";
     saved: "Отзыв сохранён", "Feedback saved";
@@ -161,15 +182,9 @@ words! {
     window_of: "окно лаунчера", "the launcher window";
 
     // what to allow when Windows is in the way
-    protection: "Если мешает Windows или антивирус", "If Windows or the antivirus is in the way";
     protection_files: "Файл пропал, или к нему нет доступа", "A file is gone or cannot be opened";
-    protection_files_how: "Безопасность Windows → Защита от вирусов и угроз → Журнал защиты. Если там лаунчер или игра, разрешите их.", "Windows Security → Virus & threat protection → Protection history. If the launcher or the game is there, allow it.";
     protection_folders: "Не создаётся ярлык или не записывается файл", "A shortcut is not made, or a file is not written";
-    protection_folders_how: "Там же → Управление защитой от программ-шантажистов → Разрешить работу приложения через контролируемый доступ к папкам.", "In the same place → Manage ransomware protection → Allow an app through Controlled folder access.";
     protection_net: "Нет связи, хотя интернет работает", "No connection, though the internet works";
-    protection_net_how: "Проверьте VPN и прокси, потом Брандмауэр и защита сети → Разрешить работу с приложением через брандмауэр.", "Check the VPN and the proxy, then Firewall & network protection → Allow an app through firewall.";
-    protection_never: "Саму защиту отключать не нужно. Smart App Control исключений не делает: с ним неподписанная программа может не запуститься.", "Do not turn the protection itself off. Smart App Control makes no exceptions: with it a program without a signature may not start.";
-    open_security: "Безопасность Windows", "Windows Security";
 
     // what did not work
     open_already: "Лаунчер или окно его установки уже открыты.", "The launcher or the window that installs it is open already.";
@@ -178,14 +193,54 @@ words! {
     no_log: "Журнала пока нет: игра ещё не запускалась", "No log yet: the game has not been started";
     no_copies: "Копий сохранений пока нет", "There are no copies of the saves yet";
     not_kept: "Настройки не сохранились", "The settings were not saved";
+
+    @by_system {
+        // of Windows, of Linux, of macOS
+        setup_done: "Готово. Лаунчер есть в меню «Пуск».", "Done. The launcher is in the Start menu.";
+            "Готово. Лаунчер есть в меню программ.", "Done. The launcher is in the menu of programs.";
+            "Готово. Лаунчер лежит в папке «Программы».", "Done. The launcher is in the Applications folder.";
+        setup_allow_shortcut: "Ярлык не создан: Windows не даёт. Разрешите лаунчер в контролируемом доступе к папкам.", "A shortcut was not made: Windows denies it. Allow the launcher in Controlled folder access.";
+            "Ярлык не создан: в эту папку нельзя писать.", "A shortcut was not made: that folder cannot be written to.";
+            "Ярлык не создан: macOS не даёт. Разрешите лаунчеру доступ к рабочему столу.", "A shortcut was not made: macOS denies it. Allow the launcher to access the desktop.";
+        protection: "Если мешает Windows или антивирус", "If Windows or the antivirus is in the way";
+            "Если что-то мешает", "If something is in the way";
+            "Если мешает macOS", "If macOS is in the way";
+        protection_files_how: "Безопасность Windows → Защита от вирусов и угроз → Журнал защиты. Если там лаунчер или игра, разрешите их.", "Windows Security → Virus & threat protection → Protection history. If the launcher or the game is there, allow it.";
+            "Проверьте, что папка лаунчера принадлежит вам и в неё можно писать.", "Check that the folder of the launcher is yours and can be written to.";
+            "Системные настройки → Конфиденциальность и безопасность. Если внизу сказано о лаунчере или игре, нажмите «Всё равно открыть».", "System Settings → Privacy & Security. If the launcher or the game is named at the bottom, press Open Anyway.";
+        protection_folders_how: "Там же → Управление защитой от программ-шантажистов → Разрешить работу приложения через контролируемый доступ к папкам.", "In the same place → Manage ransomware protection → Allow an app through Controlled folder access.";
+            "Проверьте, что на диске есть место и он не открыт только для чтения.", "Check that there is room on the disk and that it is not read-only.";
+            "Там же → Файлы и папки → разрешите лаунчеру нужную папку.", "In the same place → Files & Folders → allow the launcher that folder.";
+        protection_net_how: "Проверьте VPN и прокси, потом Брандмауэр и защита сети → Разрешить работу с приложением через брандмауэр.", "Check the VPN and the proxy, then Firewall & network protection → Allow an app through firewall.";
+            "Проверьте VPN, прокси и брандмауэр.", "Check the VPN, the proxy and the firewall.";
+            "Проверьте VPN и прокси, потом Системные настройки → Сеть → Брандмауэр.", "Check the VPN and the proxy, then System Settings → Network → Firewall.";
+        protection_never: "Саму защиту отключать не нужно. Smart App Control исключений не делает: с ним неподписанная программа может не запуститься.", "Do not turn the protection itself off. Smart App Control makes no exceptions: with it a program without a signature may not start.";
+            "Саму защиту системы отключать не нужно.", "Do not turn the protection of the system itself off.";
+            "Саму защиту macOS отключать не нужно.", "Do not turn the protection of macOS itself off.";
+        open_security: "Безопасность Windows", "Windows Security";
+            "Защита системы", "Protection of the system";
+            "Системные настройки", "System Settings";
+        denied: "Windows не даёт доступа", "Windows denies access";
+            "система не даёт доступа", "the system denies access";
+            "macOS не даёт доступа", "macOS denies access";
+        blocked: "остановил антивирус или правило Windows", "stopped by the antivirus or a rule of Windows";
+            "остановила защита системы", "stopped by the protection of the system";
+            "остановила защита macOS", "stopped by the protection of macOS";
+    }
 }
 
 impl Words {
+    /// For what names no system, such as a letter.
     pub fn of(lang: Lang) -> &'static Words {
-        match lang {
+        Words::on(System::Windows, lang)
+    }
+
+    pub fn on(system: System, lang: Lang) -> &'static Words {
+        let of = match lang {
             Lang::Ru => &RU,
             Lang::En => &EN,
-        }
+        };
+        &of[system as usize]
     }
 
     /// One of two: the text of the language there is.
@@ -309,11 +364,8 @@ impl Words {
                 "файла или папки нет на месте",
                 "the file or folder is missing",
             ),
-            Why::Denied => ("Windows не даёт доступа", "Windows denies access"),
-            Why::Blocked => (
-                "остановил антивирус или правило Windows",
-                "stopped by the antivirus or a rule of Windows",
-            ),
+            Why::Denied => return self.denied.to_owned(),
+            Why::Blocked => return self.blocked.to_owned(),
             Why::Busy => (
                 "файл занят другой программой",
                 "another program is using the file",
@@ -322,9 +374,14 @@ impl Words {
             Why::Taken => ("такое имя уже занято", "the name is taken already"),
             Why::Other(None) => ("неизвестная ошибка", "unknown error"),
             Why::Other(Some(code)) => {
+                let whose = match self.system {
+                    System::Windows => "Windows",
+                    System::Linux => "Linux",
+                    System::Mac => "macOS",
+                };
                 return self.say(
-                    format!("ошибка Windows {code}"),
-                    format!("Windows error {code}"),
+                    format!("ошибка {whose} {code}"),
+                    format!("{whose} error {code}"),
                 );
             }
         };
@@ -397,6 +454,22 @@ mod tests {
                 !cyrillic(en) && !en.is_empty(),
                 "{name}: {en:?} is not English"
             );
+        }
+    }
+
+    #[test]
+    fn each_system_is_called_by_its_name() {
+        for (at, system) in System::ALL.into_iter().enumerate() {
+            for lang in [Lang::Ru, Lang::En] {
+                let words = Words::on(system, lang);
+                assert_eq!((words.system, words.lang), (system, lang));
+                let told = [words.why(Why::Denied), words.why(Why::Other(Some(5)))].concat();
+                let names = ["Windows", "Linux", "macOS"];
+                assert!(told.contains(names[at]), "{told}");
+                for (other, name) in names.iter().enumerate() {
+                    assert!(other == at || !told.contains(name), "{told}");
+                }
+            }
         }
     }
 

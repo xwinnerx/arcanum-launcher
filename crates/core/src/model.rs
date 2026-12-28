@@ -13,6 +13,7 @@ use crate::release::Stock;
 use crate::report::{Draft, NotSent};
 use crate::settings::Settings;
 use crate::setup::{Left, Next, Setup, Stage, Step, What};
+use crate::system::System;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
@@ -41,6 +42,9 @@ pub struct Own {
     /// The program on the disk; while this one updates it, that which it takes the place of.
     pub exe: PathBuf,
     pub update: Update,
+    pub system: System,
+    /// The launcher takes itself away from its own settings: Windows has a list of programs for that.
+    pub removes_itself: bool,
 }
 
 /// How far the launcher is with updating itself.
@@ -110,6 +114,8 @@ pub enum Note {
     NotAsked(NotAsked),
     /// The launcher is not updated until that is over.
     OwnWaits(Busy),
+    /// The launcher is not taken away now, for this is going on.
+    NotRemoved(Busy),
     OwnNotLoaded(NotLoaded),
     /// This is the new version.
     Updated(Version),
@@ -170,6 +176,8 @@ pub enum Msg {
     Show(Place),
     Send(Draft),
     UpdateOwn,
+    /// Close this window and open the one that takes the launcher away.
+    RemoveOwn,
     /// A button of the window that installs.
     Setup(Step),
     /// The box in the window that installs or removes.
@@ -369,6 +377,7 @@ impl Model {
             }
             Msg::Send(_) => {}
             Msg::UpdateOwn => return self.update_own(),
+            Msg::RemoveOwn => return self.remove_own(),
             Msg::Setup(step) => return self.step(step),
             Msg::Tick(ticked) => {
                 if let Some(setup) = &mut self.setup {
@@ -395,6 +404,19 @@ impl Model {
         self.own.update = Update::Loading(0);
         self.note = None;
         vec![Task::LoadOwn(version)]
+    }
+
+    /// It asks before anything is taken away. What is going on is not cut off.
+    fn remove_own(&mut self) -> Vec<Task> {
+        if !self.own.removes_itself || self.own.update != Update::No {
+            return vec![];
+        }
+        if let Some(busy) = self.busy() {
+            self.over = None;
+            self.note = Some(Note::NotRemoved(busy));
+            return vec![];
+        }
+        vec![Task::Leave(Next::Remove)]
     }
 
     fn busy(&self) -> Option<Busy> {
@@ -783,6 +805,8 @@ mod tests {
             newer: None,
             home: "C:/L".into(),
             exe: "launcher.exe".into(),
+            system: System::Windows,
+            removes_itself: false,
             update: Update::No,
         };
         Model::new(Settings::default(), Lang::Ru, vec![game], own).0
@@ -793,6 +817,17 @@ mod tests {
             text: text.to_owned(),
             ..Draft::default()
         }
+    }
+
+    #[test]
+    fn the_launcher_is_taken_away_from_its_settings_when_nothing_goes_on() {
+        let mut model = model(ready());
+        assert_eq!(model.update(Msg::RemoveOwn), []);
+        model.own.removes_itself = true;
+        assert_eq!(model.update(Msg::RemoveOwn), [Task::Leave(Next::Remove)]);
+        model.games[0].running = true;
+        assert_eq!(model.update(Msg::RemoveOwn), []);
+        assert_eq!(model.note, Some(Note::NotRemoved(Busy::Game)));
     }
 
     #[test]

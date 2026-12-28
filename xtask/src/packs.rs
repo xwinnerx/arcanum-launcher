@@ -262,7 +262,11 @@ pub fn zip(files: &Files, archive: &Path) -> Result<(), Box<dyn std::error::Erro
             true => CompressionMethod::Stored,
             false => CompressionMethod::Deflated,
         };
-        let options = SimpleFileOptions::DEFAULT.compression_method(how);
+        let mut options = SimpleFileOptions::DEFAULT.compression_method(how);
+        // a program of Linux and macOS; the launcher lets be started what may be started here
+        if !name.rsplit('/').next().unwrap_or(name).contains('.') {
+            options = options.unix_permissions(0o755).system(zip::System::Unix);
+        }
         zip.start_file(name.as_str(), options)?;
         let bytes = fs::read(file)?;
         dist::say_nothing(name, &bytes)?;

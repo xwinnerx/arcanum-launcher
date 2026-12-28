@@ -9,7 +9,8 @@ install. It then copies itself to `%LOCALAPPDATA%\Programs\arcanum-launcher`, ma
 A launcher that lies beside a folder `home` is carried about whole and installs nothing: `dist` is such a one.
 
 **Why.** The window is ours, in both languages; nothing foreign is needed to build it; and most of the code will do for Linux, where only
-the places and the shortcut differ.
+the places and the shortcut differ. So it came on 2026-12-28 ([0010](0010-three-systems.md)); what is said here of Windows is told of the
+others in [ARCHITECTURE.md](../../ARCHITECTURE.md#the-launcher-that-installs-itself).
 
 **What follows.**
 

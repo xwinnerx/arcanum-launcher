@@ -1,14 +1,17 @@
 //! Room on a disk.
 
+#[cfg(windows)]
 use std::fs::File;
 use std::io;
 use std::path::Path;
 
 /// No file of a FAT32 disk may be larger than 4 GB.
+#[cfg(windows)]
 const PIECE: u64 = 2 * 1024 * 1024 * 1024;
 
 /// Is there room for so many bytes on the disk of this folder? It is asked for them: files of that length are made, with nothing written into
 /// them, and are gone again at once. So quotas are seen too.
+#[cfg(windows)]
 pub fn has_room(folder: &Path, bytes: u64) -> io::Result<bool> {
     let (mut held, mut left) = (vec![], bytes);
     while left > 0 {
@@ -37,16 +40,49 @@ fn passing(file: &Path) -> io::Result<File> {
     how.custom_flags(DELETE_ON_CLOSE).open(file)
 }
 
+/// Is there room for so many bytes on the disk of this folder? A file without anything in it takes no room there, however long it is, so
+/// `df` is asked, which every such system has.
 #[cfg(not(windows))]
-fn passing(file: &Path) -> io::Result<File> {
-    let made = File::create(file)?;
-    std::fs::remove_file(file)?;
-    Ok(made)
+pub fn has_room(folder: &Path, bytes: u64) -> io::Result<bool> {
+    let mut df = std::process::Command::new("df");
+    let done = df
+        .args(["-P", "-k"])
+        .arg(folder)
+        .env("LC_ALL", "C")
+        .output()?;
+    let text = String::from_utf8_lossy(&done.stdout);
+    let free = free_in(&text).ok_or_else(|| io::Error::other(format!("df: {text:?}")))?;
+    Ok(free >= bytes)
+}
+
+/// "Filesystem 1024-blocks Used Available Capacity Mounted on", and a line with that. The name of a disk may have spaces: the numbers are
+/// counted from the per cent.
+#[cfg(any(not(windows), test))]
+fn free_in(text: &str) -> Option<u64> {
+    let words: Vec<&str> = text.lines().nth(1)?.split_whitespace().collect();
+    let percent = words.iter().position(|word| {
+        (word.strip_suffix('%')).is_some_and(|number| number.parse::<u32>().is_ok())
+    })?;
+    let blocks: u64 = words.get(percent.checked_sub(1)?)?.parse().ok()?;
+    blocks.checked_mul(1024)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_df_says_is_read() {
+        let of = |line: &str| {
+            free_in(&format!(
+                "Filesystem 1024-blocks Used Available Capacity Mounted on\n{line}\n"
+            ))
+        };
+        assert_eq!(of("/dev/sda1 100 60 40 60% /"), Some(40 * 1024));
+        assert_eq!(of("map auto home 0 0 0 100% /home/a b"), Some(0));
+        assert_eq!(of("/dev/sda1 100 60 - - /"), None);
+        assert_eq!(free_in(""), None);
+    }
 
     #[test]
     fn the_room_is_asked_for_and_given_back() {

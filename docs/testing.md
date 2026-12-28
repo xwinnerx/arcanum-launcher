@@ -8,6 +8,7 @@
 | `cargo xtask live <file.png> [seconds]` | opens the real window of the release build for a second, or for so many, takes a picture of it and closes it; with `setup` or `uninstall` at the end it is the window that installs or removes, and nothing is installed. Tell the owner first: a window that goes away by itself looks like a failure |
 | `cargo xtask licences` | `licences/launcher.txt`: the licences of the libraries; an error when one has no text |
 | `cargo xtask pack <version>` | the game as that version in `dist/home/releases`, as it can be given out: built from the last commit of its project, with the pictures, the movies and Russian in packs. Russian is made by the tool of that commit, which needs `node`, after the typefaces in `../arcanum/ext-tools/fonts`. The first time takes three minutes and 4 GB in `target/packs`, later only what has changed is packed. The launcher in `dist/` offers it as an update when it is newer than what is installed there |
+| `cargo xtask pack-for <linux or macos> <program>` | the newest packed version for that system too, into its own list: the program has to be built there from the same commit |
 | `cargo xtask setup [version]` | `dist/setup/`: made anew: the file that installs the launcher, and beside it the newest packed version of the game, without which it is not made. Both go together. With a version, the launcher goes along as that one too, for the installed one to update itself to. |
 | `cargo xtask update [version]` | the launcher as that version (without one, as that of the sources) in `dist/home/releases/launcher`: the launcher in `dist/` offers to update itself when it is newer |
 | `cargo xtask release [tag]` | `target/release-files/`: the launcher and its list as they are given out. A tag that is not that of the version in `Cargo.toml` is an error |
@@ -20,8 +21,9 @@
 ## At GitHub
 
 - `.github/workflows/check.yml`: every push to `master` and every pull request goes through `cargo xtask verify` and the test of
-  `.github/sign.mjs`, and the licences have to be written down.
-- `.github/workflows/release.yml`: a tag like `v0.1.3` builds that version with `cargo xtask release` and makes a draft of a release. Players see
+  `.github/sign.mjs` in Windows, Linux and macOS, and the licences have to be written down. In the last two the files of a release are made
+  too, and the launcher updates itself with real windows; the frames are kept for a week with the run ("Artifacts").
+- `.github/workflows/release.yml`: a tag like `v0.1.3` builds that version with `cargo xtask release` in all three and makes a draft of a release. Players see
   it when the owner publishes it. The part that builds has no right to change anything at GitHub and does not see the key; the list is
   signed in the other part, with the secret `RELEASE_KEY` of the repository. That part builds nothing. What is said of the release above
   the SHA-256 is in `.github/release-notes.md`. When a draft of that version is there already the run stops: delete it first.
@@ -37,6 +39,8 @@ The steps of others are named by their commit, not by a tag that can be moved.
   in place of the game.
 - **Installing**: tests of `engine` make archives of their own: a right one, a damaged one, one that leads out of its folder; packs that
   another version has already, and packs that are not whole.
+- **Other systems**: what only one of them has is compiled and tested only there. In Windows the code for macOS can be looked through with
+  `cargo clippy --workspace --all-targets --target aarch64-apple-darwin`; that for Linux needs its libraries, so a container.
 - **Installing the launcher**: into a temporary folder and under a key of its own in the registry, both gone after the test. Windows
   itself reads the shortcut and opens it, with Russian letters in the path.
 - **Sending feedback**: tests of `engine` with a server on this computer that takes it, refuses it and hangs up. The script of the table is tried

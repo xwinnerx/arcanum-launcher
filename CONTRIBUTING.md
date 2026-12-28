@@ -4,7 +4,7 @@ Code, documents and commit messages are in English. The words the player sees ar
 
 ## Send a change
 
-- Found a fault or miss something? Open an issue: what you did, what you saw, what you expected. The launcher takes your Windows name out
+- Found a fault or miss something? Open an issue: what you did, what you saw, what you expected. The launcher takes your user name out
   of the logs it attaches; look through them all the same before you make them public.
 - For anything larger than a fix, open an issue first: the [plan](docs/plan.md) may have it already, or a reason against it.
 - Make a fork and a branch, run `cargo xtask verify`, and open a pull request. One change, one pull request.
@@ -25,6 +25,7 @@ Code, documents and commit messages are in English. The words the player sees ar
 - After any change of code: `cargo xtask verify` (the rules, formatting, clippy, tests).
 - After a change of a screen: `cargo xtask shots`, then look at the frames in `shots/`: both languages, windows of 960×600 and 1280×720.
 - After a change of the libraries: `cargo xtask licences`.
+- What belongs to one system is compiled only there. GitHub checks every change in Windows, Linux and macOS.
 - More in [docs/testing.md](docs/testing.md).
 
 ## Never
