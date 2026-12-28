@@ -2,9 +2,11 @@
 
 use std::sync::Arc;
 
+use egui::epaint::text::TextOptions;
 use egui::text::{FontData, FontDefinitions};
 use egui::{Color32, FontFamily, FontId, Shadow, Stroke};
 use launcher_core::port::{Colours, Rgb};
+use launcher_core::words;
 
 const fn rgb(hex: u32) -> Color32 {
     let [_, r, g, b] = hex.to_be_bytes();
@@ -117,6 +119,17 @@ impl Weight {
     pub fn font(self, size: f32) -> FontId {
         FontId::new(size, self.family())
     }
+
+    /// Every system has a font of its own, and there is room for words no wider than those of Segoe UI, Arial and Noto Sans. The letters of
+    /// a wider one, as DejaVu Sans is, are made smaller by as much: else the ends of the words would be cut off.
+    fn fitting(self, width: f32) -> f32 {
+        // the widest of the three, as [`width`] measures it
+        let most = match self {
+            Weight::Regular => 46.4,
+            Weight::Semibold | Weight::Bold => 49.7,
+        };
+        (most / width).min(1.0)
+    }
 }
 
 /// The font files of the system the launcher is written with. One that is not there is stood in for by the library's own.
@@ -139,14 +152,31 @@ impl Fonts {
         for (weight, name, file) in files {
             let mut names = own.clone();
             if let Some(file) = file {
-                all.font_data
-                    .insert(name.to_owned(), Arc::new(FontData::from_owned(file)));
+                let mut font = FontData::from_owned(file);
+                font.tweak.scale = weight.fitting(width(&font));
+                all.font_data.insert(name.to_owned(), Arc::new(font));
                 names.insert(0, name.to_owned());
             }
             all.families.insert(weight.family(), names);
         }
         ctx.set_fonts(all);
     }
+}
+
+/// How wide a font is: that of [`words::SAMPLE`], in parts of its size.
+fn width(font: &FontData) -> f32 {
+    const SIZE: f32 = 100.0;
+    let family = FontFamily::Proportional;
+    let mut only = FontDefinitions::empty();
+    let name = "measured".to_owned();
+    only.font_data.insert(name.clone(), Arc::new(font.clone()));
+    only.families
+        .insert(FontFamily::Monospace, vec![name.clone()]);
+    only.families.insert(family.clone(), vec![name]);
+    let mut fonts = egui::epaint::text::Fonts::new(TextOptions::default(), only);
+    let mut fonts = fonts.with_pixels_per_point(1.0);
+    let line = fonts.layout_no_wrap(words::SAMPLE.to_owned(), FontId::new(SIZE, family), TEXT);
+    line.size().x / SIZE
 }
 
 /// The look of what the library draws itself: the fields for text, the bar that scrolls.
@@ -175,4 +205,25 @@ pub fn install(ctx: &egui::Context) {
         style.spacing.scroll.bar_width = 6.0;
         style.spacing.scroll.floating = true;
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wide_font_is_made_smaller_and_no_other() {
+        assert_eq!(Weight::Regular.fitting(43.2), 1.0);
+        assert_eq!(Weight::Bold.fitting(47.6), 1.0);
+        // DejaVu Sans
+        assert!((Weight::Regular.fitting(50.9) * 50.9 - 46.4).abs() < 0.01);
+        // the font of the library itself is measured: a sum of real letters, and more than nothing
+        let all = FontDefinitions::default();
+        let own = &all.font_data["Ubuntu-Light"];
+        let once = width(own);
+        assert!((35.0..60.0).contains(&once), "{once}");
+        let mut half = FontData::clone(own);
+        half.tweak.scale = 0.5;
+        assert!((width(&half) * 2.0 - once).abs() < 0.5);
+    }
 }

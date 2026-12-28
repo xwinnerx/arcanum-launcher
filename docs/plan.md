@@ -27,12 +27,7 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 - The game is packed with its Russian, 0.5.0; it lies in `dist/setup` with launcher 0.1.9 for the first player on another computer. The older
   versions are taken out of the list.
 - Every comment of the code was read against it (2026-12-28).
-- Not given out yet, for 0.1.9: the system is asked how much room is left on the disk, by `fs4`, and the list says how much a version
-  takes; settings and feedback that waits outlive a power cut, and settings that could not be read are not written over before there is a
-  copy, `settings.bad`; the logs of the launcher itself go with feedback (the table takes them when its script is put there anew); an error
-  at the start is told in the launcher's own words; the save of another module can go with feedback; to an
-  address that is not the table one piece of it is sent and no more; a folder that did not open is told of in Linux and macOS too; on a
-  small screen the window is clear of a taskbar at the top.
+- Not given out yet, for the version after 0.1.9: in Linux a wide font is made smaller, so that the ends of the words are not cut off.
 
 ## To be checked live
 

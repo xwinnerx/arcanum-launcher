@@ -223,13 +223,16 @@ words! {
             "Защита системы", "Protection of the system";
             "Системные настройки", "System Settings";
         denied: "Windows не даёт доступа", "Windows denies access";
-            "система не даёт доступа", "the system denies access";
+            "нет доступа", "access is denied";
             "macOS не даёт доступа", "macOS denies access";
         blocked: "остановила защита", "stopped by security software";
             "остановила система", "stopped by the system";
             "остановила macOS", "stopped by macOS";
     }
 }
+
+/// A line to measure a font by; no one sees it.
+pub const SAMPLE: &str = "The game did not start: the system denies access. Игра не запустилась: система не даёт доступа.";
 
 impl Words {
     /// For what names no system, such as a letter.
