@@ -224,8 +224,8 @@ words! {
             "система не даёт доступа", "the system denies access";
             "macOS не даёт доступа", "macOS denies access";
         blocked: "остановил антивирус или правило Windows", "stopped by the antivirus or a rule of Windows";
-            "остановила защита системы", "stopped by the protection of the system";
-            "остановила защита macOS", "stopped by the protection of macOS";
+            "остановила система", "stopped by the system";
+            "остановила macOS", "stopped by macOS";
     }
 }
 
