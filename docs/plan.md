@@ -8,7 +8,8 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 
 - The window with the card of the game in all its states, in English and Russian.
 - The search for the original in GOG and Steam, choosing a folder, Play, the game's log.
-- Feedback is saved to a folder and sent to the owner's table ([feedback.md](feedback.md)). Tried with the real table on 2026-12-27; since 0.1.6. Settings, news, credits.
+- Feedback is saved to a folder and sent to the owner's table ([feedback.md](feedback.md)). Tried with the real table on
+  2026-12-27; since 0.1.6. Settings, news, credits.
 - A version of the game is installed and updated from a folder on the disk, and the player can go back to the one before.
 - The launcher brings all the remake needs but the original: the enlarged pictures, the movies and what plays them, in archives that are
   not brought again with every version. The game for it is built without the names of this computer and needs no Visual C++.
@@ -20,7 +21,10 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 - Versions are taken from GitHub, in a list signed by the owner; a download goes on where it stopped.
 - The launcher is under the MIT licence (the owner's choice, 2026-12-27).
 - The project was looked through from four sides (2026-12-27) and what was found is fixed, or stands below.
-- The licences of the libraries of the launcher and of the game are collected into files beside them.
+- The licences of the libraries of the launcher and of the game are collected into files beside them. The authors of what is shipped with
+  the game (FFmpeg, the typefaces of the Russian letters) are named in the credits.
+- The game is packed with its Russian, 0.4.0; it lies in `dist/setup` for the first player on another computer.
+- Every comment of the code was read against it (2026-12-28).
 
 ## To be checked live
 
@@ -42,33 +46,33 @@ launcher 0.1.7 with version 0.4.0: brought over 0.3.0, played twice in the world
 
 The owner's wish (2026-12-27): the launcher has the permissions it needs to work and to send feedback. Everything it writes is in the
 player's own folder, which needs none; sending goes out over HTTPS, which needs no rule in the firewall. When Windows stops it
-(controlled folder access, the antivirus, the firewall), the line that says so leads to a window that tells what to allow and where. It never turns a protection off by itself.
+(controlled folder access, the antivirus, the firewall), the line that says so leads to a window that tells what to allow and where. It
+never turns a protection off by itself.
 
 ## Known and not fixed
 
 - Old versions and copies of the saves stay on the disk until the player removes them.
-- The launchers of `dist/setup` the owner has tried, 0.1.1 and 0.1.2, were built before the internet and the key: they never learn of a
-  release at GitHub. Over them a later one is installed by hand, once.
-- Launcher 0.1.3 does not know packs: for such a version of the game it says that a newer launcher is needed.
 - How much a version takes unpacked is guessed before a download: the list does not tell it. When the archives are there it is asked for again.
 - When the file that installs the launcher lies on another disk than the player's folder, the packs beside it are copied for a minute or two
   and the window only says "Installing…". On the same disk it takes no time.
 - When a picture of an installed version was deleted by hand, the size on the card is told without the pack it was in.
-
 - In macOS Cmd+Q closes the window that installs or removes even while it works; what it has begun is done again the next time.
 - GitHub takes `ubuntu-22.04` away on 17 April 2027, with pauses before. The Linux program has to be built in a container of that system
   by then, or it needs a newer one.
+- The library `zbus` has a known hole (RUSTSEC-2026-0724), in Linux only: a program of the same player may cut the launcher off from the
+  readers of the screen. It is mended in `zbus` 6.9, which the library of the window does not take yet. Of all the libraries it was the only
+  one on 2026-12-28.
 
 ## Next, in this order
 
 1. **The game at GitHub.** Its versions are put there by hand (`pack`, `sign`), on the owner's word
    ([below](#before-anything-is-public)); later its own project does it by a tag. Then the words "not out yet" go from README.md and
    `.github/release-notes.md`.
-2. **Sign the program**, so that Windows does not warn about it, and check on a second computer. The build is guarded with it: the
+2. **The game for Linux and macOS.** It builds in Linux as it is. In its own project: the window as large as the monitor, Metal for macOS,
+   and a build of both by GitHub. Here: `ffmpeg` for them. Their versions go into lists of their own (`pack-for`).
+3. **Sign the program**, so that Windows does not warn about it. The owner has put it off (2026-12-27). The build is guarded with it: the
    versions of the libraries are fixed by `Cargo.lock`, the SHA-256 of what is given out is published beside it, and the keys for signing
    are never in the repository.
-3. **The game for Linux and macOS.** It builds in Linux as it is. In its own project: the window as large as the monitor, Metal for macOS,
-   and a build of both by GitHub. Here: `ffmpeg` for them, and their versions in the lists.
 
 Later: mods as add-ons, a site, multiplayer.
 
@@ -83,10 +87,9 @@ Later: mods as add-ons, a site, multiplayer.
 ## Before anything is public
 
 - The enlarged movies of the story: which of them go out with the game is for the owner to say.
-- The game packed by `pack` is to be tried on a second computer, without Visual C++ and `ffmpeg`.
+- The game packed by `pack` is to be tried on a second computer, without Visual C++ and `ffmpeg`: the folder for it is ready (`dist/setup`).
 - Version 0.1.1 in `dist/home/releases` names the user of this computer. `sign` refuses it: it is taken out of the list before that.
 - What else the game owes before it is given away (the tables of names) is in its own project.
 - The icon is our own drawing, but of the sign of the original (a red gear with a blue swirl), as the owner wished: to be thought of
   before it is given out.
-- The authors of other people's work that is shipped with the game: `[[thanks]]` of the port.
 - The cover is our own picture, but after the menu of the original and with its name: the owner keeps it (2026-12-27).
