@@ -301,29 +301,37 @@ mod tests {
         }
     }
 
+    /// The program of the next test: these tests themselves under another name. A copy of one of the system would not do, for macOS ends it
+    /// at once.
+    #[test]
+    #[cfg(not(windows))]
+    fn waits_when_it_is_told_to() {
+        if std::env::var_os("LAUNCHER_WAITS").is_some() {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+        }
+    }
+
     #[test]
     #[cfg(not(windows))]
     fn a_program_that_runs_is_seen() {
         let folder = std::env::temp_dir().join(format!("launcher-runs-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let program = folder.join("game");
-        std::fs::copy("/bin/sleep", &program).unwrap();
-        may_run(&program).unwrap();
-        // newer ones let a copy of a program of the system run only under a seal of its own
-        if cfg!(target_os = "macos") {
-            let mut codesign = Command::new("/usr/bin/codesign");
-            codesign.args(["--force", "--sign", "-"]).arg(&program);
-            assert!(codesign.output().unwrap().status.success());
-        }
+        std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
         assert!(!is_running(&program) && !is_running(&folder.join("none")));
         assert!(is_free(&program).is_ok() && is_free(&folder.join("none")).is_err());
-        let mut game = Command::new(&program).arg("30").spawn().unwrap();
+        let mut game = Command::new(&program);
+        game.args(["--exact", "run::tests::waits_when_it_is_told_to"]);
+        game.env("LAUNCHER_WAITS", "").stdout(Stdio::null());
+        let mut game = game.spawn().unwrap();
         // it is this program for a moment before it is that one
         let seen = (0..50).any(|_| {
             std::thread::sleep(std::time::Duration::from_millis(20));
             is_running(&program)
         });
-        assert!(seen && is_free(&program).is_err());
+        // what did not work is to be told by the log of GitHub: no one here has a Mac
+        assert!(seen, "it ended: {:?}", game.try_wait());
+        assert!(is_free(&program).is_err());
         game.kill().unwrap();
         game.wait().unwrap();
         assert!(!is_running(&program));

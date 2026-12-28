@@ -59,24 +59,26 @@ jobs:
       - name: The licences of the libraries are written down
         if: runner.os == 'Windows'
         run: git diff --exit-code -- licences
+      # what failed above says nothing of these, and no one here has a Mac to look for the next thing on
       - name: What is given out can be made
-        if: runner.os != 'Windows'
+        if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: cargo xtask release
       - name: The bundle is one macOS takes
-        if: runner.os == 'macOS'
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: |
           mkdir app && ditto -x -k target/release-files/*.zip app
           codesign --verify --deep --strict --verbose=2 "app/Winner Remake.app"
           plutil -lint "app/Winner Remake.app/Contents/Info.plist"
           lipo -info "app/Winner Remake.app/Contents/MacOS/launcher"
       - name: The frames of the window
+        if: ${{ !cancelled() }}
         run: cargo xtask shots
       # real windows: the launcher brings a newer one, closes, and that one opens in its place
       - name: The launcher updates itself in Linux
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: xvfb-run -a -s "-screen 0 1280x800x24" cargo xtask live-update shots/updated.png
       - name: The launcher updates itself in macOS
-        if: runner.os == 'macOS'
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: cargo xtask live-update shots/updated.png
       - name: The frames can be looked at
         if: always() && runner.os != 'Windows'

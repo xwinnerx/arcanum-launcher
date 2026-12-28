@@ -129,24 +129,38 @@ fn in_shell(command: &str) -> String {
     })
 }
 
-/// A program that runs until its input is closed, under another name; and what it is started with.
-fn that_waits(to: &Path) -> Vec<&'static str> {
-    if cfg!(windows) {
-        fs::copy(std::env::var("ComSpec").unwrap(), to).unwrap();
-        return vec!["/d", "/c", "set /p x="];
+/// Not in Windows the program is these tests themselves under another name, which run only this one. A copy of a program of the system would
+/// not do, for macOS ends it at once.
+const WAITS: [&str; 2] = ["--exact", "tests::waits_when_it_is_told_to"];
+/// Says until when: `input` is until the input is closed, and else it is half a minute.
+const UNTIL: &str = "LAUNCHER_WAITS";
+
+#[test]
+fn waits_when_it_is_told_to() {
+    match std::env::var(UNTIL).as_deref() {
+        Ok("input") => drop(io::stdin().read_to_end(&mut vec![])),
+        Ok(_) => std::thread::sleep(Duration::from_secs(30)),
+        Err(_) => {}
     }
-    copied(Path::new("/bin/cat"), to);
-    vec![]
 }
 
-/// A program of the system under another name. Newer macOS lets such a copy run only under a seal of its own.
-fn copied(program: &Path, to: &Path) {
+/// A program at that place which runs until its input is closed.
+fn that_waits(to: &Path) -> std::process::Child {
+    let (program, args) = match cfg!(windows) {
+        true => (
+            PathBuf::from(std::env::var("ComSpec").unwrap()),
+            vec!["/d", "/c", "set /p x="],
+        ),
+        false => (std::env::current_exe().unwrap(), WAITS.to_vec()),
+    };
     fs::copy(program, to).unwrap();
-    if HERE == System::Mac {
-        let mut codesign = std::process::Command::new("/usr/bin/codesign");
-        let done = codesign.args(["--force", "--sign", "-"]).arg(to).output();
-        assert!(done.unwrap().status.success());
-    }
+    let mut command = std::process::Command::new(to);
+    command.args(args).env(UNTIL, "input");
+    command
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap()
 }
 
 /// The same file for a system that does not tell large letters from small ones.
@@ -270,9 +284,10 @@ fn a_game_that_runs_is_seen_and_not_started_twice() {
             Path::new(&build.run.exe).with_file_name("ping.exe"),
             vec!["-n", "30", "127.0.0.1"],
         ),
-        false => (PathBuf::from("/bin/sleep"), vec!["30"]),
+        false => (std::env::current_exe().unwrap(), WAITS.to_vec()),
     };
-    copied(&long, &app.join("game.exe"));
+    fs::copy(long, app.join("game.exe")).unwrap();
+    build.run.env.insert(UNTIL.to_owned(), "30".to_owned());
     build.run.exe = "game.exe".to_owned();
     build.run.args = args.into_iter().map(str::to_owned).collect();
     fs::write(app.join("game.toml"), toml::to_string(&build).unwrap()).unwrap();
@@ -1434,13 +1449,7 @@ fn while_the_game_runs_nothing_is_removed() {
     build.run.exe = "game.exe".to_owned();
     fs::write(app.join("game.toml"), toml::to_string(&build).unwrap()).unwrap();
     // a program of that folder runs in it
-    let args = that_waits(&app.join("game.exe"));
-    let mut game = std::process::Command::new(app.join("game.exe"))
-        .args(args)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
+    let mut game = that_waits(&app.join("game.exe"));
     let refused = own.remove().unwrap_err();
     assert_eq!(system::why(&refused), Why::Busy);
     assert!(own.1.exe().is_file() && own.1.version().is_some());
@@ -1596,13 +1605,7 @@ fn a_launcher_that_is_still_closing_is_waited_for() {
     fs::write(&new, "new program").unwrap();
     // it is carried about with its folder `home`, and runs
     let target = stage.folder.join("launcher.exe");
-    let args = that_waits(&target);
-    let mut runs = std::process::Command::new(&target)
-        .args(args)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
+    let mut runs = that_waits(&target);
     let version = "0.2.0".parse().unwrap();
     let done = std::thread::scope(|scope| {
         let place = &own.1;
