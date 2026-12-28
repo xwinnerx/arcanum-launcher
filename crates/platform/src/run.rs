@@ -6,9 +6,20 @@ use std::io;
 use std::path::Path;
 #[cfg(windows)]
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 
 use launcher_core::build::Start;
+
+/// Where programs are looked for. One that is opened from Finder is not told of the folders of Homebrew, from where the player has `ffmpeg`.
+fn with_homebrew(path: &str) -> String {
+    let mut all: Vec<&str> = path.split(':').filter(|it| !it.is_empty()).collect();
+    for folder in ["/opt/homebrew/bin", "/usr/local/bin"] {
+        if !all.contains(&folder) {
+            all.push(folder);
+        }
+    }
+    all.join(":")
+}
 
 /// Starts a game without a console; what it says goes to `log`, or nowhere without one. It lives on when the launcher is closed.
 pub fn game(start: &Start, folder: &Path, log: Option<File>) -> io::Result<Child> {
@@ -24,6 +35,10 @@ pub fn game(start: &Start, folder: &Path, log: Option<File>) -> io::Result<Child
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(errors);
+    if cfg!(target_os = "macos") {
+        let path = std::env::var("PATH").unwrap_or_default();
+        command.env("PATH", with_homebrew(&path));
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -53,8 +68,26 @@ pub fn may_run_as(file: &Path, copy: &Path) -> io::Result<()> {
 pub fn may_run(file: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     let mut rights = std::fs::metadata(file)?.permissions();
+    // a disk of Windows lets everything be started, and refuses to change that
+    if rights.mode() & 0o100 != 0 {
+        return Ok(());
+    }
     rights.set_mode(rights.mode() | 0o755);
     std::fs::set_permissions(file, rights)
+}
+
+/// How a program ended. One that a signal ended has no code of its own: it is 128 and the number of the signal then, as every shell says.
+#[cfg(windows)]
+pub fn code(status: ExitStatus) -> Option<i32> {
+    status.code()
+}
+
+#[cfg(not(windows))]
+pub fn code(status: ExitStatus) -> Option<i32> {
+    use std::os::unix::process::ExitStatusExt as _;
+    status
+        .code()
+        .or_else(|| status.signal().map(|signal| 128 + signal))
 }
 
 /// Starts a program that goes on by itself, in its own folder: the folder a program stands in can be neither deleted nor taken out with its
@@ -221,6 +254,52 @@ fn explorer(path: &Path, key: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_programs_of_homebrew_are_found() {
+        assert_eq!(
+            with_homebrew("/usr/bin:/bin"),
+            "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin"
+        );
+        // those the player has put first stay first
+        assert_eq!(
+            with_homebrew("/usr/local/bin:/usr/bin"),
+            "/usr/local/bin:/usr/bin:/opt/homebrew/bin"
+        );
+        assert_eq!(with_homebrew(""), "/opt/homebrew/bin:/usr/local/bin");
+    }
+
+    /// A disk of Windows refuses to change the rights of a file, and lets everything be started. The files of the system refuse it too.
+    #[test]
+    #[cfg(not(windows))]
+    fn what_may_be_started_already_is_left_alone() {
+        may_run(Path::new("/bin/sh")).unwrap();
+        let folder = std::env::temp_dir().join(format!("launcher-rights-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (plain, copy) = (folder.join("plain"), folder.join("copy"));
+        std::fs::write(&plain, "#!/bin/sh\n").unwrap();
+        std::fs::write(&copy, "#!/bin/sh\n").unwrap();
+        may_run_as(&plain, &copy).unwrap();
+        assert!(Command::new(&copy).status().is_err());
+        may_run(&plain).unwrap();
+        may_run_as(&plain, &copy).unwrap();
+        assert!(Command::new(&copy).status().unwrap().success());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_program_that_dies_of_a_signal_has_a_code() {
+        let of = |script: &str| {
+            let done = Command::new("/bin/sh").args(["-c", script]).status();
+            code(done.unwrap())
+        };
+        assert_eq!((of("exit 0"), of("exit 101")), (Some(0), Some(101)));
+        // 11 is a segmentation fault, 6 what a program says of itself, 9 what the system does when the memory is full
+        for signal in [11, 6, 9] {
+            assert_eq!(of(&format!("kill -{signal} $$")), Some(128 + signal));
+        }
+    }
 
     #[test]
     #[cfg(not(windows))]

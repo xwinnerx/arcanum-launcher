@@ -528,7 +528,7 @@ impl Engine {
         };
         match self.start(at, build, &app, folder) {
             Ok(mut child) => {
-                let code = child.wait().ok().and_then(|status| status.code());
+                let code = child.wait().ok().and_then(run::code);
                 log::info!("{} ended: {code:?}", port.id);
                 note(&self.log(at), &ended(code));
                 self.say(Event::Ended(at, code));
