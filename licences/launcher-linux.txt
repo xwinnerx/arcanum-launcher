@@ -160,6 +160,8 @@ foreign-types 0.3.2: MIT/Apache-2.0
     https://github.com/sfackler/foreign-types
 foreign-types-shared 0.1.1: MIT/Apache-2.0
     https://github.com/sfackler/foreign-types
+fs4 1.1.1: MIT OR Apache-2.0
+    https://github.com/al8n/fs4
 futures-core 0.3.34: MIT OR Apache-2.0
     https://github.com/rust-lang/futures-rs
 futures-io 0.3.34: MIT OR Apache-2.0
@@ -518,7 +520,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-accesskit 0.25.2, accesskit_atspi_common 0.21.2, accesskit_consumer 0.39.3, accesskit_unix 0.24.2, accesskit_winit 0.34.3, ahash 0.8.17, arrayvec 0.7.9, as-raw-xcb-connection 1.0.1, async-channel 2.5.0, async-executor 1.14.1, async-io 2.7.0, async-lock 3.5.0, async-process 2.6.0, async-recursion 1.2.0, async-signal 0.2.15, async-task 4.8.0, atomic-waker 1.1.2, atspi 0.29.0, atspi-common 0.13.0, atspi-proxies 0.13.0, base64 0.23.1, base64ct 1.8.3, bitflags 2.13.2, block-buffer 0.12.3, blocking 1.7.0, bytemuck 1.25.2, bytemuck_derive 1.12.1, cfg-if 1.0.5, concurrent-queue 2.5.0, cpufeatures 0.3.2, crossbeam-utils 0.8.23, crypto-common 0.2.2, curve25519-dalek-derive 0.1.1, der 0.8.3, digest 0.11.3, document-features 0.2.12, downcast-rs 1.2.1, ecolor 0.38.1, eframe 0.38.1, egui 0.38.1, egui-winit 0.38.1, egui_glow 0.38.1, either 1.19.0, emath 0.38.1, epaint 0.38.1, equivalent 1.0.3, errno 0.3.15, euclid 0.22.14, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, flate2 1.1.11, futures-lite 2.7.0, gethostname 1.1.0, glow 0.17.0, hashbrown 0.17.2, httparse 1.10.1, hybrid-array 0.4.16, indexmap 2.15.0, itertools 0.15.0, kurbo 0.13.2, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, lock_api 0.4.14, log 0.4.35, nohash-hasher 0.2.0, num-traits 0.2.19, once_cell 1.21.4, openssl-probe 0.2.2, ordered-stream 0.2.1, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, pem-rfc7468 1.0.0, peniko 0.6.1, percent-encoding 2.3.2, piper 0.2.5, png 0.18.1, polling 3.12.0, pollster 1.0.3, polycool 0.4.0, profiling 1.0.18, rustix 0.38.44, rustix 1.1.7, scoped-tls 1.0.1, scopeguard 1.2.0, self_cell 1.3.0, sha2 0.11.3, signal-hook-registry 1.4.9, signature 3.0.0, siphasher 1.0.6, smallvec 1.16.7, smol_str 0.2.2, stable_deref_trait 1.2.1, static_assertions 1.1.0, unicode-properties 0.1.5, unicode-segmentation 1.14.0, ureq 3.6.1, ureq-proto 0.7.3, uuid 1.30.0, x11rb 0.13.2, x11rb-protocol 0.13.2, zeroize 1.9.2, zeroize_derive 1.5.0
+accesskit 0.25.2, accesskit_atspi_common 0.21.2, accesskit_consumer 0.39.3, accesskit_unix 0.24.2, accesskit_winit 0.34.3, ahash 0.8.17, arrayvec 0.7.9, as-raw-xcb-connection 1.0.1, async-channel 2.5.0, async-executor 1.14.1, async-io 2.7.0, async-lock 3.5.0, async-process 2.6.0, async-recursion 1.2.0, async-signal 0.2.15, async-task 4.8.0, atomic-waker 1.1.2, atspi 0.29.0, atspi-common 0.13.0, atspi-proxies 0.13.0, base64 0.23.1, base64ct 1.8.3, bitflags 2.13.2, block-buffer 0.12.3, blocking 1.7.0, bytemuck 1.25.2, bytemuck_derive 1.12.1, cfg-if 1.0.5, concurrent-queue 2.5.0, cpufeatures 0.3.2, crossbeam-utils 0.8.23, crypto-common 0.2.2, curve25519-dalek-derive 0.1.1, der 0.8.3, digest 0.11.3, document-features 0.2.12, downcast-rs 1.2.1, ecolor 0.38.1, eframe 0.38.1, egui 0.38.1, egui-winit 0.38.1, egui_glow 0.38.1, either 1.19.0, emath 0.38.1, epaint 0.38.1, equivalent 1.0.3, errno 0.3.15, euclid 0.22.14, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, flate2 1.1.11, fs4 1.1.1, futures-lite 2.7.0, gethostname 1.1.0, glow 0.17.0, hashbrown 0.17.2, httparse 1.10.1, hybrid-array 0.4.16, indexmap 2.15.0, itertools 0.15.0, kurbo 0.13.2, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, lock_api 0.4.14, log 0.4.35, nohash-hasher 0.2.0, num-traits 0.2.19, once_cell 1.21.4, openssl-probe 0.2.2, ordered-stream 0.2.1, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, pem-rfc7468 1.0.0, peniko 0.6.1, percent-encoding 2.3.2, piper 0.2.5, png 0.18.1, polling 3.12.0, pollster 1.0.3, polycool 0.4.0, profiling 1.0.18, rustix 0.38.44, rustix 1.1.7, scoped-tls 1.0.1, scopeguard 1.2.0, self_cell 1.3.0, sha2 0.11.3, signal-hook-registry 1.4.9, signature 3.0.0, siphasher 1.0.6, smallvec 1.16.7, smol_str 0.2.2, stable_deref_trait 1.2.1, static_assertions 1.1.0, unicode-properties 0.1.5, unicode-segmentation 1.14.0, ureq 3.6.1, ureq-proto 0.7.3, uuid 1.30.0, x11rb 0.13.2, x11rb-protocol 0.13.2, zeroize 1.9.2, zeroize_derive 1.5.0
 ================================================================================
 
                               Apache License
@@ -3887,6 +3889,36 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================================
+fs4 1.1.1, unicode-properties 0.1.5, unicode-segmentation 1.14.0
+================================================================================
+
+Copyright (c) 2015 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 futures-core 0.3.34, futures-io 0.3.34, futures-macro 0.3.34, futures-task 0.3.34, futures-util 0.3.34
@@ -7791,36 +7823,6 @@ Except as contained in this notice, the name of a copyright holder shall
 not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
-
-================================================================================
-unicode-properties 0.1.5, unicode-segmentation 1.14.0
-================================================================================
-
-Copyright (c) 2015 The Rust Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 ureq 3.6.1

@@ -12,6 +12,7 @@ publish = false
 ed25519-dalek = { version = "3.0.0", default-features = false }
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "glow"] }
 egui = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
+fs4 = { version = "1.1.1", default-features = false }
 getrandom = "0.4.4"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 log = "0.4"
