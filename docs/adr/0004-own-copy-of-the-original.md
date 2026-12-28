@@ -4,7 +4,8 @@
 
 The launcher looks for the game the player has bought and does not start the remake without it. The files of the original are not given
 away. Everything else the remake needs the launcher brings by itself: the program, the enlarged pictures, the movies and the program that
-plays them, and the Russian translation, which is our own.
+plays them, and the Russian translation, which is our own. Only in Windows does it bring the program that plays the movies; elsewhere the
+game takes that of the system ([0010](0010-three-systems.md)).
 
 **Why.** The owner's words: the launcher downloads all that is needed, and the player needs only an official copy from GOG or Steam.
 Before that the pictures were to be enlarged on the player's computer. That would have taken every player hours and a program more, for

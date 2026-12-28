@@ -14,8 +14,8 @@ all, with the contact and the logs.
 **What follows.**
 
 - Feedback is sent only by that button. The form says what goes: the words, the contact, the versions of the game, of the launcher and of
-  Windows, how the game ended last if it was with an error, and what is ticked. The name of the user of Windows is taken out of the logs
-  before that.
+  the system, how the game ended last if it was with an error, and what is ticked. The name of the user is taken out of the paths in the
+  logs before that.
 - What could not be sent stays in its folder with the file `to-send.toml` and is sent when the launcher is opened the next time. Each has a
   number of its own (`id`), so one that came twice is one row.
 - The address is known to everyone. The script takes no more than so many a day, looks at the length of everything and writes nothing as a

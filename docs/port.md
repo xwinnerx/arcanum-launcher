@@ -88,7 +88,7 @@ Its list is signed by itself: `cargo xtask sign "arcanum for Linux" <folder>`. A
 | the paths of pictures and movies can be given; it runs without them | `ARC_HD_ART`, `ARC_HD_WORLD`, `ARC_HD_MOVIES`; empty means none |
 | is there for Linux and macOS | builds and runs in Linux as it is, checked in Debian 12 without a real screen: its window is not made as large as the monitor there. macOS is not tried; it draws with the processor there, for `wgpu` is built without Metal |
 | starts on a clean Windows | as `pack` builds it, with the C library inside; not yet tried on another computer |
-| plays movies | with `ffmpeg` and `ffprobe`, which are brought in a pack and named in `ARC_FFMPEG` and `ARC_FFPROBE`; without them it passes the movies by |
+| plays movies | with `ffmpeg` and `ffprobe`: in Windows brought in a pack and named in `ARC_FFMPEG` and `ARC_FFPROBE`, in Linux and macOS those of the system; without them it passes the movies by |
 | speaks other languages, each a folder laid over the original | `ARC_LANGUAGES`: the folder they are in; the player chooses in the options of the game. Russian is brought in a pack, with the licences of the typefaces its letters are made after |
 | accepts mods over the original | no |
 

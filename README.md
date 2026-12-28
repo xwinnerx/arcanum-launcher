@@ -43,7 +43,7 @@
 | Your system | Download from the [latest release](https://github.com/xwinnerx/arcanum-launcher/releases/latest) |
 | --- | --- |
 | Windows 10 and 11 | `winner-remake-<version>-setup.exe` |
-| Linux, 64-bit: Ubuntu 22.04, Debian 12 and newer | `winner-remake-<version>-linux.tar.gz` |
+| Linux, 64-bit Intel and AMD (x86-64): Ubuntu 22.04, Debian 12 and newer | `winner-remake-<version>-linux.tar.gz` |
 | macOS 11 and newer, Apple and Intel | `winner-remake-<version>-macos.zip` |
 
 It installs into your own folder and needs no administrator rights for that. Saves, settings and feedback stay when it is removed unless you tick the box.

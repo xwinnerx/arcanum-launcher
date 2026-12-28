@@ -23,11 +23,11 @@ Dependencies go only downwards.
 | Crate | What it does | May use |
 | --- | --- | --- |
 | `core` | the port, versions, the states of the card, transitions, all words in both languages, the feedback letter | — |
-| `platform` | which system this is, its folders, language and fonts, the registry, GOG, Steam and Heroic, starting programs, the installed launcher | `core` |
+| `platform` | which system this is, its folders, language and fonts, the registry, GOG, Steam and Heroic, the proxy, the room left on the disk, starting programs, the installed launcher | `core` |
 | `engine` | does the work on background threads: the search, downloading, installing, the start, feedback; settings are written at once, in their order | `core`, `platform` |
 | `ui` | draws the window and tells what the player did | `core` |
 | `app` | the program `launcher`: joins the parts, draws frames without a window | all |
-| `xtask` | checks, frames, the folder ready to be started | `core` |
+| `xtask` | checks, frames, the folder ready to be started, the packed game, the files of a release and their signature, the trial of an update, the licences, the icon | `core` |
 
 ## Data goes one way
 
@@ -60,7 +60,9 @@ player ─► ui ──Msg──► core::Model::update ──Task──► engi
 | `Running` | "Running", off | the version that runs, also one that was started before the launcher was opened; one installed meanwhile takes its turn when the game ends |
 
 A trouble (`Trouble`: the game crashed or did not start, a wrong folder, a version that was not installed) is a line, not a state: it
-takes no button away and is shown under the bar too. Of two the one about the game is told first, the other after it. After a crash or a start that failed the line leads to feedback, with the logs attached; when access was denied or the connection is lost, to the window that tells what to allow, and from there to feedback.
+takes no button away and is shown under the bar too. Of two the one about the game is told first, the other after it. After a crash or a
+start that failed the line leads to feedback, with the logs attached; when access was denied, the antivirus or a rule of Windows has stopped
+the program or taken it away, or the connection is lost, to the window that tells what to allow, and from there to feedback.
 
 A version made for a newer launcher is told of in the line and not offered. The menu of the card has the way back to the version before, and "Check for updates": who asks there is told the answer, whatever it is.
 
@@ -85,9 +87,9 @@ what is installed ([why so](docs/adr/0006-the-launcher-installs-itself.md)); how
 | what is written down | a key in the registry | `installed.txt` beside it | `Contents/Resources/installed.txt` |
 | removed from | "Apps" | its settings, the menu | its settings |
 
- The name of the launcher is written once, `launcher_core::NAME`; the folder
-and the key do not change with it. The versions in the folder `releases` beside the file that installs are added to those in the
-launcher's folder, by "Open" too: a newer game may come with the same launcher.
+ The name of the launcher is `launcher_core::NAME`; `.github/workflows/release.yml` has it too, in the title of the release and in the names
+ of its files; the folder and the key do not change with it. The versions in the folder `releases` beside the file that installs are added
+ to those in the launcher's folder, by "Open" too: a newer game may come with the same launcher.
 
 ## The launcher's folder
 
@@ -124,7 +126,7 @@ Of several versions the newest is started, unless the player went back to an old
 | `ui` has no disk, network or programs | `cargo xtask canon` |
 | what belongs to the system is only in `platform` | `cargo xtask canon` |
 | a crate uses only the crates below it | `cargo xtask canon` |
-| colours only in `ui/src/theme.rs` and the port, words only in `core/src/words.rs` and the port | `cargo xtask canon`; an English word written elsewhere is caught by eye |
+| colours only in `ui/src/theme.rs` and the port, words only in `core/src/words.rs` and the port | `cargo xtask canon`; of the words it finds only Russian ones in `ui` and `app`, the others are caught by eye |
 | every word is in both languages | the build and a test |
 | documents are in English | `cargo xtask canon` |
 | nothing prints: `log::*` only | `cargo xtask canon` |

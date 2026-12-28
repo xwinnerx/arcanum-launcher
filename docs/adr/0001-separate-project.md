@@ -8,4 +8,5 @@ The launcher lives in `workspace/launcher`, not inside `workspace/arcanum`, and 
 also holds the original and heavy pictures, which the launcher does not need.
 
 **What follows.** The game and the launcher are tied only by [the contract](../port.md). They share no code, and the game's documents are
-not copied here. The folder can be moved; the default path to the game is in `xtask/src/dist.rs`.
+not copied here. The folder can be moved; the paths to the game and to what lies beside it are in `xtask/src/dist.rs` and
+`xtask/src/language.rs`.

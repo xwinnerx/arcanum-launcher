@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-27. The owner's words: to update and not to install anew each time, by a button; from a folder on the disk for now.
 
-What is given out is one file, the launcher itself: it installs, and it updates. A list `versions.toml` like that of the game names it,
-with its length and SHA-256 ([0005](0005-a-version-is-an-archive-in-a-list.md)). On "Update launcher":
+What is given out is one file, the launcher itself: it installs, and it updates. (In Linux and macOS people download an archive with it, an
+update brings the program alone, and the lists have other names: [0010](0010-three-systems.md).) A list `versions.toml` like that of the
+game names it, with its length and SHA-256 ([0005](0005-a-version-is-an-archive-in-a-list.md)). On "Update launcher":
 
 1. the launcher copies the file aside, compares it with the list, and looks whether the program is of the version the list says;
 2. it starts that program with `--update <itself>` and closes;

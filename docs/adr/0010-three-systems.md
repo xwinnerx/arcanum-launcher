@@ -21,8 +21,9 @@ started in Linux until the player allows it; an archive keeps that it may.
 
 **What follows.**
 
-- Only Windows is at the owner's hand. What was tried and where is in the [plan](../plan.md). GitHub builds and tests every change in all three, updates the launcher there with real windows, and
-  keeps the frames for a week. How it feels to a player there only a player can tell.
+- Only Windows is at the owner's hand. What was tried and where is in the [plan](../plan.md). GitHub builds and tests every change in all
+  three; in Linux and macOS it also updates the launcher with real windows and keeps the frames for a week. How it feels to a player there
+  only a player can tell.
 - The program for Linux is built in Ubuntu 22.04 and starts there and in newer systems. It takes `libssl.so.3` and OpenGL from the system.
 - macOS stops a program without a signature Apple knows; the player has to allow it in the settings. A signature costs 99 USD a year. The
   launcher seals its bundle by itself (`codesign -s -`): without that macOS calls a downloaded program damaged.

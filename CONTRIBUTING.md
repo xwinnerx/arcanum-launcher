@@ -23,7 +23,7 @@ Code, documents and commit messages are in English. The words the player sees ar
 ## Checks
 
 - After any change of code: `cargo xtask verify` (the rules, formatting, clippy, tests).
-- After a change of a screen: `cargo xtask shots`, then look at the frames in `shots/`: both languages, windows of 960×600 and 1280×720.
+- After a change of a screen: `cargo xtask shots`, then look at the frames in `shots/`: both languages, windows of 960×600 and 1280×800.
 - After a change of the libraries: `cargo xtask licences`.
 - What belongs to one system is compiled only there. GitHub checks every change in Windows, Linux and macOS.
 - More in [docs/testing.md](docs/testing.md).

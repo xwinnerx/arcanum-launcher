@@ -5,7 +5,8 @@ new stands beside it.
 
 ## Values
 
-The code takes them from `crates/ui/src/theme.rs` and `port.toml`; here they are for reading without the code.
+The code has the colours, the rounding, the bar and the windows in `crates/ui/src/theme.rs` and `port.toml`, the size of a card in `card.rs`
+and `pages.rs` beside it, the font in `crates/platform/src/system.rs`; here they are for reading without the code.
 
 | What | Value |
 | --- | --- |

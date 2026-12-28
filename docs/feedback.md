@@ -5,9 +5,10 @@ What the launcher sends, how the table is set up, and what to do when it is chan
 ## The table
 
 One row to a piece of feedback: number, date, state, kind, words, contact, version of the game, launcher, system,
-crash, files, note. The owner fills in the state (a list to choose from) and the note; the rest is written by the script. The logs and the
-save lie in the owner's disk, a folder to each piece of feedback (`0027`). The first cell of a row has a note with the `id` of the feedback:
-by it one that comes twice is known. The rows may be sorted, filtered and thrown away.
+crash, files, note. All of it is written by the script: the state is "new" at first, and the note says what was ticked and did not come
+(`left_out`). The owner changes the state (a list to choose from) and the note. The logs and the save lie in the owner's disk, a folder to
+each piece of feedback (`0027`). The first cell of a row has a note with the `id` of the feedback: by it one that comes twice is known. The
+rows may be sorted, filtered and thrown away.
 
 ## Setting it up
 
@@ -46,7 +47,7 @@ A form (`application/x-www-form-urlencoded`) to that address. The answer comes a
 | Answer | What the launcher does |
 | --- | --- |
 | `taken 27` | tells the player the number |
-| `full` | keeps it: no more is taken today |
+| `full` | keeps it: no more is taken today, or the owner's disk has no room for the files |
 | anything else, or none | keeps it |
 
 What is kept is sent when the launcher is opened again.

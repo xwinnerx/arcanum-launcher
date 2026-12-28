@@ -7,12 +7,13 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 ## Done
 
 - The window with the card of the game in all its states, in English and Russian.
-- The search for the original in GOG and Steam, choosing a folder, Play, the game's log.
+- The search for the original in GOG and Steam (in Linux and macOS in Heroic too), choosing a folder, Play, the game's log.
 - Feedback is saved to a folder and sent to the owner's table ([feedback.md](feedback.md)). Tried with the real table on
   2026-12-27; since 0.1.6. Settings, news, credits.
 - A version of the game is installed and updated from a folder on the disk, and the player can go back to the one before.
-- The launcher brings all the remake needs but the original: the enlarged pictures, the movies and what plays them, in archives that are
-  not brought again with every version. The game for it is built without the names of this computer and needs no Visual C++.
+- The launcher brings all the remake needs but the original: the enlarged pictures, the movies and (in Windows only) what plays them, in
+  archives that are not brought again with every version. The game for it is built without the names of this computer and needs no Visual
+  C++.
 - The launcher installs itself from one file and is removed through "Apps" or its settings; the saves stay. For Windows, and since 0.1.8 for
   Linux and macOS ([adr/0010](adr/0010-three-systems.md)). In Debian 12 the whole way was gone without a real screen on 2026-12-28: installed,
   the original found where Steam puts it, the game installed and played, the launcher updated and removed. In macOS 15 GitHub ran the
@@ -25,6 +26,7 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
   the game (FFmpeg, the typefaces of the Russian letters) are named in the credits.
 - The game is packed with its Russian, 0.4.0; it lies in `dist/setup` for the first player on another computer.
 - Every comment of the code was read against it (2026-12-28).
+- Not given out yet, for the version after 0.1.8: the system is asked how much room is left on the disk, by `fs4`.
 
 ## To be checked live
 
@@ -66,8 +68,8 @@ never turns a protection off by itself.
 ## Next, in this order
 
 1. **The game at GitHub.** Its versions are put there by hand (`pack`, `sign`), on the owner's word
-   ([below](#before-anything-is-public)); later its own project does it by a tag. Then the words "not out yet" go from README.md and
-   `.github/release-notes.md`.
+   ([below](#before-the-game-is-public)); later its own project does it by a tag. Then the words "not out yet" go from README.md, from
+   `setup_about` in `crates/core/src/words.rs` ("once it is out", in both languages) and from `.github/release-notes.md`.
 2. **The game for Linux and macOS.** It builds in Linux as it is. In its own project: the window as large as the monitor, Metal for macOS,
    and a build of both by GitHub. Here: `ffmpeg` for them. Their versions go into lists of their own (`pack-for`).
 3. **Sign the program**, so that Windows does not warn about it. The owner has put it off (2026-12-27). The build is guarded with it: the
@@ -84,7 +86,7 @@ Later: mods as add-ons, a site, multiplayer.
   the name alone; that of Microsoft is for persons in the USA and Canada only. None of them takes the warning of SmartScreen away at once.
 - The licence of the game.
 
-## Before anything is public
+## Before the game is public
 
 - The enlarged movies of the story: which of them go out with the game is for the owner to say.
 - The game packed by `pack` is to be tried on a second computer, without Visual C++ and `ffmpeg`: the folder for it is ready (`dist/setup`).

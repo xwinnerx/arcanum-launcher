@@ -7,7 +7,7 @@
 | `cargo xtask shots` | frames of the pages and of all states of the card in `shots/`, without a window or the video card |
 | `cargo xtask live <file.png> [seconds]` | opens the real window of the release build for a second, or for so many, takes a picture of it and closes it; with `setup` or `uninstall` at the end it is the window that installs or removes, and nothing is installed. Tell the owner first: a window that goes away by itself looks like a failure |
 | `cargo xtask licences` | `licences/launcher.txt`, `launcher-linux.txt` and `launcher-macos.txt`: the licences of the libraries; an error when one has no text |
-| `cargo xtask pack <version>` | the game as that version in `dist/home/releases`, as it can be given out: built from the last commit of its project, with the pictures, the movies and Russian in packs. Russian is made by the tool of that commit, which needs `node`, after the typefaces in `../arcanum/ext-tools/fonts`. The first time takes three minutes and 4 GB in `target/packs`, later only what has changed is packed. The launcher in `dist/` offers it as an update when it is newer than what is installed there |
+| `cargo xtask pack <version>` | the game as that version in `dist/home/releases`, as it can be given out: built from the last commit of its project, with the pictures, the movies and Russian in packs. Russian is made by the tool of that commit, which needs `node`, after the original in `../arcanum/Arcanum` and the typefaces in `../arcanum/ext-tools/fonts`. The first time takes three minutes and 4 GB in `target/packs`, later only what has changed is packed. The launcher in `dist/` offers it as an update when it is newer than what is installed there |
 | `cargo xtask pack-for <linux or macos> <program>` | the newest packed version for that system too, into its own list: the program has to be built there from the same commit |
 | `cargo xtask setup [version]` | `dist/setup/`: made anew: the file that installs the launcher, and beside it the newest packed version of the game, without which it is not made. Both go together. With a version, the launcher goes along as that one too, for the installed one to update itself to. |
 | `cargo xtask update [version]` | the launcher as that version (without one, as that of the sources) in `dist/home/releases/launcher`: the launcher in `dist/` offers to update itself when it is newer |
@@ -22,9 +22,10 @@
 
 ## At GitHub
 
-- `.github/workflows/check.yml`: every push to `master` and every pull request goes through `cargo xtask verify` and the test of
-  `.github/sign.mjs` in Windows, Linux and macOS, and the licences have to be written down. In the last two the files of a release are made
-  too, and the launcher updates itself with real windows; the frames are kept for a week with the run ("Artifacts").
+- `.github/workflows/check.yml`: every push to `master` and every pull request goes through `cargo xtask verify`, the tests of
+  `.github/sign.mjs` and of the script of the table, and the one that sends feedback to that script from the launcher, in Windows, Linux and
+  macOS, and the licences have to be written down (compared in the run in Windows). In the last two the files of a release are made too, and
+  the launcher updates itself with real windows; the frames are kept for a week with the run ("Artifacts").
 - `.github/workflows/release.yml`: a tag like `v0.1.3` builds that version with `cargo xtask release` in all three and makes a draft of a release. Players see
   it when the owner publishes it. The part that builds has no right to change anything at GitHub and does not see the key; the list is
   signed in the other part, with the secret `RELEASE_KEY` of the repository. That part builds nothing. What is said of the release above
@@ -37,14 +38,15 @@ The steps of others are named by their commit, not by a tag that can be moved.
 ## What checks what
 
 - **Transitions and words**: tests of `core`.
-- **The search for the original, the start, feedback**: tests of `platform` and `engine` in a temporary folder, with a command of Windows
-  in place of the game.
+- **The search for the original, the start, feedback**: tests of `platform` and `engine` in a temporary folder, with the shell of the system
+  in place of the game. Where a program has to go on running it is a copy of one of Windows, in Linux and macOS of the tests themselves.
 - **Installing**: tests of `engine` make archives of their own: a right one, a damaged one, one that leads out of its folder; packs that
   another version has already, and packs that are not whole.
 - **Other systems**: what only one of them has is compiled and tested only there. In Windows the code for macOS can be looked through with
   `cargo clippy --workspace --all-targets --target aarch64-apple-darwin`; that for Linux needs its libraries, so a container.
-- **Installing the launcher**: into a temporary folder and under a key of its own in the registry, both gone after the test. Windows
-  itself reads the shortcut and opens it, with Russian letters in the path.
+- **Installing the launcher**: into a temporary folder, gone after the test. In Windows it is written down under a key of its own in the
+  registry, gone too, and Windows itself reads the shortcut and opens it, with Russian letters in the path. In Linux and macOS other tests
+  install, update and remove it; in macOS `codesign` says whether the seal of the bundle holds.
 - **Sending feedback**: tests of `engine` with a server on this computer that takes it, refuses it and hangs up. The script of the table is tried
   by `node --test feedback/test.mjs` with a small Google in memory (`feedback/google.mjs`); one test sends to it from the launcher.
   `the_real_table_takes_feedback` writes two rows into the owner's table, only with their knowledge: it does nothing unless
@@ -56,8 +58,8 @@ The steps of others are named by their commit, not by a tag that can be moved.
 - **Presses**: tests of `ui` give it events of the mouse and letters, without a window.
 - **The look**: the frames in `shots/`. What stands in them is made up in `crates/app/src/shots.rs`; a new page is a new line there.
 - **The start of the real game**: a test draws a frame of its menu and opens no window. It needs `dist` and the original on the computer.
-- **A packed version**: a test installs the newest one from `dist/home/releases` into a temporary folder. These two and the one that asks
-  GitHub are run by:
+- **A packed version**: a test installs the newest one from `dist/home/releases` into a temporary folder. These two, the one that asks
+  GitHub and the one that sends to the script of the table, which needs `node`, are run by:
 
 ```sh
 cargo test -p launcher-engine -- --ignored
