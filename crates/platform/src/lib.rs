@@ -30,7 +30,8 @@ pub const HERE: System = if cfg!(windows) {
     System::Linux
 };
 
-/// The name of the launcher's folders. It stays when the launcher is given another name.
+/// The name of most of the launcher's folders, of its key in the registry, of its entry in the menu of Linux and of its window for the
+/// system. It stays when the launcher is given another name.
 pub const ID: &str = "arcanum-launcher";
 
 /// How the program of the launcher is called.
@@ -168,7 +169,12 @@ mod tests {
         assert!(first.is_some());
         assert!(home.take().unwrap().is_none());
         drop(first);
-        assert!(home.take().unwrap().is_some());
+        // not in Windows a program that another test starts right now holds the file too, until it has begun
+        let free = (0..100).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            home.take().unwrap().is_some()
+        });
+        assert!(free);
         fs::remove_dir_all(folder).unwrap();
     }
 }
