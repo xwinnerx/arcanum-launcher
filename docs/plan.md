@@ -14,8 +14,8 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
   not brought again with every version. The game for it is built without the names of this computer and needs no Visual C++.
 - The launcher installs itself from one file and is removed through "Apps" or its settings; the saves stay. For Windows, and since 0.1.8 for
   Linux and macOS ([adr/0010](adr/0010-three-systems.md)). In Debian 12 the whole way was gone without a real screen on 2026-12-28: installed,
-  the original found where Steam puts it, the game installed and played, the launcher updated and removed. For macOS it is only compiled so
-  far; GitHub runs it there for the first time when this is sent.
+  the original found where Steam puts it, the game installed and played, the launcher updated and removed. In macOS 15 GitHub ran the
+  tests the same day, made the bundle, whose seal holds, and the launcher updated itself there with real windows; no one has looked at them.
 - The launcher updates itself by a button.
 - Versions are taken from GitHub, in a list signed by the owner; a download goes on where it stopped.
 - The launcher is under the MIT licence (the owner's choice, 2026-12-27).
