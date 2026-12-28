@@ -91,8 +91,10 @@ pub enum Answer {
     Taken(u32),
     /// It takes no more today.
     Full,
-    /// Anything else: it is not what it was, or something broke there.
+    /// This piece it did not take: something broke there, or it does not know what to make of it.
     Unclear,
+    /// These are not its words: it is switched off, or something else stands at its address.
+    Strange,
 }
 
 /// Why feedback was not sent. It is kept, and sent when the launcher is opened again.
@@ -147,7 +149,8 @@ impl Answer {
         match (number, text) {
             (Some(Ok(number)), _) => Answer::Taken(number),
             (_, "full") => Answer::Full,
-            _ => Answer::Unclear,
+            (_, "wrong" | "failed") => Answer::Unclear,
+            _ => Answer::Strange,
         }
     }
 }
@@ -375,15 +378,11 @@ mod tests {
     fn an_answer_is_understood_or_it_is_not() {
         assert_eq!(Answer::read("taken 27\n"), Answer::Taken(27));
         assert_eq!(Answer::read("full"), Answer::Full);
-        for other in [
-            "",
-            "taken",
-            "taken x",
-            "taken -1",
-            "wrong",
-            "<!DOCTYPE html>",
-        ] {
-            assert_eq!(Answer::read(other), Answer::Unclear, "{other}");
+        for its in ["wrong", "failed"] {
+            assert_eq!(Answer::read(its), Answer::Unclear);
+        }
+        for other in ["", "taken", "taken x", "taken -1", "<!DOCTYPE html>"] {
+            assert_eq!(Answer::read(other), Answer::Strange, "{other}");
         }
     }
 

@@ -161,6 +161,9 @@ fn feedback_is_sent_with_what_was_attached() {
     stage.play(&build);
     let saves = stage.engine.0.home.saves("arcanum");
     fs::write(saves.join("Таррант.json"), "{\"a\": 1}").unwrap();
+    // the launcher's own log has paths as the program itself writes them
+    let folder = PathBuf::from(launcher_platform::system::profile()).join("Games");
+    fs::write(stage.engine.0.home.log(), format!("INFO found {folder:?}")).unwrap();
     let draft = Draft {
         save: true,
         ..draft()
@@ -179,6 +182,7 @@ fn feedback_is_sent_with_what_was_attached() {
         ("launcher", "0.1.0"),
         ("crash", "ended with an error: 101 (0x00000065)"),
         ("log_before", "(none)"),
+        ("launcher_log_before", "(none)"),
         ("save", &base64(b"{\"a\": 1}")),
     ] {
         assert_eq!(of(fields, name), value, "{name}");
@@ -186,6 +190,12 @@ fn feedback_is_sent_with_what_was_attached() {
     let log = fs::read(stage.report("0001/game.log")).unwrap();
     assert_eq!(of(fields, "log"), base64(&log));
     assert!(String::from_utf8(log).unwrap().contains("%USERPROFILE%"));
+    let log = fs::read_to_string(stage.report("0001/launcher.log")).unwrap();
+    assert_eq!(of(fields, "launcher_log"), base64(log.as_bytes()));
+    assert!(
+        log.starts_with("INFO found \"%USERPROFILE%") && log.contains("Games"),
+        "{log}"
+    );
     assert_eq!(of(fields, "id").len(), 32);
     // it is there, and does not go again
     assert!(!stage.is_waiting("0001") && stage.report("0001/sent.toml").is_file());
@@ -270,6 +280,27 @@ fn what_is_not_taken_is_kept() {
     assert!(matches!(stage.next(), Event::SentLate(9)));
     let waiting = ["0001", "0002", "0003", "0004", "0005"].map(|it| stage.is_waiting(it));
     assert_eq!(waiting, [false, true, false, false, false]);
+}
+
+/// The script is switched off, or something else stands at its address: all go there, so the others are not even tried.
+#[test]
+fn what_is_not_the_table_gets_one_piece_and_no_more() {
+    let taker = Taker::new(Way::Says("full"));
+    let stage = stage("mail-stranger", &taker.address);
+    for _ in 0..3 {
+        assert!(stage.send(draft()).is_err());
+    }
+    let sends = |way: Way| {
+        let before = taker.came().len();
+        taker.turns(way);
+        stage.engine.send_waiting();
+        taker.came().len() - before
+    };
+    assert_eq!(sends(Way::Says("<!DOCTYPE html>")), 1);
+    assert_eq!(sends(Way::Fails("404 Not Found")), 1);
+    // these are words of the script about one piece
+    assert_eq!(sends(Way::Says("failed")), 3);
+    assert_eq!(sends(Way::Says("wrong")), 3);
 }
 
 #[test]

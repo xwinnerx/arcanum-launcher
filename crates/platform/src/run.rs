@@ -231,10 +231,23 @@ pub fn point_at(file: &Path) -> io::Result<()> {
     show(file.parent().unwrap_or(file))
 }
 
-/// Someone has to wait for a program that ends, or it stays in the list of those that run.
+/// What cannot be opened is said by the code of the program, within a moment as a rule. Some end only when their window is closed: that is
+/// not waited for, but someone has to, or the program stays in the list of those that run.
 #[cfg(not(windows))]
 fn opened(command: &mut Command) -> io::Result<()> {
-    let mut child = (command.stdin(Stdio::null()).stdout(Stdio::null())).spawn()?;
+    command.stdin(Stdio::null()).stdout(Stdio::null());
+    // it is the program that is missing, and not what it was to open
+    let missing = |e: io::Error| io::Error::other(format!("{e}"));
+    let mut child = command.spawn().map_err(missing)?;
+    for _ in 0..60 {
+        if let Some(status) = child.try_wait()? {
+            return match status.success() {
+                true => Ok(()),
+                false => Err(io::Error::other(format!("{command:?}: {status}"))),
+            };
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     std::thread::spawn(move || child.wait());
     Ok(())
 }
@@ -254,6 +267,21 @@ fn explorer(path: &Path, key: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `xdg-open` says by its code that there is nothing to open a folder with.
+    #[test]
+    #[cfg(not(windows))]
+    fn a_folder_that_did_not_open_is_told_of() {
+        let sh = |script: &str| opened(Command::new("/bin/sh").args(["-c", script]));
+        assert!(sh("exit 0").is_ok());
+        assert!(sh("sleep 0.2; exit 3").is_err());
+        let none = opened(&mut Command::new("/no/such/program")).unwrap_err();
+        assert_ne!(none.kind(), io::ErrorKind::NotFound);
+        // some programs end only with their window
+        let begun = std::time::Instant::now();
+        assert!(sh("sleep 20; exit 3").is_ok());
+        assert!(begun.elapsed() < std::time::Duration::from_secs(10));
+    }
 
     #[test]
     fn the_programs_of_homebrew_are_found() {

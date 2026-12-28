@@ -26,8 +26,12 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
   the game (FFmpeg, the typefaces of the Russian letters) are named in the credits.
 - The game is packed with its Russian, 0.4.0; it lies in `dist/setup` for the first player on another computer.
 - Every comment of the code was read against it (2026-12-28).
-- Not given out yet, for the version after 0.1.8: the system is asked how much room is left on the disk, by `fs4`; settings and
-  feedback that waits outlive a power cut; settings that could not be read are not written over before there is a copy, `settings.bad`.
+- Not given out yet, for 0.1.9: the system is asked how much room is left on the disk, by `fs4`, and the list says how much a version
+  takes; settings and feedback that waits outlive a power cut, and settings that could not be read are not written over before there is a
+  copy, `settings.bad`; the logs of the launcher itself go with feedback (the table takes them when its script is put there anew); an error
+  at the start is told in the launcher's own words; the save of another module can go with feedback; to an
+  address that is not the table one piece of it is sent and no more; a folder that did not open is told of in Linux and macOS too; on a
+  small screen the window is clear of a taskbar at the top.
 
 ## To be checked live
 
@@ -67,25 +71,18 @@ never turns a protection off by itself.
 
 ## To be mended
 
-Found when the whole code was read on 2026-12-28. Before the game is out:
+Found when the whole code was read on 2026-12-28; what is not here any more is mended. Before the game is out:
 
-- An error at the start is shown in the words of a library, in English: of a missing video driver the player learns `egui_glow requires
-  opengl 2.0+`. In Linux the window that tells of it needs the same driver, and then nothing is seen at all.
-- The log of the launcher itself does not go with feedback: why an installation or an update failed is not to be learned from it. It
-  changes what is sent.
-- The save that goes with feedback is looked for in the folder of the saves only; the game keeps those of other modules one folder below.
-- Feedback that the table does not understand is sent again whole at every start.
-- How much an archive takes unpacked is to be written into the list by `pack`.
-- In Linux and macOS a folder that could not be opened is counted as opened.
-- `cargo xtask shots` is to fail when a word is cut off for want of room: now it is seen by eye only.
-- The update with real windows is tried at GitHub in Linux and macOS, and for a launcher with its folder `home` beside it only. Before a tag
-  it is tried by hand in Windows: `cargo xtask live-update`, and an installed one with `cargo xtask setup <version>`.
+- In Linux without what the window needs (a driver, `libxkbcommon-x11`) and without `zenity` nothing at all is seen when the launcher does
+  not open; its log says why.
+- The update with real windows is tried at GitHub in Linux and macOS, and for a launcher with its folder `home` beside it only
+  ([by hand before a tag](testing.md#before-a-tag)).
 - Wayland, and a Mac with an Intel processor, were tried nowhere yet, by GitHub neither.
 
 Before the game for Linux and macOS: `pack-for` believes that the program is of the same version; it is to be compared by the commit.
 
-Later: in Linux without `zenity` and without the desktop's own window "Choose folder" does nothing and says nothing; on a small screen with
-the taskbar at the top the bar of the window lies partly under it.
+Later: in Linux without `zenity` and without the desktop's own window "Choose folder" does nothing and says nothing; a piece of feedback
+the script answers `wrong` to is sent again at every start.
 
 ## Next, in this order
 
@@ -110,7 +107,6 @@ Later: mods as add-ons, a site, multiplayer.
 
 ## Before the game is public
 
-- The enlarged movies of the story: which of them go out with the game is for the owner to say.
 - The game packed by `pack` is to be tried on a second computer, without Visual C++ and `ffmpeg`: the folder for it is ready (`dist/setup`).
 - Version 0.1.1 in `dist/home/releases` names the user of this computer. `sign` refuses it: it is taken out of the list before that.
 - What else the game owes before it is given away (the tables of names) is in its own project.

@@ -151,9 +151,9 @@ impl Web {
         let text = String::from_utf8_lossy(&text);
         let said = match status.is_success() {
             true => Answer::read(&text),
-            false => Answer::Unclear,
+            false => Answer::Strange,
         };
-        if said == Answer::Unclear {
+        if matches!(said, Answer::Unclear | Answer::Strange) {
             log::warn!(
                 "feedback: {status}, {:?}",
                 text.chars().take(200).collect::<String>()

@@ -47,12 +47,14 @@ built = "2026-12-27"
 archive = "arcanum-0.1.1.zip"
 size = 12345678
 sha256 = "…64 digits…"
+unpacked = 23456789           # the room its files take on a disk; may be left out, and is guessed then
 launcher = "0.1.0"            # the oldest launcher that can start it; may be left out
 
 [[version.packs]]             # an archive that goes with it, as many as there are; may be left out
 archive = "arcanum-people-0abcc5da.zip"
 size = 1082017500
 sha256 = "…64 digits…"
+unpacked = 1374321000
 
 [version.news]                # what is new, as an entry of news.toml; may be left out
 title = { ru = "…", en = "Arcanum · 27 December" }
@@ -81,7 +83,7 @@ Its list is signed by itself: `cargo xtask sign "arcanum for Linux" <folder>`. A
 | Requirement | Arcanum |
 | --- | --- |
 | takes the path of the original and only reads it | `--game` |
-| writes saves and settings to a given folder | `--saves` |
+| writes saves and settings to a given folder | `--saves`. A save is `<name>.json` in it, or in a folder of the module's name below it: the newest of them can go with feedback |
 | starts from any folder | checked by a frame of its menu: [testing.md](testing.md#what-checks-what) |
 | writes errors to stderr, exits with 0 only when it ended normally | yes |
 | the format of its saves has a number | writes 2, reads 1 and 2 |

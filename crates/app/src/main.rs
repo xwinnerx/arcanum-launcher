@@ -20,6 +20,7 @@ mod shots;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io;
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -49,6 +50,8 @@ fn main() -> ExitCode {
         }
         _ => None,
     };
+    let exe = target.clone().map_or_else(std::env::current_exe, Ok);
+    let home = exe.and_then(|exe| Home::of(&exe)).ok();
     let done = match target {
         Some(target) => update(&target, args),
         None => {
@@ -60,14 +63,50 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             log::error!("{e}");
-            let words = Words::on(HERE, system::language());
-            message::show(&e.to_string(), words.close);
+            let words =
+                home.map_or_else(|| Words::on(HERE, system::language()), |home| words(&home));
+            message::show(&told(&*e, words), words.close);
             ExitCode::FAILURE
         }
     }
 }
 
 type Done = Result<(), Box<dyn std::error::Error>>;
+
+/// The window ended in a fault of the launcher or of a library, which is in the log.
+#[derive(Debug)]
+struct Broke;
+
+impl std::fmt::Display for Broke {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the window broke")
+    }
+}
+
+impl std::error::Error for Broke {}
+
+/// An error in the words of the player. What the system or a library says of it is in the log; before there is one it is told too.
+fn told(e: &(dyn std::error::Error + 'static), words: &Words) -> String {
+    let told = if let Some(e) = e.downcast_ref::<io::Error>() {
+        words.not_open(system::why(e))
+    } else if e.is::<eframe::Error>() {
+        words.no_window.to_owned()
+    } else if e.is::<Broke>() {
+        words.broke.to_owned()
+    } else {
+        return e.to_string();
+    };
+    match log::max_level() {
+        log::LevelFilter::Off => format!("{told}\n\n{e}"),
+        _ => told,
+    }
+}
+
+/// Opens the window. In Linux a library that is not there is told of by a panic, and the player would see nothing at all.
+fn show(home: Home, taken: File, opening: Opening) -> Result<Next, Box<dyn std::error::Error>> {
+    let open = AssertUnwindSafe(|| launcher::open(home, taken, opening));
+    std::panic::catch_unwind(open).unwrap_or_else(|_| Err(Broke.into()))
+}
 
 fn start(args: &[&str]) -> Done {
     let updated = args.contains(&UPDATED);
@@ -138,7 +177,7 @@ fn open(window: Window, updated: bool, live: Option<Look>) -> Done {
         updated,
         live,
     };
-    match launcher::open(home, taken, opening)? {
+    match show(home, taken, opening)? {
         Next::Nothing => {}
         Next::Remove => open_next(&Place::of_player()?.exe(), &[REMOVE.into()], &of_player)?,
         _ => open_next(&Place::of_player()?.exe(), &[], &of_player)?,
@@ -166,7 +205,7 @@ fn update(target: &Path, mut args: Vec<OsString>) -> Done {
         updated: false,
         live: None,
     };
-    match launcher::open(home, taken, opening)? {
+    match show(home, taken, opening)? {
         Next::Nothing | Next::Remove => return Ok(()),
         Next::Launcher => args.clear(),
         Next::Updated => args.insert(0, UPDATED.into()),
@@ -196,4 +235,30 @@ fn open_next(exe: &Path, args: &[OsString], home: &Home) -> Done {
 fn words(home: &Home) -> &'static Words {
     let lang = launcher_engine::settings(home).lang;
     Words::on(HERE, lang.unwrap_or_else(system::language))
+}
+
+#[cfg(test)]
+mod tests {
+    use launcher_core::model::Why;
+    use launcher_core::port::Lang;
+
+    use super::*;
+
+    /// The words of a library and of the system are for the log.
+    #[test]
+    fn an_error_at_the_start_is_told_in_the_words_of_the_launcher() {
+        for lang in [Lang::Ru, Lang::En] {
+            let words = Words::on(HERE, lang);
+            let denied = io::Error::from(io::ErrorKind::PermissionDenied);
+            // no log is written in a test, so the words of the system stand below
+            let its = |text: &str| text.split("\n\n").next().unwrap().to_owned();
+            assert_eq!(its(&told(&denied, words)), words.not_open(Why::Denied));
+            assert!(told(&denied, words).ends_with(&denied.to_string()));
+            let window = eframe::Error::AppCreation("requires opengl 2.0+".into());
+            assert_eq!(its(&told(&window, words)), words.no_window);
+            assert_eq!(its(&told(&Broke, words)), words.broke);
+            let own: Box<dyn std::error::Error> = words.open_already.into();
+            assert_eq!(told(&*own, words), words.open_already);
+        }
+    }
 }

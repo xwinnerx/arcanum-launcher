@@ -41,14 +41,17 @@ A form (`application/x-www-form-urlencoded`) to that address. The answer comes a
 | `version`, `built` | of the game that ran last, else of the newest one; may be empty |
 | `launcher`, `system` | `0.1.5`, `Windows 11 (26300)` |
 | `crash` | how the last run ended, when it was with an error; only for a bug |
-| `log`, `log_before`, `save` | the files, base64url; only what the player has ticked |
+| `log`, `log_before` | the logs of the game's last two runs, base64url; only when the player has ticked the logs |
+| `launcher_log`, `launcher_log_before` | with them, since 0.1.9: the logs of the launcher itself, of this start and the one before |
+| `save` | the last save, base64url; only when the player has ticked it |
 | `left_out` | what was ticked and does not come: a save of more than 8 MB, a file that is gone |
 
 | Answer | What the launcher does |
 | --- | --- |
 | `taken 27` | tells the player the number |
 | `full` | keeps it: no more is taken today, or the owner's disk has no room for the files |
-| anything else, or none | keeps it |
+| `failed`, `wrong` | keeps it, and goes on with the next one: these are the script's words about this one |
+| anything else, or none | keeps it and all the others: what stands there is not the script, or there is no connection |
 
 What is kept is sent when the launcher is opened again.
 

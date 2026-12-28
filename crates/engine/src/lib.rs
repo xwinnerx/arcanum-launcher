@@ -202,8 +202,8 @@ impl Engine {
             Task::Show(place) => self.show(place),
             Task::LookAtFiles(at) => {
                 let save = self.last_save(at);
-                let logs = self.logs(at).into_iter();
-                let sizes = logs.filter_map(|log| Some(log.metadata().ok()?.len()));
+                let logs = self.all_logs(at).into_iter();
+                let sizes = logs.filter_map(|(_, log)| Some(log.metadata().ok()?.len()));
                 self.say(Event::Attached(Attached {
                     log: sizes.reduce(|all, one| all + one),
                     save: save.map(|(file, size)| (stem(&file), size)),
@@ -481,6 +481,19 @@ impl Engine {
         [last, before]
     }
 
+    /// What goes with feedback as "the logs", each with the name of its field: those of the game, and those of the launcher itself, without
+    /// which it is not to be learned why an installation or an update came to nothing.
+    fn all_logs(&self, at: usize) -> [(&'static str, PathBuf); 4] {
+        let [last, before] = self.logs(at);
+        let home = &self.0.home;
+        [
+            ("log", last),
+            ("log_before", before),
+            ("launcher_log", home.log()),
+            ("launcher_log_before", home.log_before()),
+        ]
+    }
+
     /// The version whose program runs, started by a launcher that is closed since. Windows lets no one write to it then. The antivirus may
     /// have a program for a moment too, so it is asked more than once.
     fn running(&self, at: usize) -> Option<(Build, PathBuf)> {
@@ -612,7 +625,11 @@ impl Engine {
                 }
                 run::show(&log)
             }
-            Shown::Logs(at) => run::show(self.log(at).parent().unwrap_or(home.path())),
+            Shown::Logs(at) => {
+                let of_game = self.log(at).parent().map(Path::to_owned);
+                let of_game = of_game.filter(|folder| folder.is_dir());
+                run::show(of_game.as_deref().unwrap_or(home.path()))
+            }
             Shown::LastSave(at) => match self.last_save(at) {
                 Some((file, _)) => run::point_at(&file),
                 None => Err(io::ErrorKind::NotFound.into()),
@@ -630,9 +647,14 @@ impl Engine {
     /// The save written last, and its length.
     fn last_save(&self, at: usize) -> Option<(PathBuf, u64)> {
         let saves = self.0.home.saves(&self.0.ports[at].id);
-        let files = fs::read_dir(saves).ok()?.flatten().filter_map(|entry| {
+        let all = |folder: &Path| fs::read_dir(folder).into_iter().flatten().flatten();
+        // those of another module lie in a folder of its name
+        let modules = all(&saves).map(|entry| entry.path());
+        let folders = modules.filter(|path| path.is_dir()).chain([saves.clone()]);
+        let files = folders.flat_map(|folder| all(&folder).collect::<Vec<_>>());
+        let files = files.filter_map(|entry| {
             let (path, about) = (entry.path(), entry.metadata().ok()?);
-            let is_save = path.extension().is_some_and(|x| x == "json");
+            let is_save = about.is_file() && path.extension().is_some_and(|x| x == "json");
             let written = about.modified().unwrap_or(SystemTime::UNIX_EPOCH);
             is_save.then_some((written, path, about.len()))
         });

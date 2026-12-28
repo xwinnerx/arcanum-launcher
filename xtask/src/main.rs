@@ -138,7 +138,12 @@ fn verify() -> Done {
 fn shots(folder: &str) -> Done {
     launcher(&["--shots", folder])?;
     println!("{folder}: written");
-    Ok(())
+    let cut = root().join(folder).join("cut.txt");
+    let cut = std::fs::read_to_string(&cut).map_err(|e| format!("{}: {e}", cut.display()))?;
+    match cut.is_empty() {
+        true => Ok(()),
+        false => Err(format!("words that have no room there:\n{cut}")),
+    }
 }
 
 fn launcher(args: &[&str]) -> Done {

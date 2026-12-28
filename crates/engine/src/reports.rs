@@ -91,7 +91,7 @@ impl Engine {
     ) -> io::Result<Vec<(String, String)>> {
         let mut files = vec![];
         write(&folder.join("letter.txt"), &mut letter.as_bytes())?;
-        for (log, field) in self.logs(at).into_iter().zip(["log", "log_before"]) {
+        for (field, log) in self.all_logs(at) {
             if draft.log && log.is_file() {
                 let text = anonymous(&end_of(&log)?, &system::profile());
                 let name = log.file_name().unwrap_or_default();
@@ -119,7 +119,7 @@ impl Engine {
         self.say(Event::Sending);
         let _held = self.0.mail.lock().unwrap_or_else(PoisonError::into_inner);
         let sent = self.send(&folder);
-        self.say(Event::Sent(sent.map_err(|why| (folder, why))));
+        self.say(Event::Sent(sent.map_err(|not| (folder, not.why))));
     }
 
     /// What was not sent the last time, the smallest first: a large one that does not get through is not to stand in its way. Of what does not get through now nothing is said: the player was told.
@@ -136,8 +136,7 @@ impl Engine {
         for folder in waiting {
             match self.send(&folder) {
                 Ok(number) => last = Some(number),
-                // the others would fare no better
-                Err(NotSent::NoConnection | NotSent::Full) => break,
+                Err(not) if not.for_all => break,
                 Err(_) => {}
             }
         }
@@ -147,11 +146,11 @@ impl Engine {
     }
 
     /// Sends what lies in that folder; its number there.
-    fn send(&self, folder: &Path) -> Result<u32, NotSent> {
+    fn send(&self, folder: &Path) -> Result<u32, Not> {
         let name = folder.display();
         let failed = |e: io::Error| {
             log::error!("{name}: {e}");
-            NotSent::System(system::why(&e))
+            Not::this(NotSent::System(system::why(&e)))
         };
         let list = folder.join(TO_SEND);
         let text = shortly(|| fs::read_to_string(&list)).map_err(failed)?;
@@ -159,7 +158,7 @@ impl Engine {
         let port = self.0.ports.iter().find(|port| port.id == parcel.game);
         let Some(address) = port.and_then(|port| port.feedback.as_deref()) else {
             log::warn!("{name}: there is no address for it");
-            return Err(NotSent::Refused);
+            return Err(Not::this(NotSent::Refused));
         };
         let (mut files, mut left_out) = (vec![], vec![]);
         for (field, file) in &parcel.files {
@@ -187,7 +186,7 @@ impl Engine {
         fields.append(&mut files);
         let answer = self.0.web.send(address, &fields).map_err(|e| {
             log::warn!("{name}: {e}");
-            NotSent::NoConnection
+            Not::all(NotSent::NoConnection)
         })?;
         match answer {
             Answer::Taken(number) => {
@@ -198,9 +197,28 @@ impl Engine {
                 }
                 Ok(number)
             }
-            Answer::Full => Err(NotSent::Full),
-            Answer::Unclear => Err(NotSent::Refused),
+            Answer::Full => Err(Not::all(NotSent::Full)),
+            Answer::Unclear => Err(Not::this(NotSent::Refused)),
+            Answer::Strange => Err(Not::all(NotSent::Refused)),
         }
+    }
+}
+
+/// Why a piece was not sent, and whether the others would fare no better.
+struct Not {
+    why: NotSent,
+    for_all: bool,
+}
+
+impl Not {
+    fn this(why: NotSent) -> Not {
+        let for_all = false;
+        Not { why, for_all }
+    }
+
+    fn all(why: NotSent) -> Not {
+        let for_all = true;
+        Not { why, for_all }
     }
 }
 

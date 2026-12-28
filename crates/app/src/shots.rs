@@ -1,9 +1,11 @@
 //! The frames of the launcher without a window, the states of the card in both languages: for checking by eye and against the approved
 //! pictures. What stands in them is made up here; nothing of the player's is read.
 
+use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
-use egui::{ColorImage, Event, RawInput, Rect, Vec2, ViewportInfo, pos2, vec2};
+use egui::{ColorImage, Event, RawInput, Rect, Shape, Vec2, ViewportInfo, pos2, vec2};
 use launcher_core::build::{Build, Run, Version};
 use launcher_core::card::{
     Asked, Copy, Found, Game, Listed, Loading, Newer, NotAsked, NotLoaded, Store, Trouble,
@@ -79,6 +81,7 @@ fn out(model: &mut Model) {
         archive: "arcanum-0.3.1.zip".to_owned(),
         size: 3_640_205_836,
         sha256: String::new(),
+        unpacked: None,
         launcher: None,
         news: None,
         packs: vec![],
@@ -161,6 +164,15 @@ const STATES: &[(&str, Set)] = &[
     }),
     ("not_started", |m, _| {
         game(m).trouble = Some(Trouble::NotStarted(Why::Denied));
+    }),
+    ("not_started_busy", |m, _| {
+        game(m).trouble = Some(Trouble::NotStarted(Why::Busy));
+    }),
+    ("not_started_gone", |m, _| {
+        game(m).trouble = Some(Trouble::NotStarted(Why::Gone));
+    }),
+    ("not_started_other", |m, _| {
+        game(m).trouble = Some(Trouble::NotStarted(Why::Other(Some(1392))));
     }),
     ("updating", |m, _| {
         game(m).loading = Some(Loading {
@@ -402,16 +414,23 @@ pub fn write(folder: &Path) -> Done {
         set(&mut model, &mut view);
         (model, view)
     };
+    let cut = Mutex::new(BTreeSet::new());
+    let taken = |name: &str, model: &Model, view: &mut View, size, mouse| {
+        let (frame, texts) = taken(model, view, size, mouse);
+        let mut cut = cut.lock().unwrap_or_else(PoisonError::into_inner);
+        cut.extend((texts.into_iter()).map(|text| format!("{name}: {text}")));
+        frame
+    };
     let picture = |shot: &Shot| {
         let (model, mut view) = stage(shot.set, shot.lang);
-        let frame = taken(&model, &mut view, shot.size, shot.mouse);
+        let frame = taken(shot.name, &model, &mut view, shot.size, shot.mouse);
         raster::write(&frame, &folder.join(format!("{}.png", shot.name)))
     };
     let states = |name: &str, lang| {
         let cards: Vec<ColorImage> = (STATES.iter())
             .map(|(_, set)| {
                 let (model, mut view) = stage(*set, lang);
-                card_of(&taken(&model, &mut view, WIDE, None))
+                card_of(&taken(name, &model, &mut view, WIDE, None))
             })
             .collect();
         raster::write(&sheet(&cards, 4), &folder.join(format!("{name}.png")))
@@ -421,7 +440,7 @@ pub fn write(folder: &Path) -> Done {
             .map(|setup| {
                 let (mut model, mut view) = stage(|_, _| (), lang);
                 model.setup = Some(setup);
-                taken(&model, &mut view, Vec2::from(theme::SETUP), None)
+                taken(name, &model, &mut view, Vec2::from(theme::SETUP), None)
             })
             .collect();
         raster::write(&sheet(&windows, 4), &folder.join(format!("{name}.png")))
@@ -441,7 +460,19 @@ pub fn write(folder: &Path) -> Done {
         }
         (parts.into_iter()).try_for_each(|part| part.join().expect("a frame is drawn"))
     })?;
-    Ok(())
+    // `cargo xtask shots` looks into it: an error here would open a window
+    let cut = cut.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let all: Vec<String> = cut.into_iter().collect();
+    Ok(std::fs::write(folder.join("cut.txt"), all.join("\n"))?)
+}
+
+/// The texts of a frame whose end was cut off.
+fn cut_off(shape: &Shape, texts: &mut Vec<String>) {
+    match shape {
+        Shape::Vec(all) => all.iter().for_each(|shape| cut_off(shape, texts)),
+        Shape::Text(text) if text.galley.elided => texts.push(text.galley.text().to_owned()),
+        _ => {}
+    }
 }
 
 /// Arcanum bought on GOG, version 0.3.0 on the disk.
@@ -485,7 +516,13 @@ fn with_before(model: &mut Model) {
     game(model).builds.push(build("0.2.0"));
 }
 
-fn taken(model: &Model, view: &mut View, size: Vec2, mouse: Option<egui::Pos2>) -> ColorImage {
+/// A frame, and what of its texts had no room.
+fn taken(
+    model: &Model,
+    view: &mut View,
+    size: Vec2,
+    mouse: Option<egui::Pos2>,
+) -> (ColorImage, Vec<String>) {
     let ctx = egui::Context::default();
     launcher::dress(&ctx);
     let mut textures = raster::Textures::default();
@@ -505,14 +542,14 @@ fn taken(model: &Model, view: &mut View, size: Vec2, mouse: Option<egui::Pos2>) 
         let out = ctx.run_ui(input, |ui| drop(view.show(ui, model)));
         textures.take(out.textures_delta);
         if time == 3 {
+            let mut texts = vec![];
+            for clipped in &out.shapes {
+                cut_off(&clipped.shape, &mut texts);
+            }
             let shapes = ctx.tessellate(out.shapes, out.pixels_per_point);
             let dots = (size * SCALE).round();
-            return raster::draw(
-                [dots.x as usize, dots.y as usize],
-                SCALE,
-                &shapes,
-                &textures,
-            );
+            let dots = [dots.x as usize, dots.y as usize];
+            return (raster::draw(dots, SCALE, &shapes, &textures), texts);
         }
     }
     unreachable!("the loop ends by itself")

@@ -19,6 +19,8 @@ const KINDS = { bug: "ошибка", idea: "идея", translation: "перев�
 const FILES = {
   log: { name: "game.log", most: 4 * 1024 * 1024 },
   log_before: { name: "game-before.log", most: 4 * 1024 * 1024 },
+  launcher_log: { name: "launcher.log", most: 4 * 1024 * 1024 },
+  launcher_log_before: { name: "launcher-before.log", most: 4 * 1024 * 1024 },
   save: { name: "save.json", most: 8 * 1024 * 1024 },
 };
 const SHEET = "Отзывы";
@@ -59,7 +61,8 @@ function doGet() {
   return ContentService.createTextOutput("Winner Remake: feedback is taken here.");
 }
 
-/** The launcher understands `taken <number>` and `full`. What was not taken it keeps, and sends when it is opened again. */
+/** The launcher understands `taken <number>`, `full` for all that waits, and `failed` and `wrong` for this one; at any other word it takes
+ * this for something that is not the table. What was not taken it keeps, and sends when it is opened again. */
 function doPost(e) {
   let said;
   try {

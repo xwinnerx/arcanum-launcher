@@ -1,7 +1,8 @@
 //! A word to the player when the launcher does not open. Windows and macOS have a window for it; in Linux it is one of a program that may
-//! not be there, so the launcher shows its own.
+//! not be there, so the launcher shows its own first. That one does not open where the launcher itself could not.
 
 use std::error::Error;
+use std::panic::AssertUnwindSafe;
 
 use egui::{ViewportBuilder, ViewportCommand, vec2};
 use launcher_core::NAME;
@@ -12,10 +13,13 @@ use crate::launcher::{dress, icon};
 
 pub fn show(text: &str, close: &'static str) {
     if HERE == System::Linux {
-        if let Err(e) = own(text.to_owned(), close) {
-            log::error!("{e}");
+        // a library that is not there is told of by a panic
+        let own = AssertUnwindSafe(|| own(text.to_owned(), close));
+        match std::panic::catch_unwind(own) {
+            Ok(Ok(())) => return,
+            Ok(Err(e)) => log::error!("{e}"),
+            Err(_) => {}
         }
-        return;
     }
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)

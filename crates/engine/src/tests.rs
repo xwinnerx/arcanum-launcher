@@ -322,6 +322,7 @@ fn what_is_to_be_free_is_told_by_the_disk() {
         archive: "none.zip".to_owned(),
         size,
         sha256: "a1".repeat(32),
+        unpacked: None,
     };
     let source = Source::Folder(folder);
     assert_eq!(
@@ -369,6 +370,52 @@ fn too_little_room_is_told_at_once() {
     let no_room = matches!(event, Event::NotLoaded(0, NotLoaded::NoRoom(bytes)) if bytes > 1 << 50);
     assert!(no_room && told.is_empty(), "{event:?} {told:?}");
     assert!(stage.folders().is_empty());
+}
+
+/// The list says how much comes out of an archive: it is not guessed then.
+#[test]
+fn how_much_room_a_version_takes_is_told_by_the_list() {
+    let stage = Stage::new("room-told");
+    let text = about("0.2.0");
+    let release = publish(&stage, "0.2.0", &[("game.toml", &text), ("game.exe", "MZ")]);
+    let unpacked = Some(1 << 50);
+    list(
+        &stage,
+        &Release {
+            unpacked,
+            ..release
+        },
+    );
+    let (event, told) = stage.load("0.2.0");
+    let no_room =
+        matches!(event, Event::NotLoaded(0, NotLoaded::NoRoom(bytes)) if bytes >= 1 << 50);
+    assert!(no_room && told.is_empty(), "{event:?} {told:?}");
+}
+
+/// The game keeps the saves of another module in a folder of its name.
+#[test]
+fn the_last_save_may_be_that_of_another_module() {
+    let stage = Stage::new("module");
+    let saves = stage.engine.0.home.saves("arcanum");
+    let save = |name: &str, day: u64| {
+        let file = saves.join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "{}").unwrap();
+        let time = SystemTime::UNIX_EPOCH + Duration::from_secs(day * 24 * 60 * 60);
+        (File::options().write(true).open(file).unwrap())
+            .set_modified(time)
+            .unwrap();
+    };
+    let last = || {
+        let (file, _) = stage.engine.last_save(0).unwrap();
+        file.strip_prefix(&saves).unwrap().to_owned()
+    };
+    save("main.json", 10);
+    save("Vormantown/town.json", 20);
+    save("Vormantown/deeper/none.json", 30);
+    assert_eq!(last(), Path::new("Vormantown").join("town.json"));
+    save("main.json", 40);
+    assert_eq!(last(), Path::new("main.json"));
 }
 
 #[test]
@@ -595,6 +642,7 @@ fn publish(stage: &Stage, version: &str, files: &[(&str, &str)]) -> Release {
         archive,
         size: bytes.len() as u64,
         sha256: sum(&bytes),
+        unpacked: None,
         launcher: None,
         news: None,
         packs: vec![],
@@ -618,6 +666,7 @@ fn piece(archive: &str, bytes: &[u8]) -> Piece {
         archive: archive.to_owned(),
         size: bytes.len() as u64,
         sha256: sum(bytes),
+        unpacked: None,
     }
 }
 
@@ -811,6 +860,7 @@ fn programs_may_be_started() {
         archive,
         size,
         sha256,
+        unpacked: None,
     }];
     list(&stage, &Release { packs, ..release });
     assert!(matches!(stage.load("0.2.0").0, Event::Loaded(0, _)));
@@ -1547,6 +1597,7 @@ fn publish_own(stage: &Stage, version: &str, bytes: &[u8]) -> Release {
         archive: "new-setup.exe".to_owned(),
         size: bytes.len() as u64,
         sha256: sum(bytes),
+        unpacked: None,
         launcher: None,
         news: None,
         packs: vec![],

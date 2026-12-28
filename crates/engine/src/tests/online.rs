@@ -118,6 +118,7 @@ impl Server {
             archive: file.to_owned(),
             size: bytes.len() as u64,
             sha256: sum(bytes),
+            unpacked: None,
             launcher: None,
             news: None,
             packs: vec![],
@@ -788,6 +789,7 @@ fn github_gives_a_file_and_a_part_of_it() {
         archive: String::new(),
         size,
         sha256: sha256.to_owned(),
+        unpacked: None,
     };
     let bring = |size, sha256: &str| {
         let part = folder.join("part");

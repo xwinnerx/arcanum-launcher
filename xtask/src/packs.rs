@@ -185,7 +185,11 @@ fn made(name: &str, mut files: Files, kept: &Path) -> Result<Piece, String> {
     let before = before.and_then(|text| toml::from_str::<Made>(&text).ok());
     let is_there =
         |made: &Made| made.print == print && is_whole(&kept.join(&made.piece.archive), &made.piece);
-    if let Some(made) = before.filter(is_there) {
+    if let Some(mut made) = before.filter(is_there) {
+        if made.piece.unpacked.is_none() {
+            made.piece.unpacked = Some(unpacked(&kept.join(&made.piece.archive))?);
+            keep(&about, &made)?;
+        }
         return Ok(made.piece);
     }
     let aside = kept.join(format!("{name}.new"));
@@ -198,19 +202,36 @@ fn made(name: &str, mut files: Files, kept: &Path) -> Result<Piece, String> {
     let archive = format!("arcanum-{name}-{}.zip", &sha256[..8]);
     fs::rename(&aside, kept.join(&archive)).map_err(|e| format!("{archive}: {e}"))?;
     let piece = Piece {
+        unpacked: Some(unpacked(&kept.join(&archive))?),
         archive,
         size,
         sha256,
     };
     let made = Made { print, piece };
-    let text = toml::to_string(&made).map_err(|e| e.to_string())?;
-    fs::write(&about, text).map_err(|e| format!("{}: {e}", about.display()))?;
+    keep(&about, &made)?;
     println!(
         "{}: {} files, {size} bytes",
         made.piece.archive,
         files.len()
     );
     Ok(made.piece)
+}
+
+fn keep(about: &Path, made: &Made) -> Done {
+    let text = toml::to_string(made).map_err(|e| e.to_string())?;
+    fs::write(about, text).map_err(|e| format!("{}: {e}", about.display()))
+}
+
+/// How much room on a disk is taken by what is in an archive.
+pub fn unpacked(archive: &Path) -> Result<u64, String> {
+    let say = |e: &dyn std::fmt::Display| format!("{}: {e}", archive.display());
+    let file = File::open(archive).map_err(|e| say(&e))?;
+    let mut zip = ZipArchive::new(io::BufReader::new(file)).map_err(|e| say(&e))?;
+    let mut bytes = 0;
+    for at in 0..zip.len() {
+        bytes += zip.by_index_raw(at).map_err(|e| say(&e))?.size();
+    }
+    Ok(launcher_core::release::on_disk(bytes, zip.len()))
 }
 
 /// By this it is known that nothing has changed: the names of the files, how long they are and when they were written.
@@ -325,6 +346,23 @@ fn entries(folder: &Path) -> Result<Vec<PathBuf>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_in_an_archive_is_told() {
+        let folder = std::env::temp_dir().join(format!("xtask-unpacked-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("a.txt");
+        fs::write(&file, "a".repeat(10_000)).unwrap();
+        let files = vec![
+            (file.clone(), "a.txt".to_owned()),
+            (file, "b.txt".to_owned()),
+        ];
+        let archive = folder.join("a.zip");
+        zip(&files, &archive).unwrap();
+        assert!(fs::metadata(&archive).unwrap().len() < 1000);
+        assert_eq!(unpacked(&archive), Ok(2 * (10_000 + 4096)));
+        fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn what_plays_the_movies_goes_with_the_words_of_its_authors() {

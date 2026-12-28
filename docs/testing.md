@@ -4,7 +4,7 @@
 | --- | --- |
 | `cargo xtask verify` | the rules of the architecture, formatting, clippy, all tests |
 | `cargo xtask canon` | only the rules of the architecture |
-| `cargo xtask shots` | frames of the pages and of all states of the card in `shots/`, without a window or the video card |
+| `cargo xtask shots` | frames of the pages and of all states of the card in `shots/`, without a window or the video card. An error when words have no room and are cut off; the frames are there all the same, and `shots/cut.txt` says where. Each system has a font of its own |
 | `cargo xtask live <file.png> [seconds]` | opens the real window of the release build for a second, or for so many, takes a picture of it and closes it; with `setup` or `uninstall` at the end it is the window that installs or removes, and nothing is installed. Tell the owner first: a window that goes away by itself looks like a failure |
 | `cargo xtask licences` | `licences/launcher.txt`, `launcher-linux.txt` and `launcher-macos.txt`: the licences of the libraries; an error when one has no text |
 | `cargo xtask pack <version>` | the game as that version in `dist/home/releases`, as it can be given out: built from the last commit of its project, with the pictures, the movies and Russian in packs. Russian is made by the tool of that commit, which needs `node`, after the original in `../arcanum/Arcanum` and the typefaces in `../arcanum/ext-tools/fonts`. The first time takes three minutes and 4 GB in `target/packs`, later only what has changed is packed. The launcher in `dist/` offers it as an update when it is newer than what is installed there |
@@ -19,6 +19,12 @@
 | `cargo xtask dist` | the folder `dist/` with the game, ready to be started |
 
 `dist`, `setup` and `pack` can be done in Windows only.
+
+## Before a tag
+
+At GitHub nothing opens the window in Windows, and nowhere does an installed launcher bring a newer one. So before a version is given out,
+by hand in Windows: `cargo xtask live-update shots/live.png`, and an installed launcher that updates itself from
+`cargo xtask setup <version>`. The [plan](plan.md) and the other documents are read whole against the code.
 
 ## At GitHub
 

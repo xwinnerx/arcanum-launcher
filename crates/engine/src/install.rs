@@ -11,7 +11,7 @@ use std::time::Duration;
 use launcher_core::build::Build;
 use launcher_core::card::NotLoaded;
 use launcher_core::model::Why;
-use launcher_core::release::{Piece, Release, is_inside};
+use launcher_core::release::{Piece, Release, is_inside, on_disk};
 use launcher_platform::{HERE, has_room, run, system};
 use sha2::{Digest as _, Sha256};
 use zip::ZipArchive;
@@ -406,7 +406,8 @@ fn unpacked(
             .iter()
             .map(|(_, it)| on_disk(it.list.size(), it.list.len()))),
     };
-    let out = all(&mut coming.iter().map(|(piece, _)| unpacked_size(piece.size)));
+    let told = |piece: &Piece| piece.unpacked.unwrap_or_else(|| unpacked_size(piece.size));
+    let out = all(&mut coming.iter().map(|(piece, _)| told(piece)));
     room(aside, rest.saturating_add(out).saturating_add(shared))?;
     let whole = u128::from(bring) + u128::from(size) + u128::from(links);
     let share = (u128::from(bring) * 100 / whole.max(1)).clamp(10, 90);
@@ -455,7 +456,7 @@ fn unpacked(
     Ok(folder)
 }
 
-/// How much comes out of an archive, about: the list does not tell it. Of Arcanum a small one is a program, and is taken to give 2.7 times
+/// How much comes out of an archive, about, when the list does not tell it. Of Arcanum a small one is a program, and is taken to give 2.7 times
 /// as much; a large one is pictures, and is taken to give 1.27 times.
 fn unpacked_size(size: u64) -> u64 {
     const LARGE: u64 = 100 * 1024 * 1024;
@@ -463,12 +464,6 @@ fn unpacked_size(size: u64) -> u64 {
         true => size.saturating_mul(27) / 10,
         false => size / 100 * 127,
     }
-}
-
-/// What files take on a disk, about: the last piece of a file is seldom full, so a whole piece more is counted for each.
-fn on_disk(bytes: u64, files: usize) -> u64 {
-    const PIECE: u64 = 4096;
-    bytes.saturating_add(files as u64 * PIECE)
 }
 
 /// Can a file have two names on the disk of this folder?

@@ -121,7 +121,7 @@ words! {
     unchecked: "обновления не проверены", "updates not checked";
     crashed: "Игра закрылась с ошибкой", "The game closed with an error";
     what_to_do: "что сделать", "what to do";
-    damaged: "Архив новой версии повреждён, она не установлена", "The archive of the new version is damaged, nothing was installed";
+    damaged: "Архив новой версии повреждён, она не установлена", "The new version is damaged and was not installed";
     not_loaded: "Не установилось", "Not installed";
     tell: "сообщить", "report it";
 
@@ -130,12 +130,12 @@ words! {
     original_folder: "Папка оригинала", "Original game folder";
     saves_folder: "Папка сохранений", "Saves folder";
     another_folder: "Указать другую папку оригинала…", "Choose another original game folder…";
-    game_logs: "Журнал двух последних запусков", "Logs of the last two runs";
+    logs: "Журналы игры и лаунчера", "Logs of the game and the launcher";
     game_log: "Журнал игры", "Game log";
 
     // feedback
     feedback_note: "Отправлять отсюда пока некуда: отзыв сохранится в папку, её можно переслать автору.", "Feedback cannot be sent from here yet: it is saved to a folder you can pass on to the author.";
-    feedback_goes: "Уйдёт автору: текст, контакт, версии игры, лаунчера и системы, последний сбой и отмеченное.", "Sent: text, contact, versions of the game, launcher and system, the last crash, what is ticked.";
+    feedback_goes: "Уйдёт: текст, контакт, версии игры, лаунчера и системы, последний сбой и отмеченное.", "Sent: text, contact, versions of the game, launcher and system, the last crash, what is ticked.";
     bug: "Ошибка", "Bug";
     idea: "Идея", "Idea";
     translation: "Перевод", "Translation";
@@ -187,6 +187,8 @@ words! {
     protection_net: "Нет связи, хотя интернет работает", "No connection, though the internet works";
 
     // what did not work
+    no_window: "Лаунчер не смог показать окно. Обычно виноват старый драйвер видеокарты: обновите его и попробуйте ещё раз.", "The launcher could not show its window. As a rule an old driver of the video card is to blame: update it and try again.";
+    broke: "Лаунчер закрылся из-за ошибки. Что случилось, записано в его журнале launcher.log.", "The launcher has closed because of an error. What happened is in its log, launcher.log.";
     open_already: "Лаунчер или окно его установки уже открыты.", "The launcher or the window that installs it is open already.";
     not_saved: "Отзыв не сохранился", "The feedback was not saved";
     not_shown: "Не открылось", "Could not open";
@@ -223,7 +225,7 @@ words! {
         denied: "Windows не даёт доступа", "Windows denies access";
             "система не даёт доступа", "the system denies access";
             "macOS не даёт доступа", "macOS denies access";
-        blocked: "остановил антивирус или правило Windows", "stopped by the antivirus or a rule of Windows";
+        blocked: "остановила защита", "stopped by security software";
             "остановила система", "stopped by the system";
             "остановила macOS", "stopped by macOS";
     }
@@ -328,6 +330,14 @@ impl Words {
         )
     }
 
+    pub fn not_open(&self, why: Why) -> String {
+        let why = self.why(why);
+        self.say(
+            format!("Лаунчер не открылся: {why}."),
+            format!("The launcher did not open: {why}."),
+        )
+    }
+
     pub fn not_opened(&self, why: Why) -> String {
         let why = self.why(why);
         self.say(
@@ -360,16 +370,10 @@ impl Words {
     /// The end of a line that says what did not work.
     pub fn why(&self, why: Why) -> String {
         let (ru, en) = match why {
-            Why::Gone => (
-                "файла или папки нет на месте",
-                "the file or folder is missing",
-            ),
+            Why::Gone => ("нет файла или папки", "a file or folder is missing"),
             Why::Denied => return self.denied.to_owned(),
             Why::Blocked => return self.blocked.to_owned(),
-            Why::Busy => (
-                "файл занят другой программой",
-                "another program is using the file",
-            ),
+            Why::Busy => ("файл занят", "the file is in use"),
             Why::DiskFull => ("на диске нет места", "the disk is full"),
             Why::Taken => ("такое имя уже занято", "the name is taken already"),
             Why::Other(None) => ("неизвестная ошибка", "unknown error"),

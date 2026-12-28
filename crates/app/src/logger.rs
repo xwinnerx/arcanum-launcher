@@ -3,6 +3,7 @@
 use std::fs::{self, File};
 use std::io::Write as _;
 use std::sync::Mutex;
+use std::time::SystemTime;
 
 use launcher_platform::Home;
 
@@ -19,7 +20,17 @@ impl log::Log for Logger {
             && let Ok(mut file) = self.0.lock()
         {
             let (level, from) = (record.level(), record.target());
-            let _ = writeln!(file, "{level} {from}: {}", record.args());
+            // of the day the time alone, that of Greenwich: it is to see how long something took
+            let now = SystemTime::UNIX_EPOCH
+                .elapsed()
+                .unwrap_or_default()
+                .as_secs();
+            let (h, m, s) = (now / 3600 % 24, now / 60 % 60, now % 60);
+            let _ = writeln!(
+                file,
+                "{h:02}:{m:02}:{s:02} {level} {from}: {}",
+                record.args()
+            );
         }
     }
 

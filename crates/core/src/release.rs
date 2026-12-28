@@ -23,6 +23,9 @@ pub struct Release {
     pub archive: String,
     pub size: u64,
     pub sha256: String,
+    /// As in [`Piece::unpacked`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unpacked: Option<u64>,
     /// The oldest launcher that can start this version; any when none is named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launcher: Option<Version>,
@@ -44,6 +47,15 @@ pub struct Piece {
     pub archive: String,
     pub size: u64,
     pub sha256: String,
+    /// How much room on a disk is taken by what is in it; not told by a list that was made before launcher 0.1.9.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unpacked: Option<u64>,
+}
+
+/// What files take on a disk, about: the last piece of a file is seldom full, so a whole piece more is counted for each.
+pub fn on_disk(bytes: u64, files: usize) -> u64 {
+    const PIECE: u64 = 4096;
+    bytes.saturating_add(files as u64 * PIECE)
 }
 
 /// What of the files of versions is on the disk already: how many bytes, by the SHA-256 in small letters. `u64::MAX` is all of it.
@@ -56,6 +68,7 @@ impl Release {
             archive: self.archive.clone(),
             size: self.size,
             sha256: self.sha256.clone(),
+            unpacked: self.unpacked,
         }
     }
 
@@ -173,6 +186,8 @@ mod tests {
             ("0.2.0".into(), "0.10.0".into())
         );
         assert_eq!(releases.newest().unwrap().version.to_string(), "0.10.0");
+        assert_eq!(releases.all[0].unpacked, None);
+        releases.all[0].unpacked = Some(9);
         assert_eq!(Releases::read(&releases.write().unwrap()), Ok(releases));
     }
 
@@ -225,6 +240,7 @@ mod tests {
             archive: format!("{sum}.zip"),
             size,
             sha256: sum.repeat(32),
+            unpacked: None,
         };
         // the digits are the same in either letters
         release.packs = vec![pack(100, "b2"), pack(1000, "C3")];

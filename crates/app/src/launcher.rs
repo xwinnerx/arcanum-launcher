@@ -326,11 +326,14 @@ impl Launcher {
 fn fitting(monitor: Vec2) -> Option<(Vec2, Pos2)> {
     const TASKBAR: f32 = 48.0;
     const AROUND: f32 = 12.0;
-    let room = monitor - vec2(0.0, TASKBAR);
+    // where the taskbar is, is not known: above in some systems, below in others
+    let room = monitor - vec2(0.0, 2.0 * TASKBAR);
     let most = room - Vec2::splat(2.0 * AROUND);
     let wanted = Vec2::from(theme::WINDOW);
     let size = wanted.min(most).max(Vec2::from(theme::WINDOW_MIN));
-    let at = ((room - size) / 2.0).max(Vec2::ZERO).to_pos2();
+    let mut at = ((room - size) / 2.0).max(Vec2::ZERO).to_pos2();
+    // where there is no room for both, rather over a taskbar than beyond the edge of the screen
+    at.y = (at.y + TASKBAR).min((monitor.y - size.y).max(0.0));
     (size != wanted).then_some((size, at))
 }
 
@@ -361,18 +364,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_window_stands_above_the_taskbar() {
+    fn the_window_is_not_under_the_taskbar_wherever_that_is() {
         for (w, h) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
             let monitor = vec2(w, h);
             let (size, at) = fitting(monitor).expect("no room for the whole of it");
             assert!(
-                at.y >= 0.0 && at.y + size.y <= h - 48.0,
+                at.y >= 48.0 && at.y + size.y <= h - 48.0,
                 "{monitor}: {size} at {at}"
             );
             assert!(
                 at.x >= 0.0 && at.x + size.x <= w,
                 "{monitor}: {size} at {at}"
             );
+        }
+        for (w, h) in [(1093.0, 614.0), (1097.0, 617.0), (1024.0, 600.0)] {
+            let (size, at) = fitting(vec2(w, h)).expect("no room for the whole of it");
+            assert!(at.y >= 0.0 && at.y + size.y <= h, "{h}: {size} at {at}");
         }
         for (w, h) in [(1472.0, 920.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
             assert_eq!(fitting(vec2(w, h)), None, "{w}x{h}");

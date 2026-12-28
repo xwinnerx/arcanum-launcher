@@ -251,12 +251,18 @@ fn list_in(place: &Path) -> Result<Releases, String> {
 fn of(place: &Path, version: Version, archive: String) -> Result<Release, String> {
     let (size, sha256) =
         packs::sum(&place.join(&archive)).map_err(|e| format!("{archive}: {e}"))?;
+    // the launcher itself is one file, and no archive
+    let unpacked = match archive.ends_with(".zip") {
+        true => Some(packs::unpacked(&place.join(&archive))?),
+        false => None,
+    };
     Ok(Release {
         version,
         built: None,
         archive,
         size,
         sha256,
+        unpacked,
         launcher: None,
         news: None,
         packs: vec![],
@@ -296,6 +302,7 @@ mod tests {
             archive: "a.zip".to_owned(),
             size: 1,
             sha256: String::new(),
+            unpacked: None,
             launcher: None,
             news: None,
             packs: vec![],

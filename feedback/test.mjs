@@ -45,7 +45,7 @@ test("a sheet with something in it is left alone", () => {
 
 test("feedback is a row, a folder and a letter", () => {
   const world = ready();
-  const answer = world.post(sent(1, { crash: "ended with an error: 101", log: base64("журнал"), save: base64("{}") }));
+  const answer = world.post(sent(1, { crash: "ended with an error: 101", log: base64("журнал"), launcher_log: base64("installed"), save: base64("{}") }));
   assert.equal(answer, "taken 1");
   const row = world.sheet().row(2);
   assert.ok(row[1] instanceof Date || row[1].getTime);
@@ -55,7 +55,7 @@ test("feedback is a row, a folder and a letter", () => {
     [1, "новый", "ошибка", "Пропала музыка", "@anna", "0.2.0, сборка 27.12.2026", "0.1.5", "Windows 11 (26300)", "ended with an error: 101", folder.getUrl(), ""],
   );
   assert.equal(folder.name, "0001");
-  assert.deepEqual(folder.files.map((it) => [it.name, it.text]), [["game.log", "журнал"], ["save.json", "{}"]]);
+  assert.deepEqual(folder.files.map((it) => [it.name, it.text]), [["game.log", "журнал"], ["launcher.log", "installed"], ["save.json", "{}"]]);
   assert.equal(world.letters.length, 1);
   assert.equal(world.letters[0].to, "owner@example.com");
   assert.match(world.letters[0].body, /Пропала музыка/);

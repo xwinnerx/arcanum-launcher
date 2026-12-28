@@ -860,6 +860,10 @@ mod tests {
             codesign.args(["--verify", "--strict", "--verbose=2"]);
             let done = codesign.arg(stage.1.folder()).output().unwrap();
             assert!(done.status.success(), "{version}: {done:?}");
+            // and what is sealed anew starts: these tests themselves, asked only what they are
+            let mut its = std::process::Command::new(stage.1.exe());
+            let done = its.args(["--list", "none"]).output().unwrap();
+            assert!(done.status.success(), "{version}: {done:?}");
         };
         // the player has unpacked the download right there
         fs::create_dir_all(stage.1.exe().parent().unwrap()).unwrap();

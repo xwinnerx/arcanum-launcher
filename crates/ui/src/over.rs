@@ -317,7 +317,7 @@ fn attached(ui: &Ui, inner: Rect, y: f32, draft: &mut Draft, scene: &mut Scene<'
         y += ROW;
     };
     if let Some(size) = files.log {
-        row(words.game_logs, size, &mut draft.log, Place::Logs(about));
+        row(words.logs, size, &mut draft.log, Place::Logs(about));
     }
     if let Some((name, size)) = &files.save {
         // a long name leaves room for the size and the link
