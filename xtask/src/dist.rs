@@ -315,16 +315,13 @@ fn pictures(root: &Path) -> BTreeMap<String, String> {
             .then(|| path.components().collect::<PathBuf>().display().to_string())
     };
     let folder = |name: &str| folder_in(PICTURES, name);
-    let movies: Vec<String> = (["movies/community", "movies/own"].into_iter())
-        .filter_map(folder)
-        .collect();
     let of = |name| folder(name).unwrap_or_default();
     // unlike those of the pictures this one may not be empty: the game would not start
     let languages = folder_in(LANGUAGES, "").map(|folder| (language::PLACE.0, folder));
     [
         ("ARC_HD_ART", of("art")),
         ("ARC_HD_WORLD", of("world")),
-        ("ARC_HD_MOVIES", movies.join(";")),
+        ("ARC_HD_MOVIES", of("movies/own")),
     ]
     .into_iter()
     .chain(languages)

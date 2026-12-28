@@ -3,8 +3,10 @@
 [[news]]
 title = { ru = "Arcanum · 28 декабря", en = "Arcanum · 28 December" }
 lines = [
+    { ru = "Сюжетные ролики стали чётче", en = "The movies of the story are sharper" },
+    { ru = "Русский текст вычитан целиком", en = "The whole of the Russian text has been read through" },
     { ru = "Русский язык: в главном меню Options, Video, Language", en = "Russian: in the main menu, Options, Video, Language" },
-    { ru = "Перевод ещё вычитывается: странное пишите в отзыв", en = "The Russian is still being read through: tell us what is odd" },
+    { ru = "Длина удара зависит от скорости бойца", en = "A blow takes as long as the fighter is quick" },
     { ru = "Слышны семь звуков, которые молчали", en = "Seven sounds that were silent are heard" },
     { ru = "Ролик начинается, когда готовы его первые кадры", en = "A movie begins when its first pictures are ready" },
     { ru = "Титры открываются в меню игры", en = "The credits open in the menu of the game" },
@@ -13,7 +15,7 @@ lines = [
 [[news]]
 title = { ru = "Arcanum · 27 декабря", en = "Arcanum · 27 December" }
 lines = [
-    { ru = "Музыка звучит там же, где в оригинале, без обрывов", en = "Music plays where the original has it and changes without a break" },
+    { ru = "Музыка звучит там же, где в оригинале, без обрывов", en = "Music plays as in the original, without a break" },
     { ru = "Ролики идут вровень со звуком", en = "Movies keep in step with their sound" },
     { ru = "Клавиши выбираются в настройках игры", en = "The keys can be chosen in the options of the game" },
     { ru = "Существа отбрасывают тень, факелы спутников светят", en = "Creatures throw a shadow, and the torches of followers give light" },

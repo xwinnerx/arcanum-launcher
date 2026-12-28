@@ -71,15 +71,9 @@ pub fn find(root: &Path, game: &Game) -> Result<Parts, String> {
 
     let player = root.join(PLAYER);
     if player.join("bin/ffmpeg.exe").is_file() {
-        for folder in ["community", "own"] {
-            let mut movies = vec![];
-            walk(
-                &pictures.join("movies").join(folder),
-                "hd/movies",
-                &mut movies,
-            )?;
-            parts.add("movies", movies);
-        }
+        let mut movies = vec![];
+        walk(&pictures.join("movies/own"), "hd/movies", &mut movies)?;
+        parts.add("movies", movies);
         let mut files = vec![];
         walk(&player.join("bin"), "player/bin", &mut files)?;
         // it only shows movies in a window of its own

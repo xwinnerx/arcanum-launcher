@@ -24,7 +24,8 @@ The purpose, in the owner's words (2026-12-27): make it easier to collect feedba
 - The project was looked through from four sides (2026-12-27) and what was found is fixed, or stands below.
 - The licences of the libraries of the launcher and of the game are collected into files beside them. The authors of what is shipped with
   the game (FFmpeg, the typefaces of the Russian letters) are named in the credits.
-- The game is packed with its Russian, 0.4.0; it lies in `dist/setup` for the first player on another computer.
+- The game is packed with its Russian, 0.5.0; it lies in `dist/setup` with launcher 0.1.9 for the first player on another computer. The older
+  versions are taken out of the list.
 - Every comment of the code was read against it (2026-12-28).
 - Not given out yet, for 0.1.9: the system is asked how much room is left on the disk, by `fs4`, and the list says how much a version
   takes; settings and feedback that waits outlive a power cut, and settings that could not be read are not written over before there is a
@@ -108,7 +109,6 @@ Later: mods as add-ons, a site, multiplayer.
 ## Before the game is public
 
 - The game packed by `pack` is to be tried on a second computer, without Visual C++ and `ffmpeg`: the folder for it is ready (`dist/setup`).
-- Version 0.1.1 in `dist/home/releases` names the user of this computer. `sign` refuses it: it is taken out of the list before that.
 - What else the game owes before it is given away (the tables of names) is in its own project.
 - The icon is our own drawing, but of the sign of the original (a red gear with a blue swirl), as the owner wished: to be thought of
   before it is given out.
